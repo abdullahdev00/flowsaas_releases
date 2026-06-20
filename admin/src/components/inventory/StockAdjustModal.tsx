@@ -34,7 +34,7 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
         }
     }, [isOpen]);
 
-    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
 
     if (!isOpen || !item) return null;
 
@@ -64,6 +64,74 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
                 branchId: activeBranchId || 'all',
                 businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
             };
+
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+                    const now = new Date().toISOString();
+
+                    // Read current item
+                    const rows = await sqliteService.query('SELECT data FROM inventories WHERE id = ?', [item.id]);
+                    const currentData = rows.length > 0 ? JSON.parse(rows[0].data) : item;
+                    const prevQty = currentData.quantity || 0;
+                    const updatedQty = prevQty + delta;
+
+                    const updatedItem = {
+                        ...currentData,
+                        quantity: updatedQty,
+                        stockIn: (currentData.stockIn || 0) + (type === 'add' ? adjustedQuantity : 0),
+                        stockOut: (currentData.stockOut || 0) + (type === 'deduct' ? adjustedQuantity : 0),
+                        updatedAt: now
+                    };
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                        try {
+                            const { writeBatch: wb, doc: fbDoc, increment: inc } = await import('firebase/firestore');
+                            const { db: fbDb } = await import('../../firebase');
+                            const batch = wb(fbDb);
+                            const itemRef = fbDoc(fbDb, 'inventory', item.id);
+                            const updateData: any = { quantity: inc(delta) };
+                            if (type === 'add') updateData.stockIn = inc(adjustedQuantity);
+                            else updateData.stockOut = inc(adjustedQuantity);
+                            batch.update(itemRef, updateData);
+                            await batch.commit();
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[StockAdjust] Cloud sync failed:', fbErr);
+                        }
+                    }
+
+                    await sqliteService.run(
+                        'INSERT INTO inventories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [item.id, JSON.stringify(updatedItem), now, syncStatus]
+                    );
+
+                    // Log transaction (logInventoryTransaction already handles SQLite)
+                    await logInventoryTransaction({
+                        itemId: item.id,
+                        itemName: item.name,
+                        type: transactionType,
+                        quantity: delta,
+                        previousQuantity: prevQty,
+                        newQuantity: updatedQty,
+                        branchId: activeBranchId || 'all',
+                        userId: userName || 'Admin',
+                        userName: userName || 'Admin',
+                        notes: adjustPayload.notes,
+                        businessDate: adjustPayload.businessDate
+                    });
+
+                    if (onSuccess) onSuccess();
+                    onClose();
+                    return;
+                } catch (sqlErr: any) {
+                    console.error('[StockAdjust] SQLite mode failed:', sqlErr);
+                    throw new Error(`SQLite stock update failed: ${sqlErr.message}`);
+                }
+            }
 
             // --- MONGO MODE: Direct local server, no Firebase fallback ---
             if (isMongoLocalEnabled) {

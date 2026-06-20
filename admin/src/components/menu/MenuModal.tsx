@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { db, dynamicEnv } from '../../firebase';
-import { collection, addDoc, updateDoc, doc, serverTimestamp, query, getDocs, orderBy, onSnapshot, where } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, doc, serverTimestamp, query, getDocs, orderBy, onSnapshot, where, setDoc } from 'firebase/firestore';
 import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, ScrollText, Link } from 'lucide-react';
 import { uploadToFirebase } from '../../utils/firebaseStorage';
 import { useAuth } from '../../context/AuthContext';
@@ -42,6 +42,18 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
     const { activeBranchId, role, branchAccess, businessId, isFirebaseLegacy } = useAuth();
     const isSuperAdmin = role === 'superadmin';
 
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
+
     // Fetch delivery partners from Firestore collection (scoped to active branch)
     const [deliveryPartners, setDeliveryPartners] = useState<{ id: string; name: string }[]>([]);
     useEffect(() => {
@@ -79,7 +91,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
         isCustomizable: editingItem?.isCustomizable || false,
         maxItems: editingItem?.maxItems || 0,
         branchOverrides: (editingItem?.branchOverrides || {}) as Record<string, { price?: number, costPrice?: number, isAvailable?: boolean }>,
-        platformPrices: (editingItem?.platformPrices || {}) as Record<string, number>
+        platformPrices: (editingItem?.platformPrices || {}) as Record<string, number>,
+        businessId: editingItem?.businessId || businessId || ''
     });
     const { branches: allBranches } = useMenuStore();
     const branches = isSuperAdmin ? allBranches : allBranches.filter(b => branchAccess.includes(b.id));
@@ -297,20 +310,75 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
             // Final deep sanitize to catch any undefined/NaN/null
             const itemData = {
                 ...cleanData(dataToSave),
-                businessId: isFirebaseLegacy ? null : (editingItem?.businessId || businessId),
+                businessId: isFirebaseLegacy ? null : (formData.businessId || businessId),
                 firebaseLegacy: isFirebaseLegacy,
                 updatedAt: serverTimestamp(),
             };
 
-            const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+            const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
             let savedLocally = false;
+
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    const productId = editingItem?.id || `product_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                    const productData = {
+                        id: productId,
+                        ...cleanData(dataToSave),
+                        businessId: isFirebaseLegacy ? null : (formData.businessId || businessId),
+                        firebaseLegacy: isFirebaseLegacy,
+                        updatedAt: new Date().toISOString(),
+                        createdAt: editingItem?.createdAt || new Date().toISOString()
+                    };
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const fbData = {
+                                ...cleanData(dataToSave),
+                                businessId: isFirebaseLegacy ? null : (formData.businessId || businessId),
+                                firebaseLegacy: isFirebaseLegacy,
+                            };
+                            if (editingItem) {
+                                await updateDoc(doc(db, 'products', editingItem.id), fbData);
+                            } else {
+                                await setDoc(doc(db, 'products', productId), {
+                                    ...fbData,
+                                    createdAt: serverTimestamp(),
+                                });
+                            }
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Menu SQLite Sync] Firestore product save failed, leaving pending:', fbErr);
+                        }
+                    }
+
+                    await sqliteService.run(
+                        'INSERT INTO products (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [productId, JSON.stringify(productData), new Date().toISOString(), syncStatus]
+                    );
+
+                    // Trigger immediate sync/refetch
+                    useMenuStore.getState().sync('menu-page', activeBranchId, businessId, isFirebaseLegacy, true);
+
+                    onClose();
+                    return;
+                } catch (err: any) {
+                    console.error("SQLite product save failed:", err);
+                    alert(`Failed to save product locally: ${err.message}`);
+                    setLoading(false);
+                    return;
+                }
+            }
 
             if (isMongoLocalEnabled) {
                 try {
                     // For local server, we use standard Date instead of Firestore serverTimestamp
                     const localData = {
                         ...cleanData(dataToSave),
-                        businessId: isFirebaseLegacy ? null : (editingItem?.businessId || businessId),
+                        businessId: isFirebaseLegacy ? null : (formData.businessId || businessId),
                         firebaseLegacy: isFirebaseLegacy,
                         id: editingItem?.id, // ID is critical for upsert in local mongo
                         name: dataToSave.title, // Schema expects 'name'
@@ -356,7 +424,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                 }
             }
 
-            if (!isMongoLocalEnabled) {
+            if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
                 if (editingItem) {
                     await updateDoc(doc(db, 'products', editingItem.id), itemData);
                 } else {
@@ -666,6 +734,16 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                         ))}
                                         <option value="uncategorized" className="bg-surface text-text-main">Uncategorized</option>
                                     </select>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Business ID</label>
+                                    <input
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
+                                        value={formData.businessId}
+                                        onChange={e => setFormData({ ...formData, businessId: e.target.value })}
+                                        placeholder="e.g. hafiz_sons"
+                                    />
                                 </div>
                                 <div className="space-y-4 col-span-2">
                                     {isSuperAdmin && (

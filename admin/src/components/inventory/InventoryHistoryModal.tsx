@@ -38,7 +38,7 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
         }));
     };
     
-    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore();
+    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline, isSqliteLocalEnabled } = useLocalServerStore();
     const isAnyLocalMode = isLocalFirst || isMongoLocalEnabled;
     const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
     const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
@@ -64,6 +64,69 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
         if (!isOpen) return;
 
         let intervalId: any;
+
+        // --- SQLITE MODE ---
+        if (isSqliteLocalEnabled) {
+            const fetchSqliteHistory = async () => {
+                try {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+                    const rows = await sqliteService.query('SELECT id, data FROM inventoryhistories');
+                    let logs: InventoryLog[] = [];
+                    rows.forEach((r: any) => {
+                        const docData = JSON.parse(r.data);
+                        // Filter by date
+                        const logDate = docData.businessDate || (docData.timestamp ? new Date(docData.timestamp).toLocaleDateString('en-CA') : '');
+                        if (logDate !== selectedDate) return;
+
+                        if (docData.items && Array.isArray(docData.items)) {
+                            docData.items.forEach((item: any, idx: number) => {
+                                logs.push({
+                                    ...docData,
+                                    id: `${r.id}_${idx}`,
+                                    items: undefined,
+                                    itemId: item.itemId,
+                                    itemName: item.itemName,
+                                    quantity: item.quantityChange,
+                                    previousQuantity: item.previousQuantity,
+                                    newQuantity: item.newQuantity
+                                } as InventoryLog);
+                            });
+                        } else {
+                            logs.push({ ...docData, id: r.id } as InventoryLog);
+                        }
+                    });
+
+                    if (activeBranchId && activeBranchId !== 'all') {
+                        logs = logs.filter(d => 
+                            d.branchId === activeBranchId || 
+                            d.branchId === 'global' || 
+                            d.branchId === 'all' || 
+                            !d.branchId
+                        );
+                    }
+
+                    // Sort by timestamp desc
+                    logs.sort((a, b) => {
+                        const ta = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+                        const tb = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+                        return tb - ta;
+                    });
+
+                    if (queryLimit !== 'all') logs = logs.slice(0, queryLimit);
+
+                    setHistory(logs);
+                } catch (err) {
+                    console.error('SQLite history fetch error:', err);
+                } finally {
+                    setLoading(false);
+                }
+            };
+            setLoading(true);
+            fetchSqliteHistory();
+            intervalId = setInterval(fetchSqliteHistory, 4000);
+            return () => clearInterval(intervalId);
+        }
 
         const fetchLocalHistory = async () => {
             if (!isAnyLocalMode || !isAnyOnline) return;
@@ -185,7 +248,7 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
         });
 
         return () => unsubscribe();
-    }, [isOpen, activeBranchId, selectedDate, queryLimit, isLocalFirst, isServerOnline, localServerIp, isMongoLocalEnabled, mongoIp, isMongoOnline]);
+    }, [isOpen, activeBranchId, selectedDate, queryLimit, isLocalFirst, isServerOnline, localServerIp, isMongoLocalEnabled, mongoIp, isMongoOnline, isSqliteLocalEnabled]);
 
     const filteredHistory = history.filter(log => {
         const matchesType = filterType === 'all' || log.type === filterType;

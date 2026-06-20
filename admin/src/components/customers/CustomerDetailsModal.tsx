@@ -4,6 +4,7 @@ import { collection, query, where, orderBy, limit, startAfter, getDocs, getCount
 import { db } from '../../firebase';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { X, Mail, Phone, MessageSquare, Calendar, MapPin, ShoppingBag, History, Crown, BookOpen } from 'lucide-react';
+import OrderDetailsModal from '../orders/OrderDetailsModal';
 
 interface CustomerDetailsModalProps {
     customer: any;
@@ -19,7 +20,8 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
     const [hasMore, setHasMore] = useState(false);
     const [totalCount, setTotalCount] = useState<number | null>(null);
     const [isFallbackMode, setIsFallbackMode] = useState(false);
-    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore();
 
     const getTargetIp = () => {
         if (!mongoIp) return '127.0.0.1';
@@ -41,6 +43,42 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
         const fetchInitialData = async () => {
             setLoading(true);
             try {
+                // --- SQLITE MODE ---
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    const rows = await sqliteService.query('SELECT id, data FROM orders');
+                    const allUserOrders = rows.map((r: any) => ({ id: r.id, ...JSON.parse(r.data) }))
+                        .filter((o: any) => o.uid === customer.id || (customer.phoneNumber && o.contactInfo?.phoneNumber === customer.phoneNumber))
+                        .sort((a: any, b: any) => {
+                            const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+                            const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+                            return dateB - dateA;
+                        });
+
+                    const sliced = allUserOrders.slice(0, PAGE_SIZE);
+                    const normalized = sliced.map((o: any) => {
+                        let sec = 0;
+                        if (o.createdAt) {
+                            if (typeof o.createdAt === 'string') sec = Math.floor(new Date(o.createdAt).getTime() / 1000);
+                            else if (o.createdAt.seconds) sec = o.createdAt.seconds;
+                            else if (o.createdAt.toDate) sec = Math.floor(o.createdAt.toDate().getTime() / 1000);
+                            else sec = Math.floor(new Date(o.createdAt).getTime() / 1000);
+                        }
+                        return {
+                            ...o,
+                            createdAt: sec ? { seconds: sec } : null
+                        };
+                    });
+
+                    setUserOrders(normalized);
+                    setTotalCount(allUserOrders.length);
+                    setHasMore(allUserOrders.length > PAGE_SIZE);
+                    return;
+                }
+
+                // --- MONGO MODE ---
                 if (isMongoLocalEnabled) {
                     const ip = getTargetIp();
                     const res = await fetch(`http://${ip}:3001/api/orders?uid=${customer.id}&limit=${PAGE_SIZE}`);
@@ -112,14 +150,50 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
         };
 
         fetchInitialData();
-    }, [customer?.id, customer.totalOrders]);
+    }, [customer?.id, customer.totalOrders, isSqliteLocalEnabled]);
 
     const loadMore = async () => {
         if (loading || !hasMore) return;
-        if (!isMongoLocalEnabled && !lastDoc) return;
+        if (!isMongoLocalEnabled && !isSqliteLocalEnabled && !lastDoc) return;
 
         setLoading(true);
         try {
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+
+                const rows = await sqliteService.query('SELECT id, data FROM orders');
+                const allUserOrders = rows.map((r: any) => ({ id: r.id, ...JSON.parse(r.data) }))
+                    .filter((o: any) => o.uid === customer.id || (customer.phoneNumber && o.contactInfo?.phoneNumber === customer.phoneNumber))
+                    .sort((a: any, b: any) => {
+                        const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+                        const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+                        return dateB - dateA;
+                    });
+
+                const skip = userOrders.length;
+                const sliced = allUserOrders.slice(skip, skip + PAGE_SIZE);
+                const normalized = sliced.map((o: any) => {
+                    let sec = 0;
+                    if (o.createdAt) {
+                        if (typeof o.createdAt === 'string') sec = Math.floor(new Date(o.createdAt).getTime() / 1000);
+                        else if (o.createdAt.seconds) sec = o.createdAt.seconds;
+                        else if (o.createdAt.toDate) sec = Math.floor(o.createdAt.toDate().getTime() / 1000);
+                        else sec = Math.floor(new Date(o.createdAt).getTime() / 1000);
+                    }
+                    return {
+                        ...o,
+                        createdAt: sec ? { seconds: sec } : null
+                    };
+                });
+
+                setUserOrders(prev => [...prev, ...normalized]);
+                setHasMore(allUserOrders.length > skip + PAGE_SIZE);
+                return;
+            }
+
+            // --- MONGO MODE ---
             if (isMongoLocalEnabled) {
                 const ip = getTargetIp();
                 const skip = userOrders.length;
@@ -322,7 +396,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                 <div className="space-y-3">
                                     {userOrders.length > 0 ? (
                                         userOrders.map((order: any) => (
-                                            <div key={order.id} className="flex items-center justify-between bg-surface-light p-4 sm:p-5 rounded-2xl border border-border-subtle hover:border-primary/20 transition-all group animate-in slide-in-from-top-2 duration-300">
+                                            <div key={order.id} onClick={() => setSelectedOrder(order)} className="flex items-center justify-between bg-surface-light p-4 sm:p-5 rounded-2xl border border-border-subtle hover:border-primary/20 transition-all group animate-in slide-in-from-top-2 duration-300 cursor-pointer">
                                                 <div className="flex items-center gap-4">
                                                     <div className={`size-10 sm:size-12 rounded-xl flex items-center justify-center font-black text-[10px] border ${order.status === 'completed' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
                                                         order.status === 'pending' ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' :
@@ -379,6 +453,13 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                     </button>
                 </div>
             </div>
+
+            {selectedOrder && (
+                <OrderDetailsModal
+                    order={selectedOrder}
+                    onClose={() => setSelectedOrder(null)}
+                />
+            )}
         </div>
     );
 }

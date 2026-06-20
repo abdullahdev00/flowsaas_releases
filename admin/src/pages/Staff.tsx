@@ -10,7 +10,8 @@ import {
     where,
     serverTimestamp,
     writeBatch,
-    getDocs
+    getDocs,
+    Timestamp
 } from 'firebase/firestore';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
@@ -53,7 +54,147 @@ const ALL_PAGE_IDS = [
 
 export default function StaffManagement() {
     const { role, user, name, activeBranchId, businessId, isFirebaseLegacy } = useAuth();
-    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
+    const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
+
+    const fetchSqliteData = async () => {
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+
+            // 1. Fetch Admins
+            const adminRows = await sqliteService.query('SELECT data FROM admins');
+            const admins = adminRows.map(r => JSON.parse(r.data)) as Staff[];
+            const list = admins.filter((data: any) => {
+                const isDev = data.isDeveloper === true || 
+                            String(data.isDeveloper).toLowerCase() === 'true' ||
+                            data.isdeveloper === true ||
+                            String(data.isdeveloper).toLowerCase() === 'true';
+                
+                const isSelf = data.email && user?.email && 
+                             data.email.toLowerCase().trim() === user.email.toLowerCase().trim();
+                
+                // Superadmins see everyone; others see non-developers + themselves
+                if (role === 'superadmin') return true;
+                return (!isDev || isSelf);
+            });
+            list.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+            setStaffList(list);
+
+            // 2. Fetch Categories
+            const catRows = await sqliteService.query('SELECT data FROM categories');
+            const cats = catRows.map(r => JSON.parse(r.data));
+            const filteredCats = cats.filter((data: any) => {
+                if (isFirebaseLegacy) return true;
+                if (!businessId) return true;
+                return !data.businessId || data.businessId === businessId;
+            });
+            filteredCats.sort((a: any, b: any) => (a.order || 0) - (b.order || 0));
+            setCategories(filteredCats);
+
+            // 3. Fetch Finance Accounts (from Firestore if online)
+            try {
+                if (navigator.onLine) {
+                    const accountsSnap = await getDocs(collection(db, 'finance_accounts'));
+                    const accountsList = accountsSnap.docs.map(doc => ({
+                        id: doc.id,
+                        ...doc.data()
+                    })).filter((data: any) => {
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !data.businessId || data.businessId === businessId;
+                    });
+                    accountsList.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
+                    setFinanceAccounts(accountsList);
+                    localStorage.setItem('cached_finance_accounts', JSON.stringify(accountsList));
+                } else {
+                    const cached = localStorage.getItem('cached_finance_accounts');
+                    if (cached) setFinanceAccounts(JSON.parse(cached));
+                }
+            } catch (err) {
+                console.warn("Failed to fetch finance accounts online, using cache:", err);
+                const cached = localStorage.getItem('cached_finance_accounts');
+                if (cached) setFinanceAccounts(JSON.parse(cached));
+            }
+
+            // 4. Fetch Shifts (from Firestore if online)
+            try {
+                if (navigator.onLine) {
+                    const shiftsSnap = await getDocs(collection(db, 'shifts'));
+                    const shiftsList = shiftsSnap.docs.map(doc => ({
+                        id: doc.id,
+                        ...doc.data()
+                    })).filter((data: any) => {
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !data.businessId || data.businessId === businessId;
+                    }) as Shift[];
+                    shiftsList.sort((a: any, b: any) => (a.startTime || '').localeCompare(b.startTime || ''));
+                    setShifts(shiftsList);
+                    localStorage.setItem('cached_shifts', JSON.stringify(shiftsList));
+                } else {
+                    const cached = localStorage.getItem('cached_shifts');
+                    if (cached) setShifts(JSON.parse(cached));
+                }
+            } catch (err) {
+                console.warn("Failed to fetch shifts online, using cache:", err);
+                const cached = localStorage.getItem('cached_shifts');
+                if (cached) setShifts(JSON.parse(cached));
+            }
+
+            setLoading(false);
+        } catch (error) {
+            console.error('Error fetching SQLite staff data:', error);
+        }
+    };
+
+    const fetchSqliteAttendance = async () => {
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+
+            const dateStr = format(selectedDate, 'yyyy-MM-dd');
+            const rows = await sqliteService.query('SELECT data FROM staffattendances');
+            const allRecords = rows.map(r => JSON.parse(r.data)) as AttendanceRecord[];
+
+            // Filter by selected date, activeBranchId, and businessId
+            const dateFiltered = allRecords.filter(r => r.date === dateStr);
+            const branchFiltered = activeBranchId && activeBranchId !== 'all'
+                ? dateFiltered.filter(r => r.branchId === activeBranchId)
+                : dateFiltered;
+            const businessFiltered = branchFiltered.filter(r => {
+                if (isFirebaseLegacy) return true;
+                if (!businessId) return true;
+                return !r.businessId || r.businessId === businessId;
+            });
+
+            const records: Record<string, AttendanceRecord> = {};
+            let stats = { present: 0, absent: 0, leave: 0, total: 0 };
+
+            businessFiltered.forEach((data: AttendanceRecord) => {
+                records[data.staffEmail] = data;
+                if (data.status === 'present' || data.status === 'half-day') stats.present++;
+                if (data.status === 'absent') stats.absent++;
+                if (data.status === 'leave') stats.leave++;
+            });
+
+            setAttendanceRecords(records);
+            setAttendanceStats({ ...stats, total: businessFiltered.length });
+        } catch (error) {
+            console.error('Error fetching SQLite attendance:', error);
+        }
+    };
     const { searchQuery } = useSearch();
     const addNotification = useNotificationStore((state) => state.addNotification);
 
@@ -179,6 +320,12 @@ export default function StaffManagement() {
 
     // Fetch Data
     useEffect(() => {
+        if (isSqliteLocalEnabled) {
+            fetchSqliteData();
+            const interval = setInterval(fetchSqliteData, 5000);
+            return () => clearInterval(interval);
+        }
+
         if (isMongoLocalEnabled) {
             fetchLocalData();
             const interval = setInterval(fetchLocalData, 1000);
@@ -263,10 +410,16 @@ export default function StaffManagement() {
                 unsyncMenu('staff-page');
             };
         }
-    }, [activeBranchId, syncMenu, unsyncMenu, isMongoLocalEnabled, localServerUrl, businessId, isFirebaseLegacy]);
+    }, [activeBranchId, syncMenu, unsyncMenu, isMongoLocalEnabled, localServerUrl, businessId, isFirebaseLegacy, isSqliteLocalEnabled]);
 
     // Attendance logic with branch context
     useEffect(() => {
+        if (isSqliteLocalEnabled) {
+            fetchSqliteAttendance();
+            const interval = setInterval(fetchSqliteAttendance, 5000);
+            return () => clearInterval(interval);
+        }
+
         if (isMongoLocalEnabled) {
             fetchLocalAttendance();
             const interval = setInterval(fetchLocalAttendance, 1000);
@@ -299,7 +452,7 @@ export default function StaffManagement() {
 
             return () => unsubscribe();
         }
-    }, [selectedDate, activeBranchId, isMongoLocalEnabled, localServerUrl]);
+    }, [selectedDate, activeBranchId, isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled]);
 
     // Handlers
     const handleMarkAttendance = async (staff: Staff, status: AttendanceRecord['status']) => {
@@ -328,6 +481,75 @@ export default function StaffManagement() {
                 markedBy: name || user?.displayName || user?.email || 'admin'
             };
             setAttendanceRecords({ ...attendanceRecords, [staff.email]: newRecord });
+        }
+
+        if (isSqliteLocalEnabled) {
+            try {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                if (isRemoving) {
+                    await sqliteService.run('DELETE FROM staffattendances WHERE id = ?', [docId]);
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        await deleteDoc(doc(db, 'staff_attendance', docId));
+                    }
+                } else {
+                    const record: any = {
+                        id: docId,
+                        staffEmail: staff.email,
+                        ...(businessId ? { businessId } : {}),
+                        staffName: staff.displayName,
+                        date: dateStr,
+                        month: monthStr,
+                        status,
+                        branchId: activeBranchId === 'all' ? (staff.branchAccess?.[0] || 'general') : activeBranchId,
+                        markedAt: new Date().toISOString(),
+                        markedBy: name || user?.displayName || user?.email || 'admin'
+                    };
+
+                    if (status === 'present' || status === 'half-day') {
+                        record.checkInTime = new Date().toISOString();
+                        const assignedShift = shifts.find(s => s.id === staff.shiftId);
+                        const shiftStartTime = assignedShift?.startTime || staff.shiftStart || '10:00';
+
+                        if (assignedShift) {
+                            record.shiftId = assignedShift.id;
+                            record.shiftName = assignedShift.name;
+                        }
+
+                        const now = new Date();
+                        const limit = new Date(now);
+                        const [startHour, startMinute] = shiftStartTime.split(':').map(Number);
+                        limit.setHours(startHour, startMinute, 0, 0);
+                        if (now > limit) record.isLate = true;
+                    }
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const { doc, setDoc } = await import('firebase/firestore');
+                            const fbRecord = { ...record };
+                            fbRecord.markedAt = Timestamp.now();
+                            if (record.checkInTime) fbRecord.checkInTime = Timestamp.now();
+                            await setDoc(doc(db, 'staff_attendance', docId), fbRecord);
+                            syncStatus = 'synced';
+                        } catch (err) {
+                            console.error('[Attendance SQLite Sync] Firestore set failed:', err);
+                        }
+                    }
+
+                    await sqliteService.run(
+                        'INSERT INTO staffattendances (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [docId, JSON.stringify(record), new Date().toISOString(), syncStatus]
+                    );
+                }
+
+                fetchSqliteAttendance();
+            } catch (error) {
+                setAttendanceRecords(previousRecords);
+                addNotification({ title: 'Attendance Error', message: 'Failed to mark attendance locally.', type: 'error' });
+            }
+            return;
         }
 
         try {
@@ -426,10 +648,75 @@ export default function StaffManagement() {
 
     const handleCheckoutConfirm = async (result: CheckoutResult) => {
         if (!checkoutStaff) return;
-        try {
-            const dateStr = format(selectedDate, 'yyyy-MM-dd');
-            const docId = `${checkoutStaff.email}_${dateStr}`;
+        
+        const dateStr = format(selectedDate, 'yyyy-MM-dd');
+        const docId = `${checkoutStaff.email}_${dateStr}`;
 
+        if (isSqliteLocalEnabled) {
+            try {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                // 1. Fetch current attendance record locally
+                const rows = await sqliteService.query('SELECT data FROM staffattendances WHERE id = ?', [docId]);
+                if (rows.length === 0) throw new Error("Attendance record not found");
+                const record = JSON.parse(rows[0].data);
+
+                // Update attendance checkOutTime and results
+                const updatedRecord = {
+                    ...record,
+                    checkOutTime: new Date().toISOString(),
+                    expectedHours: result.expectedHours,
+                    workedHours: result.workedHours,
+                    dailyRate: result.dailyRate,
+                    hourlyRate: result.hourlyRate,
+                    earnedAmount: result.earnedAmount,
+                    isEarlyLeave: result.isEarlyLeave,
+                    earlyLeaveHours: result.earlyLeaveHours,
+                    earlyLeaveDeduction: result.earlyLeaveDeduction,
+                    earlyLeaveApplied: result.earlyLeaveApplied,
+                    isOvertime: result.isOvertime,
+                    overtimeHours: result.overtimeHours,
+                    overtimeAmount: result.overtimeAmount,
+                    overtimeApplied: result.overtimeApplied,
+                    updatedAt: new Date().toISOString()
+                };
+
+                let syncStatus = 'pending';
+                if (isSqliteCloudSyncEnabled && isOnline) {
+                    try {
+                        const { doc, setDoc } = await import('firebase/firestore');
+                        const fbRecord = { ...updatedRecord };
+                        fbRecord.checkOutTime = Timestamp.now();
+                        await setDoc(doc(db, 'staff_attendance', docId), fbRecord, { merge: true });
+                        syncStatus = 'synced';
+                    } catch (err) {
+                        console.error('[Attendance Checkout SQLite Sync] Firestore set failed:', err);
+                    }
+                }
+
+                await sqliteService.run(
+                    'INSERT INTO staffattendances (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [docId, JSON.stringify(updatedRecord), new Date().toISOString(), syncStatus]
+                );
+
+                addNotification({
+                    title: 'Checkout Complete',
+                    message: `${checkoutStaff.displayName} checked out. Today's earning: Rs. ${Math.round(result.earnedAmount).toLocaleString()}`,
+                    type: 'success'
+                });
+
+                fetchSqliteAttendance();
+                fetchSqliteData(); // Refresh staff list/wallet balances
+                setCheckoutStaff(null);
+            } catch (err: any) {
+                console.error("SQLite checkout error:", err);
+                addNotification({ title: 'Checkout Error', message: 'Failed to check out locally: ' + err.message, type: 'error' });
+            }
+            return;
+        }
+
+        try {
             const updateData = {
                 checkOutTime: isMongoLocalEnabled ? new Date().toISOString() : serverTimestamp(),
                 // Salary data
@@ -479,6 +766,37 @@ export default function StaffManagement() {
         try {
             const docId = `${staff.email}_${date}`;
 
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                const rows = await sqliteService.query('SELECT data FROM staffattendances WHERE id = ?', [docId]);
+                if (rows.length === 0) return;
+                const record = JSON.parse(rows[0].data);
+                const isPaid = !record.isPaid;
+                record.isPaid = isPaid;
+                record.updatedAt = new Date().toISOString();
+
+                let syncStatus = 'pending';
+                if (isSqliteCloudSyncEnabled && isOnline) {
+                    try {
+                        const { doc, setDoc } = await import('firebase/firestore');
+                        await setDoc(doc(db, 'staff_attendance', docId), { isPaid }, { merge: true });
+                        syncStatus = 'synced';
+                    } catch (err) {
+                        console.error('[Attendance Paid Status SQLite Sync] Firestore update failed:', err);
+                    }
+                }
+
+                await sqliteService.run(
+                    'INSERT INTO staffattendances (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [docId, JSON.stringify(record), new Date().toISOString(), syncStatus]
+                );
+
+                fetchSqliteAttendance();
+                return;
+            }
+
             if (isMongoLocalEnabled) {
                 const currentRecord = attendanceRecords[staff.email];
                 const isPaid = currentRecord ? !currentRecord.isPaid : true;
@@ -512,6 +830,97 @@ export default function StaffManagement() {
             const account = accountId ? financeAccounts.find(a => a.id === accountId) : null;
             const method = account ? (account.type === 'cash' ? 'Cash' : 'Bank') : 'Cash';
             const voucherNo = `SAL-${Math.floor(Date.now() / 1000).toString().slice(-5)}`;
+
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                const transactionId = `tx_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                const transactionData = {
+                    id: transactionId,
+                    voucherNo,
+                    ...(businessId ? { businessId } : {}),
+                    amount: totalDue,
+                    category: 'Salary',
+                    date: format(new Date(), 'yyyy-MM-dd'),
+                    description: `Bulk salary payment for ${unpaidRecords.length} days`,
+                    entityId: staff.email,
+                    entityName: staff.displayName || staff.email,
+                    type: 'out',
+                    method,
+                    accountId: account?.id || null,
+                    accountName: account?.name || null,
+                    reference: `${staff.displayName || staff.email} Salary Payout`,
+                    addedBy: name || user?.displayName || user?.email || 'admin',
+                    createdAt: new Date().toISOString()
+                };
+
+                await sqliteService.transaction(async (dbInstance) => {
+                    // 1. Mark records as paid locally
+                    for (const r of unpaidRecords) {
+                        const docId = `${staff.email}_${r.date}`;
+                        const res = await dbInstance.query('SELECT data FROM staffattendances WHERE id = ?', [docId]);
+                        const rows = res.values || [];
+                        if (rows.length > 0) {
+                            const record = JSON.parse(rows[0].data);
+                            record.isPaid = true;
+                            record.updatedAt = new Date().toISOString();
+
+                            await dbInstance.run(
+                                'INSERT INTO staffattendances (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [docId, JSON.stringify(record), new Date().toISOString(), 'pending']
+                            );
+                        }
+                    }
+
+                    // 2. Save transaction locally
+                    await dbInstance.run(
+                        'INSERT INTO financetransactions (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [transactionId, JSON.stringify(transactionData), new Date().toISOString(), 'pending']
+                    );
+                });
+
+                // 3. Online sync if enabled
+                if (isSqliteCloudSyncEnabled && isOnline) {
+                    try {
+                        const { writeBatch, doc, Timestamp, collection } = await import('firebase/firestore');
+                        const batch = writeBatch(db);
+
+                        unpaidRecords.forEach(r => {
+                            const docId = `${staff.email}_${r.date}`;
+                            batch.set(doc(db, 'staff_attendance', docId), { isPaid: true }, { merge: true });
+                        });
+
+                        const fbTxData: any = { ...transactionData };
+                        fbTxData.createdAt = Timestamp.now();
+                        delete fbTxData.id;
+                        batch.set(doc(collection(db, 'finance_transactions')), fbTxData);
+
+                        await batch.commit();
+
+                        // Mark as synced locally
+                        await sqliteService.transaction(async (dbInstance) => {
+                            for (const r of unpaidRecords) {
+                                const docId = `${staff.email}_${r.date}`;
+                                await dbInstance.run('UPDATE staffattendances SET syncStatus = ? WHERE id = ?', ['synced', docId]);
+                            }
+                            await dbInstance.run('UPDATE financetransactions SET syncStatus = ? WHERE id = ?', ['synced', transactionId]);
+                        });
+                    } catch (fbErr) {
+                        console.error('[Bulk Payout SQLite Sync] Firestore write failed:', fbErr);
+                    }
+                }
+
+                addNotification({ 
+                    title: 'Bulk Payment Success', 
+                    message: `Marked ${unpaidRecords.length} days as paid. Total: Rs. ${Math.round(totalDue).toLocaleString()}`, 
+                    type: 'success' 
+                });
+
+                fetchSqliteAttendance();
+                fetchSqliteData(); // Refresh wallet balances
+                return;
+            }
 
             if (isMongoLocalEnabled) {
                 // 1. Mark records as paid via local API
@@ -632,8 +1041,8 @@ export default function StaffManagement() {
                 cnic: formData.cnic || '',
                 mobileNumber: formData.mobileNumber || '',
                 joiningDate: formData.joiningDate || '',
-                updatedAt: isMongoLocalEnabled ? new Date().toISOString() : serverTimestamp(),
-                createdAt: editingStaff?.createdAt || (isMongoLocalEnabled ? new Date().toISOString() : serverTimestamp())
+                updatedAt: (isMongoLocalEnabled || isSqliteLocalEnabled) ? new Date().toISOString() : serverTimestamp(),
+                createdAt: editingStaff?.createdAt || ((isMongoLocalEnabled || isSqliteLocalEnabled) ? new Date().toISOString() : serverTimestamp())
             };
 
             if (formData.role === 'superadmin') {
@@ -655,6 +1064,46 @@ export default function StaffManagement() {
                 setStaffList(staffList.map(s => s.email === email ? { ...s, ...staffData, id: email } : s));
             } else {
                 setStaffList([{ ...staffData, id: email }, ...staffList]);
+            }
+
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                let syncStatus = 'pending';
+                if (isSqliteCloudSyncEnabled && isOnline) {
+                    try {
+                        const { doc, setDoc } = await import('firebase/firestore');
+                        if (!editingStaff) {
+                            try {
+                                const secondaryApp = initializeApp(firebaseConfig, "Secondary");
+                                const secondaryAuth = getAuth(secondaryApp);
+                                await createUserWithEmailAndPassword(secondaryAuth, email, formData.password);
+                                await signOut(secondaryAuth);
+                                await deleteApp(secondaryApp);
+                            } catch (authErr) {
+                                console.warn("Secondary auth account creation failed/skipped:", authErr);
+                            }
+                        }
+                        const fbRecord = { ...staffData };
+                        fbRecord.updatedAt = Timestamp.now();
+                        fbRecord.createdAt = editingStaff ? (editingStaff.createdAt ? (typeof editingStaff.createdAt.toDate === 'function' ? editingStaff.createdAt : Timestamp.fromDate(new Date(editingStaff.createdAt))) : Timestamp.now()) : Timestamp.now();
+                        await setDoc(doc(db, 'admins', email), fbRecord);
+                        syncStatus = 'synced';
+                    } catch (fbErr) {
+                        console.error('[Staff Save SQLite Sync] Firestore set failed:', fbErr);
+                    }
+                }
+
+                await sqliteService.run(
+                    'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [email, JSON.stringify(staffData), new Date().toISOString(), syncStatus]
+                );
+
+                setIsModalOpen(false);
+                setEditingStaff(null);
+                fetchSqliteData();
+                return;
             }
 
             if (isMongoLocalEnabled) {
@@ -722,6 +1171,52 @@ export default function StaffManagement() {
 
             // Optimistic Update
             setStaffList(staffList.filter(s => s.id !== staffId));
+
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                // 1. Delete Staff Profile locally
+                await sqliteService.run('DELETE FROM admins WHERE id = ?', [staffId]);
+
+                // 2. Delete All Attendance Records locally
+                const rows = await sqliteService.query('SELECT id, data FROM staffattendances');
+                const recordsToDelete = rows.filter(r => {
+                    try {
+                        return JSON.parse(r.data).staffEmail === staffMember.email;
+                    } catch {
+                        return false;
+                    }
+                });
+
+                for (const r of recordsToDelete) {
+                    await sqliteService.run('DELETE FROM staffattendances WHERE id = ?', [r.id]);
+                }
+
+                // 3. Online sync if enabled
+                if (isSqliteCloudSyncEnabled && isOnline) {
+                    try {
+                        const { doc, writeBatch, collection, query, where, getDocs } = await import('firebase/firestore');
+                        const batch = writeBatch(db);
+
+                        batch.delete(doc(db, 'admins', staffId));
+
+                        const snap = await getDocs(query(collection(db, 'staff_attendance'), where('staffEmail', '==', staffMember.email)));
+                        snap.docs.forEach(d => {
+                            batch.delete(d.ref);
+                        });
+
+                        await batch.commit();
+                    } catch (fbErr) {
+                        console.error('[Staff Delete SQLite Sync] Firestore delete failed:', fbErr);
+                    }
+                }
+
+                setConfirmModal({ ...confirmModal, isOpen: false, staffId: '', title: '', message: '' });
+                fetchSqliteData();
+                fetchSqliteAttendance();
+                return;
+            }
 
             if (isMongoLocalEnabled) {
                 // Delete Staff Profile via local API

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { sqliteService } from '../../services/sqliteService';
 import { db, auth } from '../../firebase';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 import { createPortal } from 'react-dom';
@@ -68,7 +69,7 @@ interface HeaderProps {
 
 export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const { searchQuery, setSearchQuery } = useSearch();
-    const { name, role, user, permissions, walletBalance, shiftStart, shiftEnd, activeBranchId, setActiveBranchId, branchAccess } = useAuth();
+    const { name: authName, role: authRole, user, permissions: authPermissions, walletBalance, shiftStart: authShiftStart, shiftEnd: authShiftEnd, activeBranchId, setActiveBranchId, branchAccess, businessId, isFirebaseLegacy } = useAuth();
     const { branches, sync: syncMenu } = useMenuStore();
     const {
         isLocalFirst, setLocalFirst,
@@ -82,8 +83,18 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         setAutoDiscover,
         setBroadcastedIp,
         setLastBroadcastTime,
-        detectedIps: storeDetectedIps
+        detectedIps: storeDetectedIps,
+        isSqliteLocalEnabled
     } = useLocalServerStore();
+
+    const [sqliteWalletBalance, setSqliteWalletBalance] = useState<number | null>(null);
+    const [sqliteStaffProfile, setSqliteStaffProfile] = useState<any>(null);
+
+    const role = (isSqliteLocalEnabled && sqliteStaffProfile?.role) ? sqliteStaffProfile.role : authRole;
+    const permissions = (isSqliteLocalEnabled && sqliteStaffProfile?.permissions) ? sqliteStaffProfile.permissions : authPermissions;
+    const shiftStart = (isSqliteLocalEnabled && sqliteStaffProfile?.shiftStart) ? sqliteStaffProfile.shiftStart : authShiftStart;
+    const shiftEnd = (isSqliteLocalEnabled && sqliteStaffProfile?.shiftEnd) ? sqliteStaffProfile.shiftEnd : authShiftEnd;
+    const name = (isSqliteLocalEnabled && sqliteStaffProfile?.name) ? sqliteStaffProfile.name : authName;
 
     const [isIpConfigOpen, setIsIpConfigOpen] = useState(false);
     const [tempIp, setTempIp] = useState(localServerIp);
@@ -179,9 +190,40 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         return () => clearInterval(interval);
     }, [isMongoLocalEnabled, mongoIp, user?.email]);
 
-    const displayWalletBalance = (isMongoLocalEnabled && localWalletBalance !== null) 
-        ? localWalletBalance 
-        : walletBalance;
+    // Sync Wallet Balance & Staff Profile from SQLite if enabled
+    useEffect(() => {
+        if (!isSqliteLocalEnabled || !user?.email) {
+            setSqliteWalletBalance(null);
+            setSqliteStaffProfile(null);
+            return;
+        }
+
+        const fetchSqliteProfile = async () => {
+            try {
+                const rows = await sqliteService.query(
+                    `SELECT data FROM admins WHERE id = ?`,
+                    [user!.email!.toLowerCase()]
+                );
+                if (rows.length > 0 && rows[0].data) {
+                    const parsed = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
+                    setSqliteWalletBalance(parsed.walletBalance ?? 0);
+                    setSqliteStaffProfile(parsed);
+                }
+            } catch (err) {
+                // Silently handle - SQLite may not be initialized yet
+            }
+        };
+
+        fetchSqliteProfile();
+        const interval = setInterval(fetchSqliteProfile, 3000); // Poll every 3 seconds
+        return () => clearInterval(interval);
+    }, [isSqliteLocalEnabled, user?.email]);
+
+    const displayWalletBalance = (isSqliteLocalEnabled && sqliteWalletBalance !== null)
+        ? sqliteWalletBalance
+        : (isMongoLocalEnabled && localWalletBalance !== null) 
+            ? localWalletBalance 
+            : walletBalance;
 
     // Plan Expiry Monitoring & Critical Popups
     useEffect(() => {
@@ -348,11 +390,37 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         if (!user?.email) return;
         const dateStr = new Date().toISOString().slice(0, 10); // format(new Date(), 'yyyy-MM-dd');
         const docId = `${user.email.toLowerCase()}_${dateStr}`;
+
+        // SQLite mode: poll attendance from local DB
+        if (isSqliteLocalEnabled) {
+            const fetchSqliteAttendance = async () => {
+                try {
+                    const rows = await sqliteService.query(
+                        `SELECT data FROM staffattendances WHERE id = ?`,
+                        [docId]
+                    );
+                    if (rows.length > 0 && rows[0].data) {
+                        const parsed = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
+                        setTodayAttendance(parsed);
+                    } else {
+                        setTodayAttendance(null);
+                    }
+                } catch (err) {
+                    // Silently handle
+                }
+            };
+
+            fetchSqliteAttendance();
+            const interval = setInterval(fetchSqliteAttendance, 5000);
+            return () => clearInterval(interval);
+        }
+
+        // Default: Firestore real-time listener
         const unsub = onSnapshot(doc(db, 'staff_attendance', docId), (snap) => {
             setTodayAttendance(snap.exists() ? snap.data() : null);
         });
         return () => unsub();
-    }, [user?.email]);
+    }, [user?.email, isSqliteLocalEnabled]);
 
 
     const activeBranch = branches.find(b => b.id === activeBranchId);
@@ -395,9 +463,9 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const clearTimerRef = useRef<any>(null);
 
     useEffect(() => {
-        syncMenu('header-global', activeBranchId);
+        syncMenu('header-global', activeBranchId, businessId, isFirebaseLegacy);
         // We don't unsync header to keep branches/settings alive
-    }, [activeBranchId, syncMenu]);
+    }, [activeBranchId, syncMenu, businessId, isFirebaseLegacy, isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline, isSqliteLocalEnabled]);
 
     // Clear search query on page change
     useEffect(() => {
@@ -1248,9 +1316,29 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                                                     try {
                                                                         const dateStr = format(new Date(), 'yyyy-MM-dd');
                                                                         const docId = `${user?.email?.toLowerCase()}_${dateStr}`;
-                                                                        await setDoc(doc(db, 'staff_attendance', docId), {
-                                                                            checkOutTime: serverTimestamp()
-                                                                        }, { merge: true });
+                                                                        
+                                                                        if (isSqliteLocalEnabled) {
+                                                                            const rows = await sqliteService.query('SELECT data FROM staffattendances WHERE id = ?', [docId]);
+                                                                            if (rows.length > 0) {
+                                                                                const record = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
+                                                                                const updatedRecord = {
+                                                                                    ...record,
+                                                                                    checkOutTime: new Date().toISOString(),
+                                                                                    updatedAt: new Date().toISOString()
+                                                                                };
+                                                                                await sqliteService.run(
+                                                                                    'INSERT INTO staffattendances (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                                                                    [docId, JSON.stringify(updatedRecord), new Date().toISOString(), 'pending']
+                                                                                );
+                                                                            } else {
+                                                                                throw new Error("Attendance record not found in local SQLite");
+                                                                            }
+                                                                        } else {
+                                                                            await setDoc(doc(db, 'staff_attendance', docId), {
+                                                                                checkOutTime: serverTimestamp()
+                                                                            }, { merge: true });
+                                                                        }
+                                                                        
                                                                         alert("Check-out successful! Alhumdullilah.");
                                                                         setIsProfileOpen(false);
                                                                     } catch (err) {

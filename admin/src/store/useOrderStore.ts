@@ -142,8 +142,6 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         // Save for potential automated re-sync (on counter reset)
         set({ _lastSyncParams: params });
 
-        const { isLocalFirst, isServerOnline, isSqliteLocalEnabled } = useLocalServerStore.getState();
-
         const getOrderTime = (o: any) => {
             if (o.updatedAt) return getTsMillis(o.updatedAt);
             if (o.createdAt) return getTsMillis(o.createdAt);
@@ -504,7 +502,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             };
         });
 
-        const { deviceRole, isMongoLocalEnabled, isSqliteLocalEnabled } = useLocalServerStore.getState();
+        const { deviceRole, isMongoLocalEnabled, isSqliteLocalEnabled, isLocalFirst, isServerOnline } = useLocalServerStore.getState();
 
         // --- FIREBASE LISTENER SKIP LOGIC ---
         // Rule 1: Mongo Mode OR SQLite Mode ON → Firebase listener NEVER starts. No fallback.

@@ -48,7 +48,20 @@ export default function Customers() {
     const { searchQuery } = useSearch();
     const { branding, settings: configSettings } = useConfig();
     const { activeBranchId } = useAuth();
-    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
+
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
     const restaurantName = configSettings?.restaurantName || branding.restaurantName || "Our Restaurant";
 
     // Smart IP resolution for Mongo mode
@@ -59,9 +72,62 @@ export default function Customers() {
         return isLocal ? '127.0.0.1' : mongoIp;
     };
 
+    const fetchSqliteUsers = async (size = pageSize) => {
+        if (searchQuery.trim()) return; // Don't overwrite search results
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+            const rows = await sqliteService.query('SELECT id, data FROM customers');
+            const allData = rows.map((r: any) => {
+                const parsed = JSON.parse(r.data);
+                return {
+                    ...parsed,
+                    id: parsed.id || r.id,
+                    createdAt: parsed.createdAt ? { seconds: Math.floor(new Date(parsed.createdAt).getTime() / 1000) } : null
+                };
+            });
+            // Sort by createdAt date descending
+            const sortedData = allData.sort((a: any, b: any) => {
+                const dateA = a.createdAt?.seconds || 0;
+                const dateB = b.createdAt?.seconds || 0;
+                return dateB - dateA;
+            });
+            
+            // Limit to size for active presentation
+            const sliced = sortedData.slice(0, size);
+            setUsers(sliced);
+            setHasMore(allData.length > size);
+            setLastDoc(null);
+            localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(sliced));
+            setLoading(false);
+        } catch (err) {
+            console.error('SQLite customer fetch error:', err);
+            setLoading(false);
+        }
+    };
+
+    const fetchSqliteOrders = async () => {
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+            const rows = await sqliteService.query('SELECT id, data FROM orders');
+            const allOrders = rows.map((r: any) => ({ id: r.id, ...JSON.parse(r.data) }));
+            setOrders(allOrders);
+            localStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(allOrders));
+        } catch (err) {
+            console.error('SQLite orders fetch error:', err);
+        }
+    };
+
     const fetchInitialUsers = async (size = pageSize) => {
         setLoading(true);
         try {
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                await fetchSqliteUsers(size);
+                return;
+            }
+
             // --- MONGO MODE ---
             if (isMongoLocalEnabled) {
                 const ip = getTargetIp();
@@ -107,30 +173,46 @@ export default function Customers() {
     };
 
     useEffect(() => {
-        const qConstraints: any[] = [
-            orderBy('createdAt', 'desc'),
-            limit(500)
-        ];
-        if (activeBranchId && activeBranchId !== 'all') {
-            qConstraints.push(where('branchId', '==', activeBranchId));
+        let unsubscribeOrders = () => {};
+        if (!isSqliteLocalEnabled) {
+            const qConstraints: any[] = [
+                orderBy('createdAt', 'desc'),
+                limit(500)
+            ];
+            if (activeBranchId && activeBranchId !== 'all') {
+                qConstraints.push(where('branchId', '==', activeBranchId));
+            }
+
+            const ordersQuery = query(
+                collection(db, 'orders'),
+                ...qConstraints
+            );
+            unsubscribeOrders = onSnapshot(ordersQuery, (snapshot) => {
+                const orderData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                setOrders(orderData);
+                localStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(orderData));
+            });
         }
 
-        const ordersQuery = query(
-            collection(db, 'orders'),
-            ...qConstraints
-        );
-        const unsubscribeOrders = onSnapshot(ordersQuery, (snapshot) => {
-            const orderData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setOrders(orderData);
-            localStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(orderData));
-        });
+        // --- SQLITE MODE ---
+        if (isSqliteLocalEnabled) {
+            fetchSqliteUsers();
+            fetchSqliteOrders();
+            const interval = setInterval(() => {
+                fetchSqliteUsers();
+                fetchSqliteOrders();
+            }, 5000);
+            return () => {
+                clearInterval(interval);
+            };
+        }
 
         fetchInitialUsers();
 
         return () => {
             unsubscribeOrders();
         };
-    }, [activeBranchId]);
+    }, [activeBranchId, isSqliteLocalEnabled, pageSize]);
 
     useEffect(() => {
         const queryStr = searchQuery.trim();
@@ -148,6 +230,28 @@ export default function Customers() {
 
             setIsSearching(true);
             try {
+                // --- SQLITE MODE SEARCH ---
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const wild = `%${queryStr}%`;
+                    const rows = await sqliteService.query(
+                        "SELECT id, data FROM customers WHERE id LIKE ? OR data LIKE ? LIMIT 50",
+                        [wild, wild]
+                    );
+                    const results = rows.map((row: any) => {
+                        const parsed = JSON.parse(row.data);
+                        return {
+                            ...parsed,
+                            id: parsed.id || row.id,
+                            createdAt: parsed.createdAt ? { seconds: Math.floor(new Date(parsed.createdAt).getTime() / 1000) } : null
+                        };
+                    });
+                    setUsers(results);
+                    setSearchCache(prev => ({ ...prev, [queryStr]: results }));
+                    return;
+                }
+
                 // --- MONGO MODE SEARCH ---
                 if (isMongoLocalEnabled) {
                     const ip = getTargetIp();
@@ -225,9 +329,17 @@ export default function Customers() {
 
         const timer = setTimeout(executeSearch, 400);
         return () => clearTimeout(timer);
-    }, [searchQuery, isMongoLocalEnabled, mongoIp]);
+    }, [searchQuery, isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled]);
 
     const loadMore = async () => {
+        // --- SQLITE MODE ---
+        if (isSqliteLocalEnabled) {
+            const currentCount = users.length;
+            const newSize = currentCount + pageSize;
+            await fetchSqliteUsers(newSize);
+            return;
+        }
+
         // In Mongo mode, "load more" just loads a bigger batch
         if (isMongoLocalEnabled) {
             const ip = getTargetIp();
@@ -269,6 +381,31 @@ export default function Customers() {
         setConfirmLoadAll(false);
         setIsFetchingAll(true);
         try {
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+                const rows = await sqliteService.query('SELECT id, data FROM customers');
+                const allData = rows.map((r: any) => {
+                    const parsed = JSON.parse(r.data);
+                    return {
+                        ...parsed,
+                        id: parsed.id || r.id,
+                        createdAt: parsed.createdAt ? { seconds: Math.floor(new Date(parsed.createdAt).getTime() / 1000) } : null
+                    };
+                });
+                const sortedData = allData.sort((a: any, b: any) => {
+                    const dateA = a.createdAt?.seconds || 0;
+                    const dateB = b.createdAt?.seconds || 0;
+                    return dateB - dateA;
+                });
+                setUsers(sortedData);
+                setHasMore(false);
+                setLastDoc(null);
+                localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(sortedData.slice(0, 100)));
+                return;
+            }
+
             // --- MONGO MODE ---
             if (isMongoLocalEnabled) {
                 const ip = getTargetIp();
@@ -841,6 +978,25 @@ export default function Customers() {
                 onConfirm={async () => {
                     setIsDeleting(true);
                     try {
+                        // --- SQLITE MODE ---
+                        if (isSqliteLocalEnabled) {
+                            const { sqliteService } = await import('../services/sqliteService');
+                            await sqliteService.initialize();
+
+                            if (isSqliteCloudSyncEnabled && isOnline) {
+                                try {
+                                    await deleteDoc(doc(db, 'users', confirmDelete.id));
+                                } catch (fbErr) {
+                                    console.error('[Customer Delete Cloud Sync failed]', fbErr);
+                                }
+                            }
+
+                            await sqliteService.run('DELETE FROM customers WHERE id = ?', [confirmDelete.id]);
+                            setUsers(prev => prev.filter(u => u.id !== confirmDelete.id));
+                            setConfirmDelete({ isOpen: false, id: '', name: '' });
+                            return;
+                        }
+
                         // --- MONGO MODE ---
                         if (isMongoLocalEnabled) {
                             const ip = getTargetIp();

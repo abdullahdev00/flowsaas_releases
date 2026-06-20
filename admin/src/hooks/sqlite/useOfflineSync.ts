@@ -1,26 +1,29 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Network } from '@capacitor/network';
+import { Network, type ConnectionStatus } from '@capacitor/network';
+import type { PluginListenerHandle } from '@capacitor/core';
 import { db } from '../../firebase';
 import { collection, getDocs, doc, setDoc } from 'firebase/firestore';
 import sqliteService from '../../services/sqliteService';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 export const useOfflineSync = () => {
     const [isOnline, setIsOnline] = useState(true);
     const [syncing, setSyncing] = useState(false);
     const [pendingCount, setPendingCount] = useState(0);
+    const isSqliteCloudSyncEnabled = useLocalServerStore(state => state.isSqliteCloudSyncEnabled);
 
     // Track online/offline status
     useEffect(() => {
-        const handler = Network.addListener('networkStatusChange', status => {
+        const handler = Network.addListener('networkStatusChange', (status: ConnectionStatus) => {
             setIsOnline(status.connected);
         });
         
-        Network.getStatus().then(status => {
+        Network.getStatus().then((status: ConnectionStatus) => {
             setIsOnline(status.connected);
         });
 
         return () => {
-            handler.then(h => h.remove());
+            handler.then((h: PluginListenerHandle) => h.remove());
         };
     }, []);
 
@@ -31,10 +34,19 @@ export const useOfflineSync = () => {
             'ledgersettlements',
             'suppliertransactions',
             'inventoryhistories',
+            'inventories',
             'expenses',
+            'financeaccounts',
             'financetransactions',
             'staffattendances',
-            'customers'
+            'customers',
+            'tables',
+            'products',
+            'categories',
+            'deals',
+            'coupons',
+            'suppliers',
+            'admins'
         ];
 
         let total = 0;
@@ -49,15 +61,10 @@ export const useOfflineSync = () => {
         }
     }, []);
 
-    useEffect(() => {
-        updatePendingCount();
-        const interval = setInterval(updatePendingCount, 15000);
-        return () => clearInterval(interval);
-    }, [updatePendingCount]);
 
     // Pull catalog from Firebase and save to SQLite
     const pullCatalog = useCallback(async () => {
-        if (!isOnline) return;
+        if (!isOnline || !isSqliteCloudSyncEnabled) return;
         
         const catalogMappings = [
             { col: 'products', table: 'products' },
@@ -65,8 +72,9 @@ export const useOfflineSync = () => {
             { col: 'deals', table: 'deals' },
             { col: 'users', table: 'customers' },
             { col: 'suppliers', table: 'suppliers' },
-            { col: 'inventories', table: 'inventories' },
+            { col: 'inventory', table: 'inventories' },
             { col: 'admins', table: 'admins' },
+            { col: 'finance_accounts', table: 'financeaccounts' },
             { col: 'clientConfigs', table: 'clientconfigs' },
             { col: 'restaurantSettings', table: 'restaurantsettings' },
             { col: 'receiptSettings', table: 'receiptsettings' },
@@ -100,21 +108,30 @@ export const useOfflineSync = () => {
                 console.error(`Failed to pull catalog for ${map.col}:`, error);
             }
         }
-    }, [isOnline]);
+    }, [isOnline, isSqliteCloudSyncEnabled]);
 
     // Push local pending transactions to Firebase
     const pushTransactions = useCallback(async () => {
-        if (!isOnline) return;
+        if (!isOnline || !isSqliteCloudSyncEnabled) return;
 
         const transactionalMappings = [
             { table: 'orders', col: 'orders' },
-            { table: 'ledgersettlements', col: 'ledgersettlements' },
-            { table: 'suppliertransactions', col: 'suppliertransactions' },
-            { table: 'inventoryhistories', col: 'inventoryhistories' },
+            { table: 'ledgersettlements', col: 'ledger_settlements' },
+            { table: 'suppliertransactions', col: 'supplier_transactions' },
+            { table: 'inventoryhistories', col: 'inventory_history' },
+            { table: 'inventories', col: 'inventory' },
             { table: 'expenses', col: 'expenses' },
-            { table: 'financetransactions', col: 'financetransactions' },
-            { table: 'staffattendances', col: 'staffattendances' },
-            { table: 'customers', col: 'users' }
+            { table: 'financeaccounts', col: 'finance_accounts' },
+            { table: 'financetransactions', col: 'finance_transactions' },
+            { table: 'staffattendances', col: 'staff_attendance' },
+            { table: 'customers', col: 'users' },
+            { table: 'tables', col: 'tables' },
+            { table: 'products', col: 'products' },
+            { table: 'categories', col: 'categories' },
+            { table: 'deals', col: 'deals' },
+            { table: 'coupons', col: 'coupons' },
+            { table: 'suppliers', col: 'suppliers' },
+            { table: 'admins', col: 'admins' }
         ];
 
         for (const map of transactionalMappings) {
@@ -142,11 +159,11 @@ export const useOfflineSync = () => {
             }
         }
         await updatePendingCount();
-    }, [isOnline, updatePendingCount]);
+    }, [isOnline, isSqliteCloudSyncEnabled, updatePendingCount]);
 
     // Synchronize all data
     const syncAll = useCallback(async () => {
-        if (!isOnline || syncing) return;
+        if (!isOnline || syncing || !isSqliteCloudSyncEnabled) return;
         setSyncing(true);
         try {
             console.log('Starting SQLite synchronization...');
@@ -158,14 +175,30 @@ export const useOfflineSync = () => {
         } finally {
             setSyncing(false);
         }
-    }, [isOnline, syncing, pullCatalog, pushTransactions]);
+    }, [isOnline, syncing, isSqliteCloudSyncEnabled, pullCatalog, pushTransactions]);
 
     // Automatically sync when back online
     useEffect(() => {
-        if (isOnline) {
+        if (isOnline && isSqliteCloudSyncEnabled) {
             syncAll();
         }
-    }, [isOnline]);
+    }, [isOnline, isSqliteCloudSyncEnabled]);
+
+    // Background interval to check and push pending changes automatically
+    useEffect(() => {
+        updatePendingCount();
+        const interval = setInterval(async () => {
+            await updatePendingCount();
+            if (isOnline && isSqliteCloudSyncEnabled && !syncing) {
+                try {
+                    await pushTransactions();
+                } catch (err) {
+                    console.error('Background auto-push failed:', err);
+                }
+            }
+        }, 15000);
+        return () => clearInterval(interval);
+    }, [updatePendingCount, isOnline, isSqliteCloudSyncEnabled, syncing, pushTransactions]);
 
     return {
         isOnline,

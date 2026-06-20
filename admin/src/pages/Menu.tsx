@@ -76,7 +76,20 @@ export default function Menu() {
         unsync: unsyncMenu
     } = useMenuStore();
 
-    const { isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline } = useLocalServerStore();
+    const { isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline, isSqliteLocalEnabled } = useLocalServerStore();
+
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
 
     const [isAnalyticsMode, setIsAnalyticsMode] = useState(false);
     const [layout, setLayout] = useState<'grid' | 'table'>('grid');
@@ -114,7 +127,7 @@ export default function Menu() {
     useEffect(() => {
         syncMenu('menu-page', activeBranchId, businessId, isFirebaseLegacy);
         return () => unsyncMenu('menu-page');
-    }, [syncMenu, unsyncMenu, activeBranchId, businessId, isFirebaseLegacy, isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline]);
+    }, [syncMenu, unsyncMenu, activeBranchId, businessId, isFirebaseLegacy, isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline, isSqliteLocalEnabled]);
 
     const filteredItems = useMemo(() => {
         return menuItems.filter(item => {
@@ -162,10 +175,136 @@ export default function Menu() {
 
     const processConfirm = async () => {
         setIsActionLoading(true);
-        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
 
         try {
             let savedLocally = false;
+
+            if (isSqliteLocalEnabled && (confirmModal.type === 'delete' || confirmModal.type === 'toggle' || confirmModal.type === 'deleteCategory')) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    if (confirmModal.type === 'delete') {
+                        if (isSqliteCloudSyncEnabled && isOnline) {
+                            try {
+                                await deleteDoc(doc(db, 'products', confirmModal.itemId));
+                            } catch (fbErr) {
+                                console.error('[Menu SQLite Delete Sync] Firestore delete failed:', fbErr);
+                            }
+                        }
+
+                        await sqliteService.run('DELETE FROM products WHERE id = ?', [confirmModal.itemId]);
+                        
+                        // Optimistic UI Update: Remove item from store immediately
+                        const { products } = useMenuStore.getState();
+                        useMenuStore.setState({ 
+                            products: products.filter(p => p.id !== confirmModal.itemId) 
+                        });
+                        
+                        savedLocally = true;
+                    } else if (confirmModal.type === 'toggle') {
+                        // Find the product in local SQLite
+                        const rows = await sqliteService.query('SELECT data FROM products WHERE id = ?', [confirmModal.itemId]);
+                        if (rows.length > 0) {
+                            const productData = JSON.parse(rows[0].data);
+                            productData.isAvailable = !confirmModal.currentStatus;
+                            productData.updatedAt = new Date().toISOString();
+
+                            let syncStatus = 'pending';
+                            if (isSqliteCloudSyncEnabled && isOnline) {
+                                try {
+                                    await updateDoc(doc(db, 'products', confirmModal.itemId), {
+                                        isAvailable: !confirmModal.currentStatus,
+                                        businessId: isFirebaseLegacy ? null : businessId,
+                                        firebaseLegacy: isFirebaseLegacy,
+                                    });
+                                    syncStatus = 'synced';
+                                } catch (fbErr) {
+                                    console.error('[Menu SQLite Toggle Sync] Firestore toggle failed:', fbErr);
+                                }
+                            }
+
+                            await sqliteService.run(
+                                'INSERT INTO products (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [confirmModal.itemId, JSON.stringify(productData), new Date().toISOString(), syncStatus]
+                            );
+
+                            // Optimistic UI Update
+                            const { products } = useMenuStore.getState();
+                            useMenuStore.setState({ 
+                                products: products.map(p => p.id === confirmModal.itemId ? { ...p, isAvailable: !confirmModal.currentStatus } : p) 
+                            });
+                            
+                            savedLocally = true;
+                        }
+                    } else if (confirmModal.type === 'deleteCategory') {
+                        const categoryId = confirmModal.itemId;
+                        
+                        if (isSqliteCloudSyncEnabled && isOnline) {
+                            try {
+                                await deleteDoc(doc(db, 'categories', categoryId));
+                            } catch (fbErr) {
+                                console.error('[Menu SQLite DeleteCategory Sync] Firestore delete category failed:', fbErr);
+                            }
+                        }
+
+                        await sqliteService.run('DELETE FROM categories WHERE id = ?', [categoryId]);
+
+                        // Update affected products in SQLite and Firestore
+                        const productsRows = await sqliteService.query('SELECT id, data FROM products');
+                        const affectedProducts = productsRows
+                            .map(r => JSON.parse(r.data))
+                            .filter(p => p.category === categoryId);
+
+                        for (const p of affectedProducts) {
+                            p.category = 'uncategorized';
+                            p.updatedAt = new Date().toISOString();
+
+                            let prodSyncStatus = 'pending';
+                            if (isSqliteCloudSyncEnabled && isOnline) {
+                                try {
+                                    await updateDoc(doc(db, 'products', p.id), {
+                                        category: 'uncategorized',
+                                        businessId: isFirebaseLegacy ? null : businessId,
+                                        firebaseLegacy: isFirebaseLegacy,
+                                    });
+                                    prodSyncStatus = 'synced';
+                                } catch (fbErr) {
+                                    console.error('[Menu SQLite Product Category Update Sync] failed:', fbErr);
+                                }
+                            }
+
+                            await sqliteService.run(
+                                'INSERT INTO products (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [p.id, JSON.stringify(p), new Date().toISOString(), prodSyncStatus]
+                            );
+                        }
+
+                        // Optimistic UI Update
+                        const { products, categories } = useMenuStore.getState();
+                        useMenuStore.setState({ 
+                            categories: categories.filter(c => c.id !== categoryId),
+                            products: products.map(p => p.category === categoryId ? { ...p, category: 'uncategorized' } : p)
+                        });
+
+                        if (selectedCategory === categoryId) setSelectedCategory('all');
+                        savedLocally = true;
+                    }
+
+                    if (savedLocally) {
+                        syncMenu('menu-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                    }
+                    
+                    setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                    return;
+                } catch (err: any) {
+                    console.error("Local SQLite action failed:", err);
+                    alert(`Failed to perform local action: ${err.message}`);
+                    setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                    return;
+                }
+            }
 
             if (isMongoLocalEnabled && (confirmModal.type === 'delete' || confirmModal.type === 'toggle' || confirmModal.type === 'deleteCategory')) {
                 try {
@@ -245,7 +384,7 @@ export default function Menu() {
                 }
             }
 
-            if (!isMongoLocalEnabled) {
+            if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
                 if (confirmModal.type === 'delete') {
                     await deleteDoc(doc(db, 'products', confirmModal.itemId));
                 } else if (confirmModal.type === 'toggle') {

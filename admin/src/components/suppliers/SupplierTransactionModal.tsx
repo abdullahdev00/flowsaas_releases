@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { db, storage } from '../../firebase';
 import { collection, runTransaction, doc, Timestamp } from 'firebase/firestore';
 import { ref, deleteObject } from 'firebase/storage';
@@ -57,7 +57,19 @@ export default function SupplierTransactionModal({
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
 
-    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
+    const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
 
     // Check if firebase storage is configured (has a valid bucket name)
     const isStorageEnabled = !!storage.app.options.storageBucket && 
@@ -89,6 +101,130 @@ export default function SupplierTransactionModal({
                 attachmentType = selectedFile.type.includes('pdf') ? 'pdf' : 'image';
                 fileName = selectedFile.name;
                 setIsUploading(false);
+            }
+
+            if (isSqliteLocalEnabled) {
+                try {
+                    const txId = editingTransaction?.id || `tx_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                    const txData: any = {
+                        id: txId,
+                        supplierId: supplier.id,
+                        type,
+                        amount: val,
+                        description: description || (type === 'BILL' ? 'New Bill' : type === 'PAYMENT' ? 'Payment' : 'Entry'),
+                        date: fullDate.toISOString(),
+                        attachmentUrl: attachmentUrl || '',
+                        fileName: fileName || '',
+                        attachmentType,
+                        updatedAt: new Date().toISOString()
+                    };
+
+                    if (!isFirebaseLegacy && businessId) {
+                        txData.businessId = businessId;
+                    }
+
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    await sqliteService.transaction(async (dbInstance) => {
+                        const res = await dbInstance.query('SELECT data FROM suppliers WHERE id = ?', [supplier.id]);
+                        const rows = res.values || [];
+                        if (rows.length === 0) throw new Error("Supplier not found in local SQLite database");
+                        
+                        const supplierDoc = JSON.parse(rows[0].data);
+                        const currentBal = supplierDoc.currentBalance || 0;
+                        let newBalance = currentBal;
+
+                        if (editingTransaction) {
+                            // Reverse Old Effect
+                            if (editingTransaction.type === 'BILL' || editingTransaction.type === 'PARTIAL') newBalance -= editingTransaction.amount;
+                            else if (editingTransaction.type === 'PAYMENT') newBalance += editingTransaction.amount;
+
+                            // Apply New Effect
+                            if (type === 'BILL' || type === 'PARTIAL') newBalance += val;
+                            else if (type === 'PAYMENT') newBalance -= val;
+                        } else {
+                            if (type === 'BILL' || type === 'PARTIAL') newBalance += val;
+                            else if (type === 'PAYMENT') newBalance -= val;
+                        }
+
+                        supplierDoc.currentBalance = newBalance;
+                        supplierDoc.updatedAt = new Date().toISOString();
+
+                        let syncStatus = 'pending';
+                        if (isSqliteCloudSyncEnabled && isOnline) {
+                            try {
+                                const { doc, runTransaction, Timestamp, collection } = await import('firebase/firestore');
+                                const fbTxData = {
+                                    supplierId: supplier.id,
+                                    type,
+                                    amount: val,
+                                    description: txData.description,
+                                    date: Timestamp.fromDate(fullDate),
+                                    attachmentUrl: attachmentUrl || '',
+                                    fileName: fileName || '',
+                                    attachmentType: attachmentType || null,
+                                    businessId: txData.businessId || null
+                                } as any;
+                                Object.keys(fbTxData).forEach(key => fbTxData[key] === null && delete fbTxData[key]);
+
+                                await runTransaction(db, async (fbTx) => {
+                                    const supRef = doc(db, 'suppliers', supplier.id);
+                                    fbTx.update(supRef, {
+                                        currentBalance: newBalance,
+                                        updatedAt: Timestamp.now()
+                                    });
+                                    if (editingTransaction) {
+                                        fbTx.update(doc(db, 'supplier_transactions', editingTransaction.id), fbTxData);
+                                    } else {
+                                        fbTx.set(doc(collection(db, 'supplier_transactions'), txId), {
+                                            ...fbTxData,
+                                            createdAt: Timestamp.now()
+                                        });
+                                    }
+                                });
+                                syncStatus = 'synced';
+                            } catch (fbErr) {
+                                console.error('[SupplierTransaction SQLite Sync] Firestore transaction failed:', fbErr);
+                            }
+                        }
+
+                        // Save updated supplier
+                        await dbInstance.run(
+                            'INSERT INTO suppliers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [supplier.id, JSON.stringify(supplierDoc), new Date().toISOString(), syncStatus]
+                        );
+
+                        // Save transaction
+                        await dbInstance.run(
+                            'INSERT INTO suppliertransactions (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [txId, JSON.stringify(txData), new Date().toISOString(), syncStatus]
+                        );
+                    });
+
+                    // 🗑️ Cleanup Old Attachment if replaced during Edit
+                    if (selectedFile && editingTransaction?.attachmentUrl) {
+                        try {
+                            const oldRef = ref(storage, editingTransaction.attachmentUrl);
+                            await deleteObject(oldRef);
+                        } catch (e) {
+                            try {
+                                const path = decodeURIComponent(editingTransaction.attachmentUrl).split('/o/')[1]?.split('?')[0];
+                                if (path) await deleteObject(ref(storage, path));
+                            } catch (e2) {}
+                        }
+                    }
+
+                    if (onSuccess) onSuccess();
+                    onClose();
+                } catch (err: any) {
+                    console.error("SQLite transaction write error:", err);
+                    alert(`Failed to save transaction: ${err.message || err}`);
+                } finally {
+                    setIsSubmitting(false);
+                    setIsUploading(false);
+                }
+                return;
             }
 
             if (isMongoLocalEnabled) {

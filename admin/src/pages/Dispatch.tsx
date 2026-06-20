@@ -24,7 +24,7 @@ export default function Dispatch() {
     const { searchQuery } = useSearch();
     const { user, role, permissions, categoryAccess, deliveryMethodAccess, name, canAssignStaff, staffRoleAccess, activeBranchId } = useAuth();
     const { settings } = useConfig();
-    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp } = useLocalServerStore();
+    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
 
     // Unified local mode check
     const isLocalMode = (isLocalFirst && isServerOnline && localServerIp) || (isMongoLocalEnabled && isMongoOnline);
@@ -260,7 +260,32 @@ export default function Dispatch() {
                 const targetMongoIp = mongoIp || 'localhost';
                 const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
 
-                if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
+                if (isSqliteLocalEnabled) {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+                        const updatedOrder = {
+                            ...currentOrder,
+                            ...updateData,
+                            timeline: [...(currentOrder.timeline || []), timelineEvent]
+                        };
+                        let syncStatus = 'pending';
+                        if (isSqliteCloudSyncEnabled && isOnline) {
+                            try {
+                                await updateDoc(orderRef, { ...updateData, updatedAt: serverTimestamp(), pickedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                                syncStatus = 'synced';
+                            } catch (fbErr) {
+                                console.error('[Dispatch SQLite Sync] Firestore upload failed:', fbErr);
+                            }
+                        }
+                        await sqliteService.run(
+                            'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                        );
+                    } catch (sqliteErr) {
+                        console.error('[Dispatch SQLite] Local save failed:', sqliteErr);
+                    }
+                } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                     try {
                         await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                             method: 'PATCH',
@@ -304,11 +329,33 @@ export default function Dispatch() {
                 
                 if (currentOrder.riderId && currentOrder.paymentStatus !== 'paid') {
                     updateData.riderPaymentStatus = 'collected';
-                    // Wallet updates only work in Firebase for now, but we'll try/catch
-                    try {
-                        const riderRef = doc(db, 'admins', currentOrder.riderId.toLowerCase());
-                        await updateDoc(riderRef, { walletBalance: increment(currentOrder.total || 0) });
-                    } catch (e) { console.warn("Wallet update failed in hybrid mode", e); }
+                    if (isSqliteLocalEnabled) {
+                        try {
+                            const { sqliteService } = await import('../services/sqliteService');
+                            await sqliteService.initialize();
+                            const riderEmailKey = currentOrder.riderId.toLowerCase().trim();
+                            const riderRows = await sqliteService.query('SELECT data FROM admins WHERE id = ?', [riderEmailKey]);
+                            if (riderRows.length > 0) {
+                                const riderData = typeof riderRows[0].data === 'string' ? JSON.parse(riderRows[0].data) : riderRows[0].data;
+                                const currentBalance = riderData.walletBalance || 0;
+                                riderData.walletBalance = Number(currentBalance) + Number(currentOrder.total || 0);
+                                riderData.updatedAt = new Date().toISOString();
+
+                                await sqliteService.run(
+                                    'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                    [riderEmailKey, JSON.stringify(riderData), riderData.updatedAt, 'pending']
+                                );
+                            }
+                        } catch (sqliteErr) {
+                            console.error('[Dispatch SQLite Wallet] Rider wallet update failed on complete:', sqliteErr);
+                        }
+                    } else {
+                        // Wallet updates only work in Firebase for now, but we'll try/catch
+                        try {
+                            const riderRef = doc(db, 'admins', currentOrder.riderId.toLowerCase());
+                            await updateDoc(riderRef, { walletBalance: increment(currentOrder.total || 0) });
+                        } catch (e) { console.warn("Wallet update failed in hybrid mode", e); }
+                    }
                 } else {
                     updateData.riderPaymentStatus = 'settled';
                 }
@@ -322,7 +369,32 @@ export default function Dispatch() {
             const targetMongoIp = mongoIp || 'localhost';
             const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
 
-            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const updatedOrder = {
+                        ...currentOrder,
+                        ...updateData,
+                        timeline: [...(currentOrder.timeline || []), timelineEvent]
+                    };
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            await updateDoc(orderRef, { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Dispatch SQLite Sync] Firestore upload failed:', fbErr);
+                        }
+                    }
+                    await sqliteService.run(
+                        'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                    );
+                } catch (sqliteErr) {
+                    console.error('[Dispatch SQLite] Local save failed:', sqliteErr);
+                }
+            } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
                     await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                         method: 'PATCH',
@@ -367,7 +439,32 @@ export default function Dispatch() {
             const targetMongoIp = mongoIp || 'localhost';
             const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
 
-            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const updatedOrder = {
+                        ...order,
+                        ...updateData,
+                        timeline: [...(order.timeline || []), timelineEvent]
+                    };
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Dispatch SQLite Sync] Firestore upload failed:', fbErr);
+                        }
+                    }
+                    await sqliteService.run(
+                        'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                    );
+                } catch (sqliteErr) {
+                    console.error('[Dispatch SQLite] Local save failed:', sqliteErr);
+                }
+            } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
                     await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                         method: 'PATCH',
@@ -394,12 +491,53 @@ export default function Dispatch() {
                         if (lastPaidEntry?.user?.email) targetAdminEmail = lastPaidEntry.user.email.toLowerCase();
                     }
 
-                    const adminRef = doc(db, 'admins', targetAdminEmail);
-                    await updateDoc(adminRef, { walletBalance: increment(isPaid ? amount : -amount) });
+                    if (isSqliteLocalEnabled) {
+                        try {
+                            const { sqliteService } = await import('../services/sqliteService');
+                            await sqliteService.initialize();
 
-                    if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
-                        const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
-                        await updateDoc(riderRef, { walletBalance: increment(isPaid ? -amount : amount) });
+                            // 1. Admin Wallet Update
+                            const adminEmailKey = targetAdminEmail.toLowerCase().trim();
+                            const adminRows = await sqliteService.query('SELECT data FROM admins WHERE id = ?', [adminEmailKey]);
+                            if (adminRows.length > 0) {
+                                const adminData = typeof adminRows[0].data === 'string' ? JSON.parse(adminRows[0].data) : adminRows[0].data;
+                                const currentBalance = adminData.walletBalance || 0;
+                                adminData.walletBalance = Number(currentBalance) + Number(isPaid ? amount : -amount);
+                                adminData.updatedAt = new Date().toISOString();
+
+                                await sqliteService.run(
+                                    'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                    [adminEmailKey, JSON.stringify(adminData), adminData.updatedAt, 'pending']
+                                );
+                            }
+
+                            // 2. Rider Wallet Update (Handover)
+                            if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
+                                const riderEmailKey = order.riderId.toLowerCase().trim();
+                                const riderRows = await sqliteService.query('SELECT data FROM admins WHERE id = ?', [riderEmailKey]);
+                                if (riderRows.length > 0) {
+                                    const riderData = typeof riderRows[0].data === 'string' ? JSON.parse(riderRows[0].data) : riderRows[0].data;
+                                    const currentBalance = riderData.walletBalance || 0;
+                                    riderData.walletBalance = Number(currentBalance) + Number(isPaid ? -amount : amount);
+                                    riderData.updatedAt = new Date().toISOString();
+
+                                    await sqliteService.run(
+                                        'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                        [riderEmailKey, JSON.stringify(riderData), riderData.updatedAt, 'pending']
+                                    );
+                                }
+                            }
+                        } catch (err) {
+                            console.error('Local SQLite wallet update failed in Dispatch:', err);
+                        }
+                    } else {
+                        const adminRef = doc(db, 'admins', targetAdminEmail);
+                        await updateDoc(adminRef, { walletBalance: increment(isPaid ? amount : -amount) });
+
+                        if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
+                            const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
+                            await updateDoc(riderRef, { walletBalance: increment(isPaid ? -amount : amount) });
+                        }
                     }
                 } catch (e) { console.warn("Syncing wallet balance failed", e); }
             }
@@ -454,7 +592,32 @@ export default function Dispatch() {
             const targetMongoIp = mongoIp || 'localhost';
             const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
 
-            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const updatedOrder = {
+                        ...order,
+                        ...updateData,
+                        timeline: [...(order.timeline || []), timelineEvent]
+                    };
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Dispatch SQLite Sync] Firestore upload failed:', fbErr);
+                        }
+                    }
+                    await sqliteService.run(
+                        'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                    );
+                } catch (sqliteErr) {
+                    console.error('[Dispatch SQLite] Local save failed:', sqliteErr);
+                }
+            } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
                     await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                         method: 'PATCH',

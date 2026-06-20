@@ -61,6 +61,7 @@ export interface AttendanceRecord {
     isPaid?: boolean;
     markedBy: string;
     branchId?: string;
+    businessId?: string;
 
     // ─── Salary Tracking Fields ───
     expectedHours?: number;        // Shift duration in hours

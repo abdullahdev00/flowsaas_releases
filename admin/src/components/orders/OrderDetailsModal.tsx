@@ -71,9 +71,10 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
     });
     const branches = useMenuStore(state => state.branches);
 
-    const { isLocalFirst: storeIsLocalFirst, isServerOnline, localServerIp, isMongoLocalEnabled: storeIsMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isLocalFirst: storeIsLocalFirst, isServerOnline, localServerIp, isMongoLocalEnabled: storeIsMongoLocalEnabled, mongoIp, isSqliteLocalEnabled: storeIsSqliteLocalEnabled } = useLocalServerStore();
     const isLocalFirst = features.localServer && storeIsLocalFirst;
     const isMongoLocalEnabled = features.localServer && storeIsMongoLocalEnabled;
+    const isSqliteLocalEnabled = features.localServer && storeIsSqliteLocalEnabled;
 
     const branchName = order.branchId === 'all'
         ? 'Global'
@@ -224,6 +225,38 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
 
             const isPaid = newStatus === 'paid';
 
+            // --- SQLITE MODE: Update order in local SQLite ---
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    const currentTimeline = order.timeline || [];
+                    const updatedTimeline = [...currentTimeline, timelineEntry];
+
+                    const rows = await sqliteService.query('SELECT data FROM orders WHERE id = ?', [id]);
+                    if (rows.length > 0) {
+                        const orderData = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
+                        const updatedOrder = {
+                            ...orderData,
+                            paymentStatus: newStatus,
+                            riderPaymentStatus: isPaid ? 'settled' : 'pending',
+                            updatedAt: new Date().toISOString(),
+                            timeline: updatedTimeline
+                        };
+
+                        await sqliteService.run(
+                            'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [id, JSON.stringify(updatedOrder), new Date().toISOString(), 'pending']
+                        );
+                    }
+                    updateOrderInCloud = false; // Local succeeded, skip Firebase entirely
+                } catch (err: any) {
+                    console.error("[OrderModal] SQLite payment update failed:", err);
+                    throw new Error(`Local SQLite update failed: ${err.message}`);
+                }
+            }
+
             // --- MONGO MODE: Direct local server update (no Firebase fallback) ---
             if (isMongoLocalEnabled) {
                 try {
@@ -305,13 +338,36 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
             }
 
             const amount = Number(total || 0);
+            const incrementAmount = isPaid ? amount : -amount;
 
-            // 3. Ledger Update Logic (For Khata Orders) — Firebase only
-            if (paymentMethod === 'ledger' && order.uid && !isMongoLocalEnabled) {
-                const userRef = doc(db, 'users', order.uid);
-                batch.update(userRef, {
-                    ledgerBalance: increment(isPaid ? -amount : amount)
-                });
+            // 3. Ledger Update Logic (For Khata Orders)
+            if (paymentMethod === 'ledger' && order.uid) {
+                if (isSqliteLocalEnabled) {
+                    try {
+                        const { sqliteService } = await import('../../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        const customerRows = await sqliteService.query('SELECT data FROM customers WHERE id = ?', [order.uid]);
+                        if (customerRows.length > 0) {
+                            const customerData = typeof customerRows[0].data === 'string' ? JSON.parse(customerRows[0].data) : customerRows[0].data;
+                            const currentLedger = customerData.ledgerBalance || 0;
+                            customerData.ledgerBalance = Number(currentLedger) - Number(incrementAmount);
+                            customerData.updatedAt = new Date().toISOString();
+
+                            await sqliteService.run(
+                                'INSERT INTO customers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [order.uid, JSON.stringify(customerData), customerData.updatedAt, 'pending']
+                            );
+                        }
+                    } catch (custErr) {
+                        console.error("[OrderModal] SQLite customer ledger update failed:", custErr);
+                    }
+                } else if (!isMongoLocalEnabled) {
+                    const userRef = doc(db, 'users', order.uid);
+                    batch.update(userRef, {
+                        ledgerBalance: increment(isPaid ? -amount : amount)
+                    });
+                }
             }
 
             // 4. Wallet Allocation & Handover Logic
@@ -328,7 +384,47 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                     }
                 }
 
-                const incrementAmount = isPaid ? amount : -amount;
+                // --- SQLITE WALLET LOGIC ---
+                if (isSqliteLocalEnabled) {
+                    try {
+                        const { sqliteService } = await import('../../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        // Admin Wallet
+                        const adminEmailKey = targetAdminEmail.toLowerCase().trim();
+                        const adminRows = await sqliteService.query('SELECT data FROM admins WHERE id = ?', [adminEmailKey]);
+                        if (adminRows.length > 0) {
+                            const adminData = typeof adminRows[0].data === 'string' ? JSON.parse(adminRows[0].data) : adminRows[0].data;
+                            const currentBalance = adminData.walletBalance || 0;
+                            adminData.walletBalance = Number(currentBalance) + Number(incrementAmount);
+                            adminData.updatedAt = new Date().toISOString();
+
+                            await sqliteService.run(
+                                'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [adminEmailKey, JSON.stringify(adminData), adminData.updatedAt, 'pending']
+                            );
+                        }
+
+                        // Rider Wallet Handover
+                        if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
+                            const riderEmailKey = order.riderId.toLowerCase().trim();
+                            const riderRows = await sqliteService.query('SELECT data FROM admins WHERE id = ?', [riderEmailKey]);
+                            if (riderRows.length > 0) {
+                                const riderData = typeof riderRows[0].data === 'string' ? JSON.parse(riderRows[0].data) : riderRows[0].data;
+                                const currentBalance = riderData.walletBalance || 0;
+                                riderData.walletBalance = Number(currentBalance) - Number(incrementAmount);
+                                riderData.updatedAt = new Date().toISOString();
+
+                                await sqliteService.run(
+                                    'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                    [riderEmailKey, JSON.stringify(riderData), riderData.updatedAt, 'pending']
+                                );
+                            }
+                        }
+                    } catch (err) {
+                        console.error('Local SQLite wallet update failed:', err);
+                    }
+                }
 
                 // --- HYBRID WALLET LOGIC ---
                 if (isMongoLocalEnabled) {

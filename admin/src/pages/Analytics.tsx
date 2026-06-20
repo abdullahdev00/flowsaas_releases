@@ -113,7 +113,7 @@ export default function Analytics() {
         return () => unsyncMenu('analytics-page');
     }, [syncMenu, unsyncMenu, activeBranchId]);
 
-    const { isMongoLocalEnabled, mongoIp, localServerIp, isMongoOnline } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, localServerIp, isMongoOnline, isSqliteLocalEnabled } = useLocalServerStore();
 
     // Smart IP resolution for Mongo mode
     const getTargetIp = () => {
@@ -266,7 +266,44 @@ export default function Analytics() {
         // Fetch Raw Orders ONLY if NOT using store pulse range
         let unsubscribeOrders = () => { };
         if (!isWithinPulseRange) {
-            if (isMongoLocalEnabled && isMongoOnline) {
+            if (isSqliteLocalEnabled) {
+                const fetchSqliteOrders = async () => {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+                        
+                        const rows = await sqliteService.query('SELECT data FROM orders');
+                        const rawOrders = rows.map((r: any) => {
+                            const o = JSON.parse(r.data);
+                            return {
+                                ...o,
+                                id: o.id || r.id,
+                                createdAt: o.createdAt ? Timestamp.fromMillis(new Date(o.createdAt).getTime()) : null,
+                                _source: 'sqlite_local'
+                            };
+                        });
+
+                        const startMs = startDate.getTime();
+                        const endMs = endDate.getTime();
+                        
+                        const filtered = rawOrders.filter((o: any) => {
+                            if (activeBranchId && activeBranchId !== 'all') {
+                                if (o.branchId !== activeBranchId) return false;
+                            }
+                            const t = o.createdAt ? o.createdAt.toMillis() : 0;
+                            return t >= startMs && t <= endMs;
+                        });
+
+                        setOrders(filtered);
+                        setLoading(false);
+                    } catch (err) {
+                        console.error("SQLite orders query failed in Analytics:", err);
+                    }
+                };
+                fetchSqliteOrders();
+                const ordersInterval = setInterval(fetchSqliteOrders, 5000);
+                unsubscribeOrders = () => clearInterval(ordersInterval);
+            } else if (isMongoLocalEnabled && isMongoOnline) {
                 const fetchLocalOrders = async () => {
                     try {
                         const ip = getTargetIp();
@@ -313,7 +350,45 @@ export default function Analytics() {
         // Fetch Snapshots for Historical Data
         let unsubscribeSnapshots = () => { };
 
-        if (isMongoLocalEnabled && isMongoOnline) {
+        if (isSqliteLocalEnabled) {
+            const fetchSqliteSnapshots = async () => {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    
+                    const rows = await sqliteService.query('SELECT data FROM analyticsvaults');
+                    const rawSnaps = rows.map((r: any) => JSON.parse(r.data));
+                    
+                    const filtered = rawSnaps.filter((s: any) => {
+                        const date = s.metadata?.date || '';
+                        const isMatch = date >= startId && date <= endId;
+                        if (!isMatch) return false;
+                        
+                        if (selectedTimeRange !== 'Single Date' && date === todayId) return false;
+                        
+                        if (activeBranchId && activeBranchId !== 'all') {
+                            if (s.branchId !== activeBranchId) return false;
+                        }
+                        
+                        return true;
+                    });
+                    
+                    filtered.sort((a: any, b: any) => {
+                        const dateA = a.metadata?.date || '';
+                        const dateB = b.metadata?.date || '';
+                        return dateB.localeCompare(dateA);
+                    });
+                    
+                    setSnapshots(filtered);
+                    setLoading(false);
+                } catch (err) {
+                    console.error("SQLite snapshots fetch failed in Analytics:", err);
+                }
+            };
+            fetchSqliteSnapshots();
+            const snapInterval = setInterval(fetchSqliteSnapshots, 5000);
+            unsubscribeSnapshots = () => clearInterval(snapInterval);
+        } else if (isMongoLocalEnabled && isMongoOnline) {
             const fetchLocalSnapshots = async () => {
                 try {
                     const ip = getTargetIp();
@@ -364,7 +439,7 @@ export default function Analytics() {
             unsubscribeOrders();
             unsubscribeSnapshots();
         };
-    }, [selectedTimeRange, isWithinPulseRange, appliedCustomRange, activeBranchId, isMongoLocalEnabled, isMongoOnline]);
+    }, [selectedTimeRange, isWithinPulseRange, appliedCustomRange, activeBranchId, isMongoLocalEnabled, isMongoOnline, isSqliteLocalEnabled]);
 
 
     const deliveryPartnerStats = useMemo(() => {

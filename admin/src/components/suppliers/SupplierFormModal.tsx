@@ -99,19 +99,34 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
 
     const categories = ['General', 'Meat', 'Vegetables', 'Beverages', 'Grocery', 'Packaging', 'Utility', 'Maintenance', 'Other'];
 
-    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
+    const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsSubmitting(true);
 
         try {
+            const supplierId = editingSupplier?.id || `supplier_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+            
             const dataToSave: any = {
+                id: supplierId,
                 name: formData.name,
                 contactPerson: formData.contactPerson,
                 phone: formData.phone,
                 category: formData.category,
-                updatedAt: isMongoLocalEnabled ? new Date().toISOString() : Timestamp.now()
+                updatedAt: (isMongoLocalEnabled || isSqliteLocalEnabled) ? new Date().toISOString() : Timestamp.now()
             };
 
             dataToSave.businessId = isFirebaseLegacy ? null : (editingSupplier?.businessId || businessId);
@@ -130,6 +145,62 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
             if (dataToSave.branchIds.length === 0) {
                 alert("Please select at least one branch.");
                 setIsSubmitting(false);
+                return;
+            }
+
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    let currentBalance = Number(formData.initialBalance);
+                    let createdAt = new Date().toISOString();
+
+                    if (editingSupplier) {
+                        const rows = await sqliteService.query('SELECT data FROM suppliers WHERE id = ?', [editingSupplier.id]);
+                        if (rows.length > 0) {
+                            const oldData = JSON.parse(rows[0].data);
+                            currentBalance = oldData.currentBalance || 0;
+                            createdAt = oldData.createdAt || oldData.updatedAt || new Date().toISOString();
+                        }
+                    }
+
+                    const finalData = {
+                        ...dataToSave,
+                        currentBalance,
+                        createdAt
+                    };
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const { doc, setDoc, Timestamp } = await import('firebase/firestore');
+                            const fbData = { ...finalData };
+                            fbData.updatedAt = Timestamp.now();
+                            fbData.createdAt = editingSupplier 
+                                ? (editingSupplier.createdAt ? (typeof editingSupplier.createdAt.toDate === 'function' ? editingSupplier.createdAt : Timestamp.fromDate(new Date(editingSupplier.createdAt))) : Timestamp.now())
+                                : Timestamp.now();
+                            
+                            await setDoc(doc(db, 'suppliers', supplierId), fbData, { merge: true });
+                            syncStatus = 'synced';
+                        } catch (err) {
+                            console.error("[SupplierForm SQLite Sync] Firestore set failed:", err);
+                        }
+                    }
+
+                    await sqliteService.run(
+                        'INSERT INTO suppliers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [supplierId, JSON.stringify(finalData), new Date().toISOString(), syncStatus]
+                    );
+
+                    onSuccess();
+                    onClose();
+                } catch (err: any) {
+                    console.error("SQLite supplier write error:", err);
+                    alert(`Failed to save supplier to SQLite: ${err.message || err}`);
+                } finally {
+                    setIsSubmitting(false);
+                }
                 return;
             }
 

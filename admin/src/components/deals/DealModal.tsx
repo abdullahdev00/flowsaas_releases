@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { db, dynamicEnv } from '../../firebase';
-import { collection, addDoc, updateDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { X, Gift, Minus, Plus, Image, CheckCircle2, DollarSign, Trash2, Search, Link } from 'lucide-react';
 import { uploadToFirebase } from '../../utils/firebaseStorage';
 import { useAuth } from '../../context/AuthContext';
@@ -46,10 +46,22 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
         loading: storeLoading,
         sync: syncMenu
     } = useMenuStore();
-    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
 
     const products = storeProducts;
     const productsLoading = storeLoading;
+
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
 
     useEffect(() => {
         // Ensure menu data is synced for the modal
@@ -308,6 +320,61 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
 
             let success = false;
             
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    const dealId = editingDeal?.id || `deal_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                    const localDealData = {
+                        id: dealId,
+                        ...cleanData(dataToSave),
+                        businessId: isFirebaseLegacy ? null : (editingDeal?.businessId || businessId),
+                        firebaseLegacy: isFirebaseLegacy,
+                        updatedAt: new Date().toISOString(),
+                        createdAt: editingDeal?.createdAt || new Date().toISOString()
+                    };
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const fbData = {
+                                ...cleanData(dataToSave),
+                                businessId: isFirebaseLegacy ? null : (editingDeal?.businessId || businessId),
+                                firebaseLegacy: isFirebaseLegacy,
+                            };
+                            if (editingDeal) {
+                                await updateDoc(doc(db, 'deals', editingDeal.id), fbData);
+                            } else {
+                                await setDoc(doc(db, 'deals', dealId), {
+                                    ...fbData,
+                                    createdAt: serverTimestamp()
+                                });
+                            }
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Deals SQLite Sync] Firestore save failed, leaving pending:', fbErr);
+                        }
+                    }
+
+                    await sqliteService.run(
+                        'INSERT INTO deals (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [dealId, JSON.stringify(localDealData), new Date().toISOString(), syncStatus]
+                    );
+
+                    // Force immediate sync
+                    useMenuStore.getState().sync('deals-page', activeBranchId, businessId, isFirebaseLegacy, true);
+
+                    onClose();
+                    return;
+                } catch (err: any) {
+                    console.error("SQLite deal save failed:", err);
+                    alert(`Failed to save deal locally: ${err.message}`);
+                    setLoading(false);
+                    return;
+                }
+            }
+
             if (isMongoLocalEnabled && mongoIp) {
                 try {
                     const finalDealData = {
@@ -363,7 +430,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                 }
             }
 
-            if (!isMongoLocalEnabled) {
+            if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
                 if (editingDeal) {
                     await updateDoc(doc(db, 'deals', editingDeal.id), dealData);
                 } else {

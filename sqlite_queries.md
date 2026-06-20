@@ -28,6 +28,7 @@ await debugSqlite(`
     'customers', COUNT(*) FROM customers UNION ALL SELECT 
     'deals', COUNT(*) FROM deals UNION ALL SELECT 
     'expenses', COUNT(*) FROM expenses UNION ALL SELECT 
+    'financeaccounts', COUNT(*) FROM financeaccounts UNION ALL SELECT 
     'financetransactions', COUNT(*) FROM financetransactions UNION ALL SELECT 
     'inventories', COUNT(*) FROM inventories UNION ALL SELECT 
     'inventoryhistories', COUNT(*) FROM inventoryhistories UNION ALL SELECT 
@@ -106,72 +107,85 @@ await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM deals LIMIT 10")
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM expenses LIMIT 10")
 ```
 
-### 11. Finance Transactions
+### 11. Finance Accounts
+```javascript
+await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM financeaccounts LIMIT 10")
+```
+
+### 12. Finance Transactions
 ```javascript
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM financetransactions LIMIT 10")
 ```
 
-### 12. Inventories (Stock Levels)
+### 13. Inventories (Stock Levels)
 ```javascript
+// Get all inventories (limit 10)
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM inventories LIMIT 10")
+
+// Get only unsynced/pending inventories
+await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM inventories WHERE syncStatus = 'pending'")
 ```
 
-### 13. Inventory Histories (Stock Logs)
+### 14. Inventory Histories (Stock Logs)
 ```javascript
+// Get all inventory history logs (limit 10)
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM inventoryhistories LIMIT 10")
+
+// Get only unsynced/pending inventory history logs
+await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM inventoryhistories WHERE syncStatus = 'pending'")
 ```
 
-### 14. Kitchen Sections
+### 15. Kitchen Sections
 ```javascript
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM kitchensections LIMIT 10")
 ```
 
-### 15. Ledger Settlements
+### 16. Ledger Settlements
 ```javascript
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM ledgersettlements LIMIT 10")
 ```
 
-### 16. Orders (Checkout Log)
+### 17. Orders (Checkout Log)
 ```javascript
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM orders LIMIT 10")
 ```
 
-### 17. Products (Catalog)
+### 18. Products (Catalog)
 ```javascript
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM products LIMIT 10")
 ```
 
-### 18. Receipt Settings
+### 19. Receipt Settings
 ```javascript
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM receiptsettings LIMIT 10")
 ```
 
-### 19. Restaurant Settings
+### 20. Restaurant Settings
 ```javascript
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM restaurantsettings LIMIT 10")
 ```
 
-### 20. Security Configs
+### 21. Security Configs
 ```javascript
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM securityconfigs LIMIT 10")
 ```
 
-### 21. Staff Attendances
+### 22. Staff Attendances
 ```javascript
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM staffattendances LIMIT 10")
 ```
 
-### 22. Suppliers
+### 23. Suppliers
 ```javascript
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM suppliers LIMIT 10")
 ```
 
-### 23. Supplier Transactions
+### 24. Supplier Transactions
 ```javascript
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM suppliertransactions LIMIT 10")
 ```
 
-### 24. Dining Tables
+### 25. Dining Tables
 ```javascript
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM tables LIMIT 10")
 ```
@@ -204,3 +218,36 @@ console.table(pending.map(row => {
 ```javascript
 await debugSqlite("DELETE FROM orders")
 ```
+
+---
+
+## 💾 How to Download / Export the .db Database File
+
+Depending on which environment you are using the app in, you can download the local SQLite database file (`hafizsons_pos_db.db`) using the following methods:
+
+### 1. Directly from the UI (Web / PWA / Electron)
+1. Open the **Server Configuration** modal (click the database gear/icon).
+2. Ensure **SQLite Protocol** is toggled **ON**.
+3. Under the **SQLite Protocol** card, click the **Download Database (.db)** button.
+4. The file will be compiled from IndexedDB and downloaded directly by your browser.
+
+### 2. From Chrome DevTools Console (Web / PWA / Electron)
+If you prefer using the browser console:
+1. Open Chrome DevTools (`F12` or right-click -> `Inspect`).
+2. Go to the **Console** tab.
+3. Execute the following command:
+   ```javascript
+   await downloadDatabase()
+   ```
+4. The file `hafizsons_pos_db.db` will download immediately.
+
+### 3. On Android (APK / Device / Emulator)
+Since Android stores native SQLite databases inside the application's private sandbox, you can extract it via ADB/Android Studio:
+1. Connect your Android device to your PC with **USB Debugging** enabled.
+2. Open **Android Studio**.
+3. Open the **Device File Explorer** panel (located in the bottom-right sidebar, or go to `View -> Tool Windows -> Device File Explorer`).
+4. Navigate to the following directory:
+   `/data/data/com.techdine.pos/databases/`  *(or matching package name, e.g. `com.techdine.flowsaas`)*
+5. Find the file named **`hafizsons_pos_db`** (and companion files `-wal`/`-journal` if they exist).
+6. Right-click the file, select **Save As...**, and save it to your computer.
+7. Open the saved file using any SQLite browser (e.g. **DB Browser for SQLite**).

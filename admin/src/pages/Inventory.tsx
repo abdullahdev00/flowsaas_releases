@@ -116,7 +116,7 @@ export default function Inventory() {
         branchOverrides: {} as Record<string, any>, // Store per-branch full config
     });
 
-    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore();
+    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
     const [pendingSyncCount, setPendingSyncCount] = useState(0);
 
     const isAnyLocalMode = isLocalFirst || isMongoLocalEnabled;
@@ -148,6 +148,30 @@ export default function Inventory() {
         }
     };
 
+    // --- SQLITE FETCH ---
+    const fetchSqliteInventory = async () => {
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+            const rows = await sqliteService.query('SELECT id, data FROM inventories');
+            const allData = rows.map((r: any) => ({ id: r.id, ...JSON.parse(r.data) })) as InventoryItem[];
+            const filtered = activeBranchId && activeBranchId !== 'all'
+                ? allData.filter((item: any) =>
+                    item.branchId === activeBranchId ||
+                    item.branchId === 'all' ||
+                    item.branchId === 'global' ||
+                    (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(activeBranchId) || item.branchIds.includes('all')))
+                )
+                : allData;
+            setItems(filtered);
+            localStorage.setItem('inventory_cache', JSON.stringify(filtered));
+            setLoading(false);
+        } catch (err) {
+            console.error('SQLite inventory fetch error:', err);
+            setLoading(false);
+        }
+    };
+
     const fetchSyncQueue = async () => {
         if (!isAnyOnline) return;
         try {
@@ -164,6 +188,13 @@ export default function Inventory() {
     };
 
     useEffect(() => {
+        // --- SQLITE MODE ---
+        if (isSqliteLocalEnabled) {
+            fetchSqliteInventory();
+            const interval = setInterval(fetchSqliteInventory, 4000);
+            return () => clearInterval(interval);
+        }
+
         if (isAnyLocalMode) {
             fetchLocalInventory();
             fetchSyncQueue();
@@ -209,7 +240,7 @@ export default function Inventory() {
             unsubscribe();
             unsyncMenu('inventory-page');
         };
-    }, [activeBranchId, isLocalFirst, isMongoLocalEnabled, isServerOnline, isMongoOnline, localServerIp, mongoIp]);
+    }, [activeBranchId, isLocalFirst, isMongoLocalEnabled, isServerOnline, isMongoOnline, localServerIp, mongoIp, isSqliteLocalEnabled]);
 
     const filteredItems = useMemo(() => {
         return items.filter(item => {
@@ -255,6 +286,78 @@ export default function Inventory() {
                 branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || (editingItem ? editingItem.branchId : activeBranchId)),
                 businessId: isFirebaseLegacy ? null : (editingItem?.businessId || businessId),
             };
+
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const now = new Date().toISOString();
+                    const itemId = editingItem?.id || `inv_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+                    const saveData: any = {
+                        ...primaryData,
+                        id: itemId,
+                        quantity: Number(formData.quantity),
+                        createdAt: editingItem ? editingItem.createdAt : now,
+                        stockIn: editingItem ? editingItem.stockIn : Number(formData.quantity),
+                        stockOut: editingItem ? editingItem.stockOut : 0,
+                        expiryDate: formData.expiryDate ? new Date(formData.expiryDate).toISOString() : null,
+                        updatedAt: now,
+                    };
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                        try {
+                            if (editingItem) {
+                                const batch = writeBatch(db);
+                                const cloudData = { ...saveData, updatedAt: Timestamp.now(), expiryDate: formData.expiryDate ? Timestamp.fromDate(new Date(formData.expiryDate)) : null };
+                                delete cloudData.id;
+                                batch.update(doc(db, 'inventory', editingItem.id), cloudData);
+                                await batch.commit();
+                            } else {
+                                const cloudData = { ...saveData, createdAt: Timestamp.now(), updatedAt: Timestamp.now(), expiryDate: formData.expiryDate ? Timestamp.fromDate(new Date(formData.expiryDate)) : null };
+                                delete cloudData.id;
+                                await addDoc(collection(db, 'inventory'), cloudData);
+                            }
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Inventory] Firestore cloud sync failed:', fbErr);
+                        }
+                    }
+
+                    await sqliteService.run(
+                        'INSERT INTO inventories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [itemId, JSON.stringify(saveData), now, syncStatus]
+                    );
+
+                    if (!editingItem) {
+                        await logInventoryTransaction({
+                            itemId,
+                            itemName: formData.name,
+                            type: 'add',
+                            quantity: Number(formData.quantity),
+                            previousQuantity: 0,
+                            newQuantity: Number(formData.quantity),
+                            branchId: primaryData.branchId,
+                            userId: user?.uid,
+                            userName: userName || user?.displayName || user?.email?.split('@')[0],
+                            notes: 'Initial stock registration',
+                            businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
+                        });
+                    }
+
+                    await fetchSqliteInventory();
+                    setIsModalOpen(false);
+                    resetForm();
+                } catch (sqlErr: any) {
+                    console.error('SQLite save error:', sqlErr);
+                    alert(`Failed to save locally: ${sqlErr.message || sqlErr}`);
+                } finally {
+                    setIsSaving(false);
+                }
+                return;
+            }
 
             if (isAnyLocalMode) {
                 if (!isAnyOnline) {
@@ -456,6 +559,31 @@ export default function Inventory() {
             const isAnyLocalMode = isLocalFirst || isMongoLocalEnabled;
             const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
             const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
+
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                        try {
+                            await deleteDoc(doc(db, 'inventory', confirmAction.itemId));
+                        } catch (fbErr) {
+                            console.error('[Inventory] Cloud delete failed, continuing locally:', fbErr);
+                        }
+                    }
+
+                    await sqliteService.run('DELETE FROM inventories WHERE id = ?', [confirmAction.itemId]);
+                    await fetchSqliteInventory();
+                } catch (sqlErr) {
+                    console.error('SQLite delete error:', sqlErr);
+                    alert('Failed to delete item locally');
+                }
+                setConfirmAction({ isOpen: false, itemId: '' });
+                setIsDeleting(false);
+                return;
+            }
 
             if (isAnyLocalMode) {
                 if (!isAnyOnline) {

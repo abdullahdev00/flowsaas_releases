@@ -85,7 +85,9 @@ export default function LocalServerConfigModal({
         setPrintBridgeIp,
         setPrintBridgeOnline,
         isSqliteLocalEnabled,
-        setSqliteLocalEnabled
+        setSqliteLocalEnabled,
+        isSqliteCloudSyncEnabled,
+        setSqliteCloudSyncEnabled
     } = useLocalServerStore();
     const { features } = useConfig();
     const [showSyncViewer, setShowSyncViewer] = useState(false);
@@ -515,9 +517,13 @@ export default function LocalServerConfigModal({
                 const accQ = activeBranchId === 'all' ? query(collection(db, 'finance_accounts')) : query(collection(db, 'finance_accounts'), where('branchId', '==', activeBranchId));
                 const accSnap = await getDocs(accQ);
                 const accounts = accSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-                if (accounts.length > 0 && !isSqliteLocalEnabled) {
-                    const res = await fetch(`${LOCAL_API}/sync/finance_accounts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accounts }) });
-                    if (!res.ok) throw new Error(`Finance accounts sync failed: ${res.statusText}`);
+                if (accounts.length > 0) {
+                    if (isSqliteLocalEnabled) {
+                        await upsertToSqlite('financeaccounts', accounts);
+                    } else {
+                        const res = await fetch(`${LOCAL_API}/sync/finance_accounts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accounts }) });
+                        if (!res.ok) throw new Error(`Finance accounts sync failed: ${res.statusText}`);
+                    }
                 }
             }
 
@@ -932,6 +938,48 @@ export default function LocalServerConfigModal({
                                         <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isSqliteLocalEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
                                     </button>
                                 </div>
+
+                                {isSqliteLocalEnabled && (
+                                    <div className="mt-3 pl-11 space-y-3 border-t border-border-subtle/50 pt-3">
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <span className="text-[10px] font-black uppercase text-text-main">Cloud Sync</span>
+                                                <p className="text-[8px] text-text-muted">Automatically push local records to Cloud</p>
+                                            </div>
+                                            <button
+                                                onClick={() => setSqliteCloudSyncEnabled(!isSqliteCloudSyncEnabled)}
+                                                className={`relative w-8 h-4 rounded-full transition-all ${isSqliteCloudSyncEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                            >
+                                                <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isSqliteCloudSyncEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
+                                            </button>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                try {
+                                                    const { sqliteService } = await import('../../services/sqliteService');
+                                                    await sqliteService.initialize();
+                                                    if ((window as any).downloadDatabase) {
+                                                        await (window as any).downloadDatabase();
+                                                    } else {
+                                                        throw new Error("Download database helper not registered.");
+                                                    }
+                                                } catch (err: any) {
+                                                    addNotification({
+                                                        title: 'Download Failed ❌',
+                                                        message: err.message || 'Could not export SQLite database.',
+                                                        type: 'error'
+                                                    });
+                                                }
+                                            }}
+                                            className="w-full px-3 py-2 bg-primary/15 hover:bg-primary/25 border border-primary/20 text-primary text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
+                                        >
+                                            <DatabaseBackup size={12} />
+                                            Download Database (.db)
+                                        </button>
+                                    </div>
+                                )}
                             </div>
 
                             {/* 2. Electron Local Server Mode */}

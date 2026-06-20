@@ -31,6 +31,7 @@ export const useSqliteInit = () => {
                     'customers',
                     'deals',
                     'expenses',
+                    'financeaccounts',
                     'financetransactions',
                     'inventories',
                     'inventoryhistories',

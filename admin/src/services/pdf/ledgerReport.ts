@@ -82,8 +82,27 @@ export const generateLedgerPDF = (config: LedgerConfig) => {
 
         const tableData = unpaidOrders.map(o => {
             const amount = o.paymentMethod === 'split' ? (o.settlement?.ledger || 0) : (o.total || 0);
+            let orderDate = 'N/A';
+            if (o.createdAt) {
+                let d: Date | null = null;
+                if (o.createdAt instanceof Date) {
+                    d = o.createdAt;
+                } else if (typeof o.createdAt.toDate === 'function') {
+                    d = o.createdAt.toDate();
+                } else if (o.createdAt.seconds !== undefined) {
+                    d = new Date(o.createdAt.seconds * 1000);
+                } else {
+                    const parsed = new Date(o.createdAt);
+                    if (!isNaN(parsed.getTime())) {
+                        d = parsed;
+                    }
+                }
+                if (d) {
+                    orderDate = format(d, 'dd/MM/yyyy');
+                }
+            }
             return [
-                o.createdAt ? format(o.createdAt.toDate ? o.createdAt.toDate() : new Date(o.createdAt.seconds * 1000), 'dd/MM/yyyy') : 'N/A',
+                orderDate,
                 o.orderNumber || o.id.slice(-6).toUpperCase(),
                 (o.items?.map((i: any) => `${i.quantity}x ${i.title}`).join(', ') || '').slice(0, 60),
                 amount.toLocaleString()
@@ -134,8 +153,28 @@ export const generateLedgerPDF = (config: LedgerConfig) => {
                 managedBy = managedBy.split('@')[0].toUpperCase();
             }
 
+            let settleDate = 'N/A';
+            if (s.at) {
+                let d: Date | null = null;
+                if (s.at instanceof Date) {
+                    d = s.at;
+                } else if (typeof s.at.toDate === 'function') {
+                    d = s.at.toDate();
+                } else if (s.at.seconds !== undefined) {
+                    d = new Date(s.at.seconds * 1000);
+                } else {
+                    const parsed = new Date(s.at);
+                    if (!isNaN(parsed.getTime())) {
+                        d = parsed;
+                    }
+                }
+                if (d) {
+                    settleDate = format(d, 'dd/MM/yyyy');
+                }
+            }
+
             return [
-                s.at ? format(s.at.toDate ? s.at.toDate() : new Date(s.at.seconds * 1000), 'dd/MM/yyyy') : 'N/A',
+                settleDate,
                 s.type === 'order_settlement' ? 'Invoice Payment' : 'Internal Payment',
                 managedBy,
                 s.amount.toLocaleString()

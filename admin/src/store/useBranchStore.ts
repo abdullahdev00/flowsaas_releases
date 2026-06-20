@@ -58,8 +58,8 @@ export const useBranchStore = create<BranchState>((set, get) => ({
         newPages.add(pageId);
         set({ _activePages: newPages });
 
-        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
-        const newSyncKey = `${businessId}-${isFirebaseLegacy}-${isMongoLocalEnabled}`;
+        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore.getState();
+        const newSyncKey = `${businessId}-${isFirebaseLegacy}-${isMongoLocalEnabled}-${isSqliteLocalEnabled}`;
 
         if (state.isSynced && state._syncKey === newSyncKey) {
             return;
@@ -75,7 +75,29 @@ export const useBranchStore = create<BranchState>((set, get) => ({
             set({ _pollingInterval: null });
         }
 
-        if (isMongoLocalEnabled && mongoIp) {
+        if (isSqliteLocalEnabled) {
+            // --- SQLite MODE: Poll local SQLite, NO Firebase fallback ---
+            const fetchFromSqlite = async () => {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const rows = await sqliteService.query('SELECT data FROM branches');
+                    let data = rows.map(r => JSON.parse(r.data)) as Branch[];
+                    // Business filter for non-legacy mode
+                    if (!isFirebaseLegacy && businessId) {
+                        data = data.filter((b: Branch) => !b.businessId || b.businessId === businessId);
+                    }
+                    set({ branches: data, loading: false, isSynced: true, _syncKey: newSyncKey });
+                } catch (err) {
+                    console.error('[useBranchStore] SQLite fetch failed:', err);
+                    set({ loading: false });
+                }
+            };
+
+            fetchFromSqlite();
+            const interval = setInterval(fetchFromSqlite, 10000);
+            set({ _pollingInterval: interval, _syncKey: newSyncKey });
+        } else if (isMongoLocalEnabled && mongoIp) {
             // --- MONGO MODE: Poll local MongoDB, NO Firebase fallback ---
             const fetchFromMongo = async () => {
                 try {
@@ -149,8 +171,21 @@ export const useBranchStore = create<BranchState>((set, get) => ({
     },
 
     refresh: async (businessId = null, isFirebaseLegacy = false) => {
-        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
-        if (isMongoLocalEnabled && mongoIp) {
+        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore.getState();
+        if (isSqliteLocalEnabled) {
+            try {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+                const rows = await sqliteService.query('SELECT data FROM branches');
+                let data = rows.map(r => JSON.parse(r.data)) as Branch[];
+                if (!isFirebaseLegacy && businessId) {
+                    data = data.filter((b: Branch) => !b.businessId || b.businessId === businessId);
+                }
+                set({ branches: data, loading: false });
+            } catch (err) {
+                console.error('[useBranchStore] SQLite refresh failed:', err);
+            }
+        } else if (isMongoLocalEnabled && mongoIp) {
             try {
                 const resp = await axios.get(`http://${mongoIp}:3001/api/branches`, { timeout: 5000 });
                 if (resp.data.success) {

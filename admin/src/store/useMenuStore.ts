@@ -230,10 +230,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                                 return true;
                             }),
                             inventory: filterByBranchAndBusiness(iData.data || []),
-                            branches: (bData.data || []).filter((b: any) => {
-                                if (!isFirebaseLegacy && businessId) return !b.businessId || b.businessId === businessId;
-                                return true;
-                            }),
+                            branches: bData.data || [],
                             restaurantSettings: sData,
                             loading: false,
                             isSynced: true
@@ -350,10 +347,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                                 return true;
                             }),
                             inventory: filterByBranchAndBusiness(iData.data || []),
-                            branches: (bData.data || []).filter((b: any) => {
-                                if (!isFirebaseLegacy && businessId) return !b.businessId || b.businessId === businessId;
-                                return true;
-                            }),
+                            branches: bData.data || [],
                             loading: false,
                             isSynced: true
                         };

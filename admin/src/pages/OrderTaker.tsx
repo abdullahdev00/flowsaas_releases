@@ -75,16 +75,74 @@ export default function OrderTaker() {
         unsync: unsyncMenu
     } = useMenuStore();
 
-    const { isLocalFirst: storeIsLocalFirst, localServerIp, isServerOnline, isLocalServerEnabled: storeIsLocalServerEnabled, isMongoLocalEnabled: storeIsMongoLocalEnabled, mongoIp, isMongoOnline, isSqliteLocalEnabled: storeIsSqliteLocalEnabled } = useLocalServerStore();
+    const { isLocalFirst: storeIsLocalFirst, localServerIp, isServerOnline, isLocalServerEnabled: storeIsLocalServerEnabled, isMongoLocalEnabled: storeIsMongoLocalEnabled, mongoIp, isMongoOnline, isSqliteLocalEnabled: storeIsSqliteLocalEnabled, isSqliteCloudSyncEnabled: storeIsSqliteCloudSyncEnabled } = useLocalServerStore();
     
     // Force disable local features if the global feature flag is off
     const isLocalFirst = features.localServer && storeIsLocalFirst;
     const isLocalServerEnabled = features.localServer && storeIsLocalServerEnabled;
     const isMongoLocalEnabled = features.localServer && storeIsMongoLocalEnabled;
     const isSqliteLocalEnabled = features.localServer && storeIsSqliteLocalEnabled;
+    const isSqliteCloudSyncEnabled = storeIsSqliteCloudSyncEnabled;
 
-    const updateLocalStaffWallet = useCallback(async (staffEmail: string, increment: number, type: string, orderId: string, orderNumber: string, note: string) => {
-        if (!isMongoLocalEnabled || !mongoIp || increment === 0) return;
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
+
+    const updateLocalStaffWallet = useCallback(async (staffEmail: string, incrementValue: number, type: string, orderId: string, orderNumber: string, note: string) => {
+        if (incrementValue === 0) return;
+
+        // --- SQLITE MODE ---
+        if (isSqliteLocalEnabled) {
+            try {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                const emailKey = staffEmail.toLowerCase().trim();
+                const rows = await sqliteService.query('SELECT data FROM admins WHERE id = ?', [emailKey]);
+                if (rows.length > 0) {
+                    const staffData = JSON.parse(rows[0].data);
+                    const currentBalance = staffData.walletBalance || 0;
+                    staffData.walletBalance = Number(currentBalance) + Number(incrementValue);
+                    staffData.updatedAt = new Date().toISOString();
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const { doc, updateDoc, serverTimestamp } = await import('firebase/firestore');
+                            await updateDoc(doc(db, 'admins', emailKey), {
+                                walletBalance: staffData.walletBalance,
+                                updatedAt: serverTimestamp()
+                            });
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[updateLocalStaffWallet SQLite Cloud Sync failed]', fbErr);
+                        }
+                    }
+
+                    await sqliteService.run(
+                        'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [emailKey, JSON.stringify(staffData), staffData.updatedAt, syncStatus]
+                    );
+                    console.log(`Successfully updated SQLite staff wallet balance for ${emailKey}`);
+                } else {
+                    console.warn('Staff member not found in SQLite:', emailKey);
+                }
+            } catch (err) {
+                console.error('Failed to update SQLite staff wallet:', err);
+            }
+            return;
+        }
+
+        // --- MONGO MODE ---
+        if (!isMongoLocalEnabled || !mongoIp) return;
         
         try {
             const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
@@ -94,7 +152,7 @@ export default function OrderTaker() {
             await fetch(`${baseUrl}/api/admins/${staffEmail}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ walletBalanceIncrement: increment })
+                body: JSON.stringify({ walletBalanceIncrement: incrementValue })
             });
 
             // 2. Log Transaction
@@ -104,7 +162,7 @@ export default function OrderTaker() {
                 body: JSON.stringify({
                     staffId: staffEmail,
                     type,
-                    amount: increment,
+                    amount: incrementValue,
                     orderId,
                     orderNumber,
                     timestamp: new Date().toISOString(),
@@ -115,7 +173,7 @@ export default function OrderTaker() {
         } catch (err) {
             console.error('Local wallet update failed:', err);
         }
-    }, [isMongoLocalEnabled, mongoIp, user, name]);
+    }, [isSqliteLocalEnabled, isSqliteCloudSyncEnabled, isOnline, db, isMongoLocalEnabled, mongoIp, user, name]);
 
     const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
     const [isCustomerLoading, setIsCustomerLoading] = useState(false);
@@ -915,14 +973,14 @@ export default function OrderTaker() {
                 // Admin gets the cash
                 const adminSnap = await getDoc(adminRef);
                 if (adminSnap.exists()) {
-                    if (!isMongoLocalEnabled) {
+                    if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
                         await updateDoc(adminRef, {
                             walletBalance: increment(amount)
                         });
                     }
                     
                     // LOCAL SYNC
-                    if (isMongoLocalEnabled) {
+                    if (isMongoLocalEnabled || isSqliteLocalEnabled) {
                         updateLocalStaffWallet(targetAdminEmail, amount, 'order_collection', orderId, order.orderNumber || orderId, 'Payment settled at Order Taker');
                     }
                 } else {
@@ -934,14 +992,14 @@ export default function OrderTaker() {
                     const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
                     const riderSnap = await getDoc(riderRef);
                     if (riderSnap.exists()) {
-                        if (!isMongoLocalEnabled) {
+                        if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
                             await updateDoc(riderRef, {
                                 walletBalance: increment(-amount)
                             });
                         }
                         
                         // LOCAL SYNC
-                        if (isMongoLocalEnabled) {
+                        if (isMongoLocalEnabled || isSqliteLocalEnabled) {
                             updateLocalStaffWallet(order.riderId.toLowerCase(), -amount, 'reversal', orderId, order.orderNumber || orderId, 'Payment settled by Order Taker (Rider Debt Cleared)');
                         }
                     } else {
@@ -2735,6 +2793,175 @@ export default function OrderTaker() {
                     }
                 };
 
+                const processFinanceSqlite = async () => {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && isPaid ? baseOrderData.total : 0);
+                        const paymentChanged = originalOrder
+                            ? (originalOrder.paymentMethod !== baseOrderData.paymentMethod ||
+                               originalOrder.paymentStatus !== baseOrderData.paymentStatus ||
+                               originalOrder.total !== baseOrderData.total ||
+                               JSON.stringify(originalOrder.paymentSplits) !== JSON.stringify(baseOrderData.paymentSplits))
+                            : true;
+                        
+                        const isTerminalNow = (tempStatus || baseOrderData.status || localOrderData.status) === 'cancelled' || (tempStatus || baseOrderData.status || localOrderData.status) === 'void';
+
+                        // 1. Reversal logic if editing and payment changed, or if moving to terminal status
+                        if (editingOrderId && originalOrder) {
+                            const wasCard = originalOrder.paymentMethod === 'card';
+                            const wasPartial = originalOrder.isPartial === true;
+                            const wasCardAmount = wasPartial ? (originalOrder.paymentSplits?.card || 0) : (wasCard && originalOrder.paymentStatus === 'paid' ? (originalOrder.total || 0) : 0);
+
+                            if (wasCardAmount > 0 && (paymentChanged || isTerminalNow)) {
+                                // Find any income transactions associated with this order
+                                const txRows = await sqliteService.query('SELECT id, data FROM financetransactions');
+                                for (const row of txRows) {
+                                    const txData = JSON.parse(row.data);
+                                    if (txData.relatedOrderId === originalOrder.id && txData.type === 'income') {
+                                        if (txData.status === 'pending_verification') {
+                                            // Cancel transaction
+                                            const updatedTx = {
+                                                ...txData,
+                                                status: 'cancelled',
+                                                description: `[WASTED] ${txData.description} (Order #${originalOrder.orderNumber} ${isTerminalNow ? 'TERMINAL' : 'MODIFIED'})`
+                                            };
+                                            await sqliteService.run(
+                                                'UPDATE financetransactions SET data = ?, updatedAt = ?, syncStatus = ? WHERE id = ?',
+                                                [JSON.stringify(updatedTx), new Date().toISOString(), 'pending', row.id]
+                                            );
+                                        } else if (txData.status === 'posted') {
+                                            // Mark original transaction as reversed
+                                            const updatedTx = {
+                                                ...txData,
+                                                description: `${txData.description} [REVERSED/WASTED - ORDER MODIFIED/CANCELLED]`
+                                            };
+                                            await sqliteService.run(
+                                                'UPDATE financetransactions SET data = ?, updatedAt = ?, syncStatus = ? WHERE id = ?',
+                                                [JSON.stringify(updatedTx), new Date().toISOString(), 'pending', row.id]
+                                            );
+
+                                            // Create reversing expense transaction
+                                            const revId = `ftx_rev_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+                                            const revTx = {
+                                                id: revId,
+                                                type: 'expense',
+                                                voucherNo: `REV-EDIT-${Math.floor(Date.now() / 1000)}`,
+                                                category: 'Order Edit/Cancellation Reversal',
+                                                amount: txData.amount,
+                                                fromAccountId: txData.toAccountId,
+                                                accountName: txData.accountName,
+                                                date: new Date().toISOString(),
+                                                businessDate: localBusinessDate || globalSettings?.businessDate || new Date().toISOString().split('T')[0],
+                                                description: `[Order Incomplete - Voucher Wasted] Auto-reversal for Order #${originalOrder.orderNumber} (${isTerminalNow ? 'TERMINAL' : 'MODIFIED'})`,
+                                                reference: `REV-ORDER-${originalOrder.orderNumber}`,
+                                                relatedOrderId: originalOrder.id,
+                                                status: 'posted',
+                                                createdBy: name || 'System (Auto)',
+                                                source: 'pos',
+                                                branchId: txData.branchId || 'all',
+                                                branchIds: txData.branchIds || ['all']
+                                            };
+
+                                            await sqliteService.run(
+                                                'INSERT INTO financetransactions (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                                                [revId, JSON.stringify(revTx), new Date().toISOString(), 'pending']
+                                            );
+
+                                            // Revert account balance
+                                            if (txData.toAccountId) {
+                                                const accRows = await sqliteService.query('SELECT data FROM financeaccounts WHERE id = ?', [txData.toAccountId]);
+                                                if (accRows.length > 0) {
+                                                    const accData = JSON.parse(accRows[0].data);
+                                                    accData.balance = Number(accData.balance || 0) - Number(txData.amount);
+                                                    accData.updatedAt = new Date().toISOString();
+                                                    await sqliteService.run(
+                                                        'UPDATE financeaccounts SET data = ?, updatedAt = ?, syncStatus = ? WHERE id = ?',
+                                                        [JSON.stringify(accData), new Date().toISOString(), 'pending', txData.toAccountId]
+                                                    );
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 2. Add new transaction & update account balance
+                        if ((!editingOrderId || paymentChanged) && cardAmount > 0 && onlineAccountId && !isTerminalNow) {
+                            const selectedAccRows = await sqliteService.query('SELECT data FROM financeaccounts WHERE id = ?', [onlineAccountId]);
+                            let selectedAccName = 'Unknown';
+                            let selectedAcc = null;
+                            if (selectedAccRows.length > 0) {
+                                selectedAcc = JSON.parse(selectedAccRows[0].data);
+                                selectedAccName = selectedAcc.name || 'Unknown';
+                            }
+
+                            const targetBusinessDate = localBusinessDate || globalSettings?.businessDate || (currentResetTimestamp
+                                ? (typeof (currentResetTimestamp as any).toDate === 'function'
+                                    ? (currentResetTimestamp as any).toDate().toISOString().split('T')[0]
+                                    : new Date(currentResetTimestamp as any).toISOString().split('T')[0])
+                                : new Date().toISOString().split('T')[0]);
+
+                            const localTxId = `ftx_op_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+                            const txPayload = {
+                                id: localTxId,
+                                type: 'income',
+                                voucherNo: `OP-${confirmedNumber}`,
+                                category: 'Order Payment (Online)',
+                                amount: cardAmount,
+                                toAccountId: onlineAccountId,
+                                accountName: selectedAccName,
+                                date: new Date().toISOString(),
+                                businessDate: targetBusinessDate,
+                                description: `Online payment for Order #${confirmedNumber}`,
+                                reference: `ORDER-${confirmedNumber} | ${finalId}`,
+                                relatedOrderId: finalId,
+                                orderNumber: confirmedNumber,
+                                customerName: finalFullName,
+                                status: requireOnlineVerification ? 'pending_verification' : 'posted',
+                                createdBy: name || 'POS System',
+                                source: 'pos',
+                                branchId: activeBranchId || 'all',
+                                branchIds: activeBranchId ? [activeBranchId] : ['all']
+                            };
+
+                            // Save transaction locally to SQLite
+                            await sqliteService.run(
+                                'INSERT INTO financetransactions (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                                [localTxId, JSON.stringify(txPayload), new Date().toISOString(), 'pending']
+                            );
+
+                            if (requireOnlineVerification) {
+                                addNotification({
+                                    title: 'Finance Notification',
+                                    message: `Online payment of Rs. ${cardAmount} sent to Finance for verification.`,
+                                    type: 'info'
+                                });
+                            } else {
+                                // Update account balance locally in SQLite
+                                if (selectedAcc) {
+                                    selectedAcc.balance = Number(selectedAcc.balance || 0) + Number(cardAmount);
+                                    selectedAcc.updatedAt = new Date().toISOString();
+                                    await sqliteService.run(
+                                        'UPDATE financeaccounts SET data = ?, updatedAt = ?, syncStatus = ? WHERE id = ?',
+                                        [JSON.stringify(selectedAcc), new Date().toISOString(), 'pending', onlineAccountId]
+                                    );
+                                }
+
+                                addNotification({
+                                    title: 'Payment Verified',
+                                    message: `Online payment of Rs. ${cardAmount} recorded and ledger updated.`,
+                                    type: 'success'
+                                });
+                            }
+                        }
+                    } catch (financeErr) {
+                        console.error('[Finance] SQLite Transaction Process Failed:', financeErr);
+                    }
+                };
+
                 const tryServerSave = async () => {
                     // --- Try MongoDB mode first (independent protocol) ---
                     if (isMongoLocalEnabled && mongoIp) {
@@ -2812,6 +3039,8 @@ export default function OrderTaker() {
                     if (serverSaveResult === 'sqlite') {
                         // Deduct inventory in SQLite locally
                         deductInventorySqlite();
+                        // Process finance transaction in SQLite locally
+                        processFinanceSqlite();
                     } else if (savedViaIp && !usedFallback) {
                         const runInventoryProcess = async () => {
                             try {
@@ -2970,6 +3199,56 @@ export default function OrderTaker() {
             const newUid = baseOrderData.uid;
 
             const updateLocalCustomerStats = async (customerId: string, ledgerDiff: number, orderCountDiff: number) => {
+                // --- SQLITE MODE ---
+                if (isSqliteLocalEnabled) {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        const rows = await sqliteService.query('SELECT data FROM customers WHERE id = ?', [customerId]);
+                        if (rows && rows.length > 0) {
+                            const customerData = JSON.parse(rows[0].data);
+                            if (ledgerDiff !== 0) {
+                                customerData.ledgerBalance = Number(customerData.ledgerBalance || 0) + Number(ledgerDiff);
+                            }
+                            if (orderCountDiff !== 0) {
+                                customerData.totalOrders = Number(customerData.totalOrders || 0) + Number(orderCountDiff);
+                            }
+                            customerData.updatedAt = new Date().toISOString();
+
+                            let syncStatus = 'pending';
+                            if (isSqliteCloudSyncEnabled && isOnline) {
+                                try {
+                                    const { doc, updateDoc, serverTimestamp } = await import('firebase/firestore');
+                                    const updatePayload: any = { updatedAt: serverTimestamp() };
+                                    if (ledgerDiff !== 0) {
+                                        updatePayload.ledgerBalance = increment(ledgerDiff);
+                                    }
+                                    if (orderCountDiff !== 0) {
+                                        updatePayload.totalOrders = increment(orderCountDiff);
+                                    }
+                                    await updateDoc(doc(db, 'users', customerId), updatePayload);
+                                    syncStatus = 'synced';
+                                } catch (fbErr) {
+                                    console.error('[updateLocalCustomerStats SQLite Cloud Sync failed]', fbErr);
+                                }
+                            }
+
+                            await sqliteService.run(
+                                'INSERT INTO customers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [customerId, JSON.stringify(customerData), customerData.updatedAt, syncStatus]
+                            );
+                            console.log(`Successfully updated local SQLite customer balance/count for ${customerId}`);
+                        } else {
+                            console.warn('Customer not found in local SQLite database:', customerId);
+                        }
+                    } catch (err) {
+                        console.error('Failed to update local customer stats in SQLite:', err);
+                    }
+                    return;
+                }
+
+                // --- MONGO MODE ---
                 if (!isMongoLocalEnabled) return;
                 try {
                     const activeLocalIp = mongoIp || 'localhost';
@@ -3017,7 +3296,7 @@ export default function OrderTaker() {
                     const ledgerDiff = Number(newLedgerAmount) - Number(oldLedgerAmount);
 
                     if (ledgerDiff !== 0) {
-                        if (isMongoLocalEnabled) {
+                        if (isMongoLocalEnabled || isSqliteLocalEnabled) {
                             updateLocalCustomerStats(newUid, ledgerDiff, 0);
                         } else {
                             updateDoc(doc(db, 'users', newUid), {
@@ -3028,7 +3307,7 @@ export default function OrderTaker() {
 
                     // If it's a NEW order (not editing), increment totalOrders
                     if (!editingOrderId) {
-                        if (isMongoLocalEnabled) {
+                        if (isMongoLocalEnabled || isSqliteLocalEnabled) {
                             updateLocalCustomerStats(newUid, 0, 1);
                         } else {
                             updateDoc(doc(db, 'users', newUid), {
@@ -3042,7 +3321,7 @@ export default function OrderTaker() {
                 // 2a. Revert old customer if they had a liability or order count
                 if (oldUid) {
                     const ledgerDiff = wasLedgerLiability ? -(originalOrder?.total || 0) : (originalOrder?.paymentSplits?.ledger ? -originalOrder.paymentSplits.ledger : 0);
-                    if (isMongoLocalEnabled) {
+                    if (isMongoLocalEnabled || isSqliteLocalEnabled) {
                         updateLocalCustomerStats(oldUid, ledgerDiff, -1);
                     } else {
                         const updatePayload: any = {};
@@ -3056,7 +3335,7 @@ export default function OrderTaker() {
                 // 2b. Add to new customer
                 if (newUid) {
                     const ledgerDiff = isNowLedgerLiability ? (baseOrderData.total || 0) : (isPartial && partialAmounts.ledger > 0 ? partialAmounts.ledger : 0);
-                    if (isMongoLocalEnabled) {
+                    if (isMongoLocalEnabled || isSqliteLocalEnabled) {
                         updateLocalCustomerStats(newUid, ledgerDiff, 1);
                     } else {
                         const updatePayload: any = { totalOrders: increment(1) };
@@ -3081,7 +3360,7 @@ export default function OrderTaker() {
 
                 if (walletDiff !== 0 && !deductInfo?.shouldDeduct && !deductInfo?.isRestore) {
                     const targetEmail = user.email.toLowerCase();
-                    if (!isMongoLocalEnabled) {
+                    if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
                         updateDoc(doc(db, 'admins', targetEmail), {
                             walletBalance: increment(walletDiff)
                         }).catch(() => addNotification({ title: 'Wallet Sync Failed', message: 'Failed to update staff wallet balance.', type: 'error' }));
@@ -3100,7 +3379,7 @@ export default function OrderTaker() {
                     }
 
                     // LOCAL SYNC
-                    if (isMongoLocalEnabled) {
+                    if (isMongoLocalEnabled || isSqliteLocalEnabled) {
                         updateLocalStaffWallet(targetEmail, walletDiff, walletDiff > 0 ? 'order_collection' : 'reversal', finalId, confirmedNumber, walletDiff > 0 ? `Payment received for order #${confirmedNumber}` : `Reversal of order #${confirmedNumber}`);
                     }
                 }
@@ -3115,7 +3394,7 @@ export default function OrderTaker() {
 
                 try {
                     // Update original payer's wallet balance
-                    if (!isMongoLocalEnabled) {
+                    if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
                         const staffRef = doc(db, 'admins', targetEmail);
                         updateDoc(staffRef, {
                             walletBalance: increment(isRestore ? amount : -amount)
@@ -3135,7 +3414,7 @@ export default function OrderTaker() {
                     }
 
                     // LOCAL SYNC
-                    if (isMongoLocalEnabled) {
+                    if (isMongoLocalEnabled || isSqliteLocalEnabled) {
                         updateLocalStaffWallet(targetEmail, isRestore ? amount : -amount, isRestore ? 'order_collection' : 'reversal', finalId, confirmedNumber, isRestore ? `Refund added back for restored order #${confirmedNumber}` : `Deduction for ${tempStatus || 'updated'} order #${confirmedNumber}`);
                     }
 
@@ -3229,6 +3508,10 @@ export default function OrderTaker() {
             // Save to DB in background
             const saveToDb = async () => {
                 if (isLocalFirst || isMongoLocalEnabled) return; // Node server handles sync in local/hybrid mode
+                if (isSqliteLocalEnabled && !isSqliteCloudSyncEnabled) {
+                    console.log("[SQLite Mode] Cloud sync is disabled. Saving order locally only.");
+                    return;
+                }
                 try {
                     const orderRef = doc(db, 'orders', finalId);
                     const orderSnapshot = orderRef;
@@ -3537,6 +3820,20 @@ export default function OrderTaker() {
                     // Mark as synced in local browser storage
                     await BrowserDataService.markAsSyncedToCloud(finalId);
 
+                    // Mark as synced in SQLite database if active
+                    if (isSqliteLocalEnabled) {
+                        try {
+                            const { sqliteService } = await import('../services/sqliteService');
+                            await sqliteService.initialize();
+                            await sqliteService.run(
+                                'UPDATE orders SET syncStatus = ? WHERE id = ?',
+                                ['synced', finalId]
+                            );
+                        } catch (sqliteErr) {
+                            console.error('Failed to update SQLite syncStatus to synced:', sqliteErr);
+                        }
+                    }
+
                     // 🛰️ DUAL-SYNC: Push to Local Server in background if online
                     if (isServerOnline && localServerIp) {
                         fetch(`http://${localServerIp}:3001/api/orders/cloud-sync`, {
@@ -3557,7 +3854,7 @@ export default function OrderTaker() {
             setIsPlacing(false);
             addNotification({ title: 'Order Failed', message: 'Order placement failed. Please check your connection.', type: 'error', persistent: false });
         }
-    }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments, defaultFinanceAccount, requireOnlineVerification, showPrintSelectionModal, pendingOrderParams, generalNote]);
+    }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments, defaultFinanceAccount, requireOnlineVerification, showPrintSelectionModal, pendingOrderParams, generalNote, activeBranchId, globalSettings, localBusinessDate, currentResetTimestamp, onlineAccountId, isPartial, partialAmounts]);
     const handleUpdateOrderStatus = useCallback((newStatus: string) => {
         const statusesToConfirm = ['cancelled', 'refunded', 'void'];
         if (statusesToConfirm.includes(newStatus) && editingOrderId && originalOrder) {

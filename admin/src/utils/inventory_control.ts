@@ -41,10 +41,40 @@ export interface InventoryLog {
 
 export async function logInventoryTransaction(transaction: Omit<InventoryLog, 'id' | 'timestamp'>) {
     try {
-        const { isLocalFirst, isMongoLocalEnabled, mongoIp, localServerIp, isMongoOnline, isServerOnline } = useLocalServerStore.getState();
+        const { isLocalFirst, isMongoLocalEnabled, mongoIp, localServerIp, isMongoOnline, isServerOnline, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
         const isAnyLocalMode = isLocalFirst || isMongoLocalEnabled;
         const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
         const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
+
+        // --- SQLITE MODE ---
+        if (isSqliteLocalEnabled) {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+
+            const logId = `hist_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+            const logData: any = {
+                ...transaction,
+                id: logId,
+                timestamp: new Date().toISOString()
+            };
+
+            let syncStatus = 'pending';
+            if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                try {
+                    const historyRef = collection(db, 'inventory_history');
+                    await addDoc(historyRef, { ...transaction, timestamp: new Date() });
+                    syncStatus = 'synced';
+                } catch (fbErr) {
+                    console.error('[logInventoryTransaction] Firestore sync failed:', fbErr);
+                }
+            }
+
+            await sqliteService.run(
+                'INSERT INTO inventoryhistories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                [logId, JSON.stringify(logData), new Date().toISOString(), syncStatus]
+            );
+            return;
+        }
 
         if (isAnyLocalMode) {
             if (!isAnyOnline) {
@@ -84,11 +114,218 @@ export async function logInventoryTransaction(transaction: Omit<InventoryLog, 'i
  * This is designed to be called when an order is first processed in the kitchen or marked ready.
  */
 export async function processOrderInventory(order: any) {
-    const { localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore.getState();
+    const { localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline, isSqliteLocalEnabled } = useLocalServerStore.getState();
     const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
     const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
 
     const isLocalOrder = order?._source === 'mongo_local' || order?._source === 'local_server';
+
+    // --- SQLITE MODE ---
+    if (isSqliteLocalEnabled) {
+        try {
+            if (!order || !order.id || !order.items) return;
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+
+            // Check idempotency
+            const orderRows = await sqliteService.query('SELECT data FROM orders WHERE id = ?', [order.id]);
+            if (orderRows.length > 0) {
+                const orderData = JSON.parse(orderRows[0].data);
+                if (orderData.inventoryProcessed) return { success: true };
+            }
+
+            // Load products from SQLite
+            const productRows = await sqliteService.query('SELECT id, data FROM products');
+            const productDataMap: Record<string, any> = {};
+            productRows.forEach((r: any) => { const d = JSON.parse(r.data); productDataMap[r.id] = d; });
+
+            // Load inventories from SQLite
+            const invRows = await sqliteService.query('SELECT id, data FROM inventories');
+            const inventoryDataMap: Record<string, any> = {};
+            invRows.forEach((r: any) => { const d = JSON.parse(r.data); inventoryDataMap[r.id] = { ...d, id: r.id }; });
+
+            // Collect product IDs from order
+            const collectProductIds = (items: any[]): string[] => {
+                const ids = new Set<string>();
+                items.forEach(item => {
+                    if (item.id) ids.add(item.id);
+                    if (item.subItems && Array.isArray(item.subItems)) {
+                        item.subItems.forEach((si: any) => { if (si.id) ids.add(si.id); });
+                    }
+                });
+                return Array.from(ids);
+            };
+            const productIds = collectProductIds(order.items);
+            if (productIds.length === 0) return;
+
+            // Identify inventory IDs
+            const templateInventoryIds = new Set<string>();
+            const identifyInventoryIds = (items: any[]) => {
+                for (const item of items) {
+                    const pData = productDataMap[item.id];
+                    if (!pData) continue;
+                    let config = pData.inventoryConfig;
+                    const variantId = item.variantId || item.selectedVariant?.id;
+                    if (variantId && pData.variants) {
+                        const v = pData.variants.find((v: any) => v.id === variantId);
+                        if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
+                    }
+                    if (config) {
+                        if (config.mode === 'ready' && config.readyItemId) templateInventoryIds.add(config.readyItemId);
+                        if (config.mode === 'recipe' && config.recipe) {
+                            config.recipe.forEach((r: any) => templateInventoryIds.add(r.ingredientId));
+                        }
+                    }
+                    if (item.subItems && Array.isArray(item.subItems)) identifyInventoryIds(item.subItems);
+                }
+            };
+            identifyInventoryIds(order.items);
+
+            // Resolve local swaps (branch-specific)
+            const orderBranchId = order.branchId || '';
+            const localSwapMap: Record<string, string> = {};
+            if (orderBranchId && orderBranchId !== 'all') {
+                for (const [tid] of Object.entries(Object.fromEntries([...templateInventoryIds].map(id => [id, true])))) {
+                    const tData = inventoryDataMap[tid];
+                    if (!tData) continue;
+                    // Find a local branch-specific item with the same name
+                    const localMatch = Object.entries(inventoryDataMap).find(([localId, localData]: [string, any]) => {
+                        if (localId === tid) return false;
+                        return localData.name === tData.name && (localData.branchId === orderBranchId || (localData.branchIds && localData.branchIds.includes(orderBranchId)));
+                    });
+                    if (localMatch) localSwapMap[tid] = localMatch[0];
+                }
+            }
+
+            // Deduction accumulators
+            const inventoryUpdates: Record<string, { quantityChange: number; stockOutChange: number }> = {};
+            const productUpdates: Record<string, any> = {};
+            const items = [...order.items];
+            let hasChanges = false;
+
+            const deductProduct = (productId: string, variantId: string | null, delta: number) => {
+                const pData = productUpdates[productId] || productDataMap[productId];
+                if (!pData) return;
+                let config = pData.inventoryConfig;
+                let activeVariant: any = null;
+                if (variantId && pData.variants) {
+                    activeVariant = pData.variants.find((v: any) => v.id === variantId);
+                    if (activeVariant?.inventoryConfig && activeVariant.inventoryConfig.mode !== 'none') config = activeVariant.inventoryConfig;
+                }
+                if (!config || config.mode === 'none') return;
+
+                if (config.mode === 'stock' || config.mode === 'ready') {
+                    let isNowAvailable = true;
+                    let nextStock = config.currentStock || 0;
+                    if (config.mode === 'ready' && config.readyItemId) {
+                        const finalInvId = localSwapMap[config.readyItemId] || config.readyItemId;
+                        const invDoc = inventoryDataMap[finalInvId];
+                        if (invDoc) {
+                            const cur = inventoryUpdates[finalInvId] || { quantityChange: 0, stockOutChange: 0 };
+                            const calculatedQty = (invDoc.quantity || 0) + cur.quantityChange - delta;
+                            inventoryUpdates[finalInvId] = { quantityChange: cur.quantityChange - delta, stockOutChange: cur.stockOutChange + delta };
+                            isNowAvailable = calculatedQty > 0;
+                        }
+                    } else {
+                        nextStock = Math.max(0, (config.currentStock || 0) - delta);
+                        isNowAvailable = nextStock > 0;
+                        config.currentStock = nextStock;
+                    }
+                    if (activeVariant) {
+                        const currentVariants = productUpdates[productId]?.variants || pData.variants;
+                        const newVariants = currentVariants.map((v: any) => v.id === activeVariant.id ? { ...v, isAvailable: isNowAvailable, inventoryConfig: { ...v.inventoryConfig, currentStock: nextStock } } : v);
+                        productUpdates[productId] = { ...pData, variants: newVariants, isAvailable: pData.isAvailable && newVariants.some((v: any) => v.isAvailable) };
+                    } else {
+                        productUpdates[productId] = { ...pData, isAvailable: isNowAvailable, inventoryConfig: { ...pData.inventoryConfig, currentStock: nextStock } };
+                    }
+                } else if (config.mode === 'recipe' && config.recipe) {
+                    for (const ing of config.recipe) {
+                        const finalInvId = localSwapMap[ing.ingredientId] || ing.ingredientId;
+                        const cur = inventoryUpdates[finalInvId] || { quantityChange: 0, stockOutChange: 0 };
+                        const deduction = Number(ing.quantity) * delta;
+                        inventoryUpdates[finalInvId] = { quantityChange: cur.quantityChange - deduction, stockOutChange: cur.stockOutChange + deduction };
+                    }
+                }
+            };
+
+            for (let i = 0; i < items.length; i++) {
+                const item = items[i];
+                const currentQty = item.quantity || 0;
+                const deductedQty = item.deductedQuantity || 0;
+                const delta = currentQty - deductedQty;
+                if (delta <= 0) continue;
+                deductProduct(item.id, item.variantId || item.selectedVariant?.id, delta);
+                if (item.subItems && Array.isArray(item.subItems)) {
+                    for (const si of item.subItems) deductProduct(si.id, si.variantId || si.selectedVariant?.id, (si.quantity || 1) * delta);
+                }
+                items[i].deductedQuantity = currentQty;
+                items[i].inventoryDeducted = true;
+                items[i].inventoryDeductedAt = new Date().toISOString();
+                hasChanges = true;
+            }
+
+            if (!hasChanges) return { success: true };
+
+            const now = new Date().toISOString();
+
+            // Write inventory updates to SQLite
+            const logItems: InventoryLogItem[] = [];
+            for (const [id, changes] of Object.entries(inventoryUpdates)) {
+                if (changes.quantityChange === 0 && changes.stockOutChange === 0) continue;
+                const invDoc = inventoryDataMap[id];
+                const prevQty = invDoc?.quantity || 0;
+                const newQty = prevQty + changes.quantityChange;
+                const updatedInv = { ...invDoc, quantity: newQty, stockOut: (invDoc?.stockOut || 0) + changes.stockOutChange, updatedAt: now };
+                await sqliteService.run(
+                    'INSERT INTO inventories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [id, JSON.stringify(updatedInv), now, 'pending']
+                );
+                logItems.push({ itemId: id, itemName: invDoc?.name || 'Unknown Item', quantityChange: changes.quantityChange, previousQuantity: prevQty, newQuantity: newQty });
+            }
+
+            // Write product updates to SQLite
+            for (const [id, data] of Object.entries(productUpdates)) {
+                await sqliteService.run(
+                    'INSERT INTO products (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [id, JSON.stringify(data), now, 'pending']
+                );
+            }
+
+            // Write history log
+            if (logItems.length > 0) {
+                const logId = `hist_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                const logData = {
+                    id: logId, type: 'order_deduct', items: logItems, timestamp: now,
+                    branchId: order.branchId || 'global', orderId: order.id, orderNumber: order.orderNumber,
+                    notes: `Order #${order.orderNumber} deduction (with bundles)`,
+                    businessDate: order.businessDate || new Date().toISOString().split('T')[0]
+                };
+                await sqliteService.run(
+                    'INSERT INTO inventoryhistories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                    [logId, JSON.stringify(logData), now, 'pending']
+                );
+            }
+
+            // Update order in SQLite
+            const updatedOrder = { ...order, items, inventoryProcessed: true, inventoryProcessedAt: now };
+            await sqliteService.run(
+                'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                [order.id, JSON.stringify(updatedOrder), now, 'pending']
+            );
+
+            useNotificationStore.getState().addNotification({
+                id: `inv_deduct_${order.id}`, title: 'Inventory Deducted (Offline)',
+                message: `Successfully updated stock for Order #${order.orderNumber}.`, type: 'success'
+            });
+            return { success: true };
+        } catch (error: any) {
+            useNotificationStore.getState().addNotification({
+                title: 'Inventory Sync Failed', message: `Could not process inventory for order #${order.orderNumber}: ${error.message}`,
+                type: 'error', persistent: true
+            });
+            throw error;
+        }
+    }
 
 
     // LOCAL ROUTING: If it's a local order, we MUST update the local server
@@ -418,11 +655,192 @@ export async function processOrderInventory(order: any) {
  * Reverts inventory deductions for an order (e.g., on cancellation).
  */
 export async function revertOrderInventory(order: any) {
-    const { localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore.getState();
+    const { localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline, isSqliteLocalEnabled } = useLocalServerStore.getState();
     const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
     const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
 
     const isLocalOrder = order?._source === 'mongo_local' || order?._source === 'local_server';
+
+    // --- SQLITE MODE ---
+    if (isSqliteLocalEnabled) {
+        try {
+            if (!order || !order.id || !order.items) return;
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+
+            // Idempotency: check if already reverted
+            const orderRows = await sqliteService.query('SELECT data FROM orders WHERE id = ?', [order.id]);
+            if (orderRows.length > 0) {
+                const orderData = JSON.parse(orderRows[0].data);
+                if (!orderData.inventoryProcessed) return { success: true };
+            }
+
+            // Load products & inventories from SQLite
+            const productRows = await sqliteService.query('SELECT id, data FROM products');
+            const productDataMap: Record<string, any> = {};
+            productRows.forEach((r: any) => { productDataMap[r.id] = JSON.parse(r.data); });
+
+            const invRows = await sqliteService.query('SELECT id, data FROM inventories');
+            const inventoryDataMap: Record<string, any> = {};
+            invRows.forEach((r: any) => { inventoryDataMap[r.id] = { ...JSON.parse(r.data), id: r.id }; });
+
+            const productIds = Array.from(new Set<string>(order.items.map((i: any) => i.id)));
+            if (productIds.length === 0) return;
+
+            const templateInventoryIds = new Set<string>();
+            const identifyInventoryIds = (items: any[]) => {
+                for (const item of items) {
+                    const pData = productDataMap[item.id];
+                    if (!pData) continue;
+                    let config = pData.inventoryConfig;
+                    const variantId = item.variantId || item.selectedVariant?.id;
+                    if (variantId && pData.variants) {
+                        const v = pData.variants.find((v: any) => v.id === variantId);
+                        if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
+                    }
+                    if (config) {
+                        if (config.mode === 'ready' && config.readyItemId) templateInventoryIds.add(config.readyItemId);
+                        if (config.mode === 'recipe' && config.recipe) config.recipe.forEach((r: any) => templateInventoryIds.add(r.ingredientId));
+                    }
+                    if (item.subItems) identifyInventoryIds(item.subItems);
+                }
+            };
+            identifyInventoryIds(order.items);
+
+            const orderBranchId = order.branchId || '';
+            const localSwapMap: Record<string, string> = {};
+            if (orderBranchId && orderBranchId !== 'all') {
+                for (const tid of Array.from(templateInventoryIds)) {
+                    const tData = inventoryDataMap[tid];
+                    if (!tData) continue;
+                    const localMatch = Object.entries(inventoryDataMap).find(([localId, localData]: [string, any]) => {
+                        if (localId === tid) return false;
+                        return localData.name === tData.name && (localData.branchId === orderBranchId || (localData.branchIds && localData.branchIds.includes(orderBranchId)));
+                    });
+                    if (localMatch) localSwapMap[tid] = localMatch[0];
+                }
+            }
+
+            const inventoryUpdates: Record<string, { quantityChange: number; stockOutChange: number }> = {};
+            const productUpdates: Record<string, any> = {};
+            const items = [...order.items];
+            let hasChanges = false;
+
+            const revertProduct = (productId: string, variantId: string | null, delta: number) => {
+                const pData = productUpdates[productId] || productDataMap[productId];
+                if (!pData) return;
+                let config = pData.inventoryConfig;
+                let activeVariant: any = null;
+                if (variantId && pData.variants) {
+                    activeVariant = pData.variants.find((v: any) => v.id === variantId);
+                    if (activeVariant?.inventoryConfig && activeVariant.inventoryConfig.mode !== 'none') config = activeVariant.inventoryConfig;
+                }
+                if (!config || config.mode === 'none') return;
+
+                if (config.mode === 'stock' || config.mode === 'ready') {
+                    let nextStock = config.currentStock || 0;
+                    if (config.mode === 'ready' && config.readyItemId) {
+                        const finalInvId = localSwapMap[config.readyItemId] || config.readyItemId;
+                        const invDoc = inventoryDataMap[finalInvId];
+                        if (invDoc) {
+                            const cur = inventoryUpdates[finalInvId] || { quantityChange: 0, stockOutChange: 0 };
+                            inventoryUpdates[finalInvId] = { quantityChange: cur.quantityChange + delta, stockOutChange: cur.stockOutChange - delta };
+                        }
+                    } else {
+                        nextStock = (config.currentStock || 0) + delta;
+                        config.currentStock = nextStock;
+                    }
+                    if (activeVariant) {
+                        const currentVariants = productUpdates[productId]?.variants || pData.variants;
+                        const newVariants = currentVariants.map((v: any) => v.id === activeVariant.id ? { ...v, isAvailable: true, inventoryConfig: { ...v.inventoryConfig, currentStock: nextStock } } : v);
+                        productUpdates[productId] = { ...pData, isAvailable: true, variants: newVariants };
+                    } else {
+                        productUpdates[productId] = { ...pData, isAvailable: true, inventoryConfig: { ...pData.inventoryConfig, currentStock: nextStock } };
+                    }
+                } else if (config.mode === 'recipe' && config.recipe) {
+                    for (const ing of config.recipe) {
+                        const finalInvId = localSwapMap[ing.ingredientId] || ing.ingredientId;
+                        const cur = inventoryUpdates[finalInvId] || { quantityChange: 0, stockOutChange: 0 };
+                        const addition = Number(ing.quantity) * delta;
+                        inventoryUpdates[finalInvId] = { quantityChange: cur.quantityChange + addition, stockOutChange: cur.stockOutChange - addition };
+                    }
+                }
+            };
+
+            for (let i = 0; i < items.length; i++) {
+                const item = items[i];
+                const deductedQty = item.deductedQuantity || 0;
+                if (deductedQty <= 0) continue;
+                revertProduct(item.id, item.variantId || item.selectedVariant?.id, deductedQty);
+                if (item.subItems) {
+                    for (const si of item.subItems) revertProduct(si.id, si.variantId || si.selectedVariant?.id, (si.quantity || 1) * deductedQty);
+                }
+                items[i].deductedQuantity = 0;
+                items[i].inventoryDeducted = false;
+                hasChanges = true;
+            }
+
+            if (!hasChanges) return { success: true };
+
+            const now = new Date().toISOString();
+
+            // Write inventory updates
+            const logItems: InventoryLogItem[] = [];
+            for (const [id, changes] of Object.entries(inventoryUpdates)) {
+                if (changes.quantityChange === 0 && changes.stockOutChange === 0) continue;
+                const invDoc = inventoryDataMap[id];
+                const prevQty = invDoc?.quantity || 0;
+                const newQty = prevQty + changes.quantityChange;
+                const updatedInv = { ...invDoc, quantity: newQty, stockOut: (invDoc?.stockOut || 0) + changes.stockOutChange, updatedAt: now };
+                await sqliteService.run(
+                    'INSERT INTO inventories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [id, JSON.stringify(updatedInv), now, 'pending']
+                );
+                logItems.push({ itemId: id, itemName: invDoc?.name || 'Unknown Item', quantityChange: changes.quantityChange, previousQuantity: prevQty, newQuantity: newQty });
+            }
+
+            // Write product updates
+            for (const [id, data] of Object.entries(productUpdates)) {
+                await sqliteService.run(
+                    'INSERT INTO products (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [id, JSON.stringify(data), now, 'pending']
+                );
+            }
+
+            // Write revert log
+            if (logItems.length > 0) {
+                const logId = `hist_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                const logData = {
+                    id: logId, type: 'correction' as const, items: logItems, timestamp: now,
+                    branchId: order.branchId || 'global', orderId: order.id, orderNumber: order.orderNumber,
+                    notes: `Order #${order.orderNumber} REVERTED (Reason: Status Change)`
+                };
+                await sqliteService.run(
+                    'INSERT INTO inventoryhistories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                    [logId, JSON.stringify(logData), now, 'pending']
+                );
+            }
+
+            // Update order
+            const updatedOrder = { ...order, items, inventoryProcessed: false, inventoryProcessedAt: null };
+            await sqliteService.run(
+                'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                [order.id, JSON.stringify(updatedOrder), now, 'pending']
+            );
+
+            useNotificationStore.getState().addNotification({
+                id: `inv_revert_${order.id}`, title: 'Inventory Reverted (Offline)',
+                message: `Stock returned for Order #${order.orderNumber}.`, type: 'warning'
+            });
+            return { success: true };
+        } catch (error: any) {
+            useNotificationStore.getState().addNotification({
+                title: 'Inventory Reversion Failed', message: `Could not revert inventory for order #${order.orderNumber}: ${error.message}`,
+                type: 'error', persistent: true
+            });
+            throw error;
+        }
+    }
 
 
     if (isLocalOrder && isAnyOnline) {

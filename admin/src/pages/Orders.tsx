@@ -181,6 +181,8 @@ export default function Orders() {
     const isMongoLocalEnabled = useLocalServerStore(state => state.isMongoLocalEnabled);
     const isMongoOnline = useLocalServerStore(state => state.isMongoOnline);
     const mongoIp = useLocalServerStore(state => state.mongoIp);
+    const isSqliteLocalEnabled = useLocalServerStore(state => state.isSqliteLocalEnabled);
+    const isSqliteCloudSyncEnabled = useLocalServerStore(state => state.isSqliteCloudSyncEnabled);
 
     // Unified local mode check
     const isLocalMode = (isLocalFirst && isServerOnline && localServerIp) || (isMongoLocalEnabled && isMongoOnline);
@@ -979,12 +981,55 @@ export default function Orders() {
                 }
             }
 
-            // --- HYBRID UPDATE LOGIC (Electron + Mongo) ---
+            // --- HYBRID UPDATE LOGIC (Electron + Mongo / SQLite) ---
             const orderSource = currentOrder._source || 'cloud';
             const isActuallyLocal = orderSource === 'local_server' || orderSource === 'mongo_local' || orderSource === 'browser_fallback';
             
-            // Route based on either current mode OR order's origin
-            if (isLocalMode || isActuallyLocal) {
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    const localUpdateData = {
+                        ...updateData,
+                        updatedAt: new Date().toISOString()
+                    };
+
+                    const updatedOrder = {
+                        ...currentOrder,
+                        ...localUpdateData,
+                        timeline: [...(currentOrder.timeline || []), ...timelineEntries]
+                    };
+
+                    // Optimistic update in Zustand store
+                    useOrderStore.getState().updateLocalOrder(orderId, {
+                        ...localUpdateData,
+                        timeline: [...(currentOrder.timeline || []), ...timelineEntries]
+                    });
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const fbUpdate = {
+                                ...updateData,
+                                updatedAt: serverTimestamp(),
+                                timeline: arrayUnion(...timelineEntries)
+                            };
+                            await updateDoc(doc(db, 'orders', orderId), fbUpdate);
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Orders SQLite Sync] Firestore upload failed, leaving pending:', fbErr);
+                        }
+                    }
+
+                    await sqliteService.run(
+                        'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                    );
+                } catch (sqliteErr) {
+                    console.error('[Orders SQLite] Local save failed:', sqliteErr);
+                }
+            } else if (isLocalMode || isActuallyLocal) {
                 try {
                     const currentTimeline = currentOrder.timeline || [];
                     const updatedTimeline = [...currentTimeline, ...timelineEntries];

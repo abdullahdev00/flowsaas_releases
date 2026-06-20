@@ -9,9 +9,11 @@
   "scripts": {
     "predev": "node copy-wasm.js",
     "predev:electron": "node copy-wasm.js",
+    "predev:android": "node copy-wasm.js",
     "prebuild": "node copy-wasm.js",
     "dev": "vite",
     "dev:electron": "concurrently \"vite --port 5173 --strictPort\" \"wait-on http://localhost:5173 && electron . --dev\"",
+    "dev:android": "concurrently \"vite --port 5173 --strictPort\" \"wait-on http://localhost:5173 && pnpm exec cap run android --live-reload --port 5173 --forwardPorts 5173:5173 --target mzjflj8xgekzkzqc --host localhost\"",
     "build": "tsc -b && vite build",
     "build:android": "build-apk.bat",
     "lint": "eslint .",
@@ -24,7 +26,9 @@
     "@capacitor/android": "^8.3.3",
     "@capacitor/cli": "^8.3.3",
     "@capacitor/core": "^8.3.3",
+    "@capacitor/filesystem": "^8.1.2",
     "@capacitor/network": "^8.0.1",
+    "@capacitor/share": "^8.0.1",
     "axios": "^1.16.0",
     "buffer": "^6.0.3",
     "capacitor-thermal-printer": "^0.2.5",
@@ -51,9 +55,9 @@
     "react-router-dom": "^7.11.0",
     "react-thermal-printer": "^0.22.0",
     "recharts": "^3.7.0",
+    "sql.js": "1.11.0",
     "vite-plugin-node-polyfills": "^0.26.0",
-    "zustand": "^5.0.9",
-    "sql.js": "1.11.0"
+    "zustand": "^5.0.9"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
