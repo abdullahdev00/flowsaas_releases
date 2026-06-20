@@ -46,6 +46,7 @@ import { generateSearchKeywords } from '../utils/search_utils';
 import { processOrderInventory, revertOrderInventory } from '../utils/inventory_control';
 
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
 import { ShortcutsHelpModal } from '../components/ordertaker/ShortcutsHelpModal';
 import WalletModal from '../components/ordertaker/WalletModal';
 import CustomerEditModal from '../components/customers/CustomerEditModal';
@@ -1805,6 +1806,49 @@ export default function OrderTaker() {
                 adjustBtn.click();
             }
         }
+    });
+
+    useBarcodeScanner((barcode) => {
+        const cleanedBarcode = barcode.trim();
+        if (!cleanedBarcode) return;
+
+        // 1. Search for order match in activeOrders or allOrders
+        const foundOrder = allOrders.find(
+            o => o.id === cleanedBarcode || 
+            String(o.orderNumber).toLowerCase().trim() === cleanedBarcode.toLowerCase()
+        );
+        if (foundOrder) {
+            handleEditOrder(foundOrder);
+            addNotification({
+                title: 'Order Loaded',
+                message: `Order #${foundOrder.orderNumber} loaded for editing`,
+                type: 'success'
+            });
+            return;
+        }
+
+        // 2. Search for product/deal match in menuItems
+        const foundItem = menuItems.find(
+            item => item.id === cleanedBarcode ||
+            (item.barcode && String(item.barcode).toLowerCase().trim() === cleanedBarcode.toLowerCase()) ||
+            (item.qrcode && String(item.qrcode).toLowerCase().trim() === cleanedBarcode.toLowerCase())
+        );
+
+        if (foundItem) {
+            addToCart(foundItem);
+            addNotification({
+                title: 'Item Added',
+                message: `${foundItem.title} added to cart`,
+                type: 'success'
+            });
+            return;
+        }
+
+        addNotification({
+            title: 'Scan Unrecognized',
+            message: `Scanned code "${cleanedBarcode}" did not match any order or product.`,
+            type: 'info'
+        });
     });
 
     const subtotal = useMemo(() => {

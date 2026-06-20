@@ -15,6 +15,8 @@ import { RiderLedger } from '../components/dispatch/RiderLedger';
 import { useConfig } from '../context/ConfigContext';
 
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
+import { useNotificationStore } from '../store/useNotificationStore';
 import { useSearch } from '../context/SearchContext';
 import { useOrderStore } from '../store/useOrderStore';
 import { useStaffStore, ALL_STAFF_ROLES } from '../store/useStaffStore';
@@ -22,6 +24,7 @@ import { useLocalServerStore } from '../store/useLocalServerStore';
 
 export default function Dispatch() {
     const { searchQuery } = useSearch();
+    const addNotification = useNotificationStore(state => state.addNotification);
     const { user, role, permissions, categoryAccess, deliveryMethodAccess, name, canAssignStaff, staffRoleAccess, activeBranchId } = useAuth();
     const { settings } = useConfig();
     const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
@@ -647,6 +650,31 @@ export default function Dispatch() {
         'alt+s': () => { const next = !soundEnabled; setSoundEnabled(next); localStorage.setItem('dispatch_sound_enabled', String(next)); },
         'alt+f': () => { const next = !soundOnLimit; setSoundOnLimit(next); localStorage.setItem('dispatch_sound_limit_enabled', String(next)); },
         'alt+z': () => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc'),
+    });
+
+    useBarcodeScanner((barcode) => {
+        const cleanedBarcode = barcode.trim();
+        if (!cleanedBarcode) return;
+
+        const foundOrder = allOrders.find(
+            o => o.id === cleanedBarcode || 
+            String(o.orderNumber).toLowerCase().trim() === cleanedBarcode.toLowerCase()
+        );
+
+        if (foundOrder) {
+            window.dispatchEvent(new CustomEvent('dispatch-open-details', { detail: foundOrder.id }));
+            addNotification({
+                title: 'Order Found',
+                message: `Opened dispatch details for #${foundOrder.orderNumber}`,
+                type: 'success'
+            });
+        } else {
+            addNotification({
+                title: 'Order Not Found',
+                message: `No order found with number or ID "${cleanedBarcode}" in this view.`,
+                type: 'info'
+            });
+        }
     });
 
     useEffect(() => { setSelectedIndex(0); }, [activeTab, filteredOrders.length]);

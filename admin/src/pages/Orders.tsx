@@ -40,6 +40,7 @@ import { useConfig } from '../context/ConfigContext';
 
 import { processOrderInventory, revertOrderInventory } from '../utils/inventory_control';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { arrayUnion } from 'firebase/firestore';
 import { useOrderStore } from '../store/useOrderStore';
@@ -675,6 +676,31 @@ export default function Orders() {
     }), [filteredOrders, selectedIndex, printOrder, selectedOrder, confirmAction.isOpen, setSelectedOrder, setSelectedMethod, sortDirection, setSortDirection]);
 
     useKeyboardShortcuts(shortcutActions);
+
+    useBarcodeScanner((barcode) => {
+        const cleanedBarcode = barcode.trim();
+        if (!cleanedBarcode) return;
+
+        const foundOrder = effectiveOrders.find(
+            o => o.id === cleanedBarcode || 
+            String(o.orderNumber).toLowerCase().trim() === cleanedBarcode.toLowerCase()
+        );
+
+        if (foundOrder) {
+            setSelectedOrder(foundOrder);
+            addNotification({
+                title: 'Order Found',
+                message: `Opened order details for #${foundOrder.orderNumber}`,
+                type: 'success'
+            });
+        } else {
+            addNotification({
+                title: 'Order Not Found',
+                message: `No order found with number or ID "${cleanedBarcode}" in this view.`,
+                type: 'info'
+            });
+        }
+    });
 
     // Auto-scroll to selected index with a small delay or rAF to avoid stutter
     useEffect(() => {

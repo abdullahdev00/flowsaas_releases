@@ -92,6 +92,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
         maxItems: editingItem?.maxItems || 0,
         branchOverrides: (editingItem?.branchOverrides || {}) as Record<string, { price?: number, costPrice?: number, isAvailable?: boolean }>,
         platformPrices: (editingItem?.platformPrices || {}) as Record<string, number>,
+        barcode: editingItem?.barcode || '',
+        qrcode: editingItem?.qrcode || '',
         businessId: editingItem?.businessId || businessId || ''
     });
     const { branches: allBranches } = useMenuStore();
@@ -562,6 +564,29 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                     placeholder="e.g. 1"
                                 />
                                 <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest ml-1 opacity-60 italic">Items will be sorted by this number in Order Taker.</p>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Barcode</label>
+                                    <input
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
+                                        value={formData.barcode || ''}
+                                        onChange={e => setFormData({ ...formData, barcode: e.target.value })}
+                                        placeholder="Scan/Enter Barcode"
+                                        onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">QR Code</label>
+                                    <input
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
+                                        value={formData.qrcode || ''}
+                                        onChange={e => setFormData({ ...formData, qrcode: e.target.value })}
+                                        placeholder="Scan/Enter QR Code"
+                                        onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
+                                    />
+                                </div>
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
