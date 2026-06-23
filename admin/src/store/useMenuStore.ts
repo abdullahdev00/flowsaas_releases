@@ -137,7 +137,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                         sqliteService.query('SELECT data FROM deals'),
                         sqliteService.query('SELECT data FROM tables'),
                         sqliteService.query('SELECT data FROM inventories'),
-                        sqliteService.query('SELECT data FROM branches'),
+                        sqliteService.query('SELECT id, data FROM branches'),
                         sqliteService.query('SELECT data FROM restaurantsettings')
                     ]);
 
@@ -147,7 +147,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                     const dData = { data: dRows.map(r => JSON.parse(r.data)) };
                     const tData = { data: tRows.map(r => JSON.parse(r.data)) };
                     const iData = { data: iRows.map(r => JSON.parse(r.data)) };
-                    const bData = { data: bRows.map(r => JSON.parse(r.data)) };
+                    const bData = { data: bRows.map(r => ({ id: r.id, ...JSON.parse(r.data) })) };
                     const sData = sRows.length > 0 ? JSON.parse(sRows[0].data) : null;
 
                     set(() => {

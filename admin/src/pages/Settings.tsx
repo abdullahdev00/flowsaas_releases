@@ -213,11 +213,28 @@ function BranchCounterCard({ branch, isActive, onReset, isSelectedView }: { bran
     const { isServerOnline, localServerIp } = useLocalServerStore();
 
     useEffect(() => {
-        const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+        const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled } = useLocalServerStore.getState();
         let unsubscribe: (() => void) | undefined;
         let pollInterval: ReturnType<typeof setInterval> | undefined;
 
-        if (isMongoLocalEnabled) {
+        if (isSqliteLocalEnabled) {
+            // ⚡ LOCAL-FIRST SQLITE: Fetch counter from local SQLite
+            const fetchSqliteCounter = async () => {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const rows = await sqliteService.query('SELECT data FROM counters WHERE id = ?', [branch.id]);
+                    if (rows.length > 0) {
+                        const data = JSON.parse(rows[0].data);
+                        setCount(data.lastOrderNumber || 0);
+                    } else {
+                        setCount(0);
+                    }
+                } catch { /* retry next poll */ }
+            };
+            fetchSqliteCounter();
+            pollInterval = setInterval(fetchSqliteCounter, 5000);
+        } else if (isMongoLocalEnabled) {
             // ⚡ LOCAL-FIRST: Fetch counter from local MongoDB
             const fetchLocal = async () => {
                 try {
@@ -1734,17 +1751,15 @@ export default function Settings() {
     const handleModeChange = (mode: 'manual' | 'auto') => {
         if (selectedBranch) {
             setSelectedBranch(prev => prev ? { ...prev, businessDateMode: mode } : null);
-        } else {
-            setSettings(prev => ({ ...prev, businessDateMode: mode }));
         }
+        setSettings(prev => ({ ...prev, businessDateMode: mode }));
     };
 
     const handleResetTimeChange = (time: string) => {
         if (selectedBranch) {
             setSelectedBranch(prev => prev ? { ...prev, businessDateResetTime: time } : null);
-        } else {
-            setSettings(prev => ({ ...prev, businessDateResetTime: time }));
         }
+        setSettings(prev => ({ ...prev, businessDateResetTime: time }));
     };
 
     if (loading && !localStorage.getItem(SETTINGS_LS_KEY)) {

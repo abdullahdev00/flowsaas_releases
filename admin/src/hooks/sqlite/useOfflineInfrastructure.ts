@@ -7,8 +7,8 @@ export const useOfflineInfrastructure = () => {
     const getBranches = useCallback(async () => {
         setLoading(true);
         try {
-            const rows = await sqliteService.query('SELECT data FROM branches');
-            return rows.map(r => JSON.parse(r.data));
+            const rows = await sqliteService.query('SELECT id, data FROM branches');
+            return rows.map(r => ({ id: r.id, ...JSON.parse(r.data) }));
         } catch (error) {
             console.error('Failed to retrieve branches offline:', error);
             return [];

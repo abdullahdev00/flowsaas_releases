@@ -12,7 +12,7 @@ class SqliteService {
 
     private async enqueue<T>(op: () => Promise<T>): Promise<T> {
         const nextOp = this.opQueue.then(op);
-        this.opQueue = nextOp.catch(() => {});
+        this.opQueue = nextOp.catch(() => { });
         return nextOp;
     }
 
@@ -32,7 +32,7 @@ class SqliteService {
 
                     const jeepSqliteEl = document.createElement('jeep-sqlite');
                     document.body.appendChild(jeepSqliteEl);
-                    
+
                     // Wait for custom elements to load
                     await customElements.whenDefined('jeep-sqlite');
                     await this.sqliteConnection.initWebStore();
@@ -58,61 +58,11 @@ class SqliteService {
                 }
 
                 await this.dbInstance.open();
-
-                // Define Table Schemas for all 25 collections
-                const tables = [
-                    'admins',
-                    'analyticsvaults',
-                    'branches',
-                    'categories',
-                    'companies',
-                    'clientconfigs',
-                    'counters',
-                    'coupons',
-                    'customers',
-                    'deals',
-                    'expenses',
-                    'financeaccounts',
-                    'financetransactions',
-                    'inventories',
-                    'inventoryhistories',
-                    'kitchensections',
-                    'ledgersettlements',
-                    'orders',
-                    'products',
-                    'receiptsettings',
-                    'restaurantsettings',
-                    'securityconfigs',
-                    'staffattendances',
-                    'suppliers',
-                    'suppliertransactions',
-                    'tables'
-                ];
-
-                // Execute Schema Creation directly on dbInstance (with transaction=false)
-                for (const table of tables) {
-                    await this.dbInstance.execute(`
-                        CREATE TABLE IF NOT EXISTS ${table} (
-                            id TEXT PRIMARY KEY,
-                            data TEXT NOT NULL,
-                            updatedAt TEXT NOT NULL,
-                            syncStatus TEXT NOT NULL DEFAULT 'synced'
-                        );
-                    `, false);
-                    await this.dbInstance.execute(`
-                        CREATE INDEX IF NOT EXISTS idx_${table}_syncStatus ON ${table}(syncStatus);
-                    `, false);
-                }
-
-                if (platform === 'web') {
-                    await this.sqliteConnection.saveToStore('hafizsons_pos_db');
-                }
-
                 this.isInitialized = true;
-                console.log(`SQLite initialized and schemas verified successfully on platform: ${platform}`);
+                console.log(`SQLite initialized successfully on platform: ${platform}`);
             } catch (error) {
                 this.initPromise = null;
-                console.error('Failed to initialize SQLite connection and schemas:', error);
+                console.error('Failed to initialize SQLite connection:', error);
                 throw error;
             }
         })();
@@ -235,7 +185,7 @@ class SqliteService {
                     const platform = Capacitor.getPlatform();
                     if (platform !== 'web') {
                         // Native restore
-                        
+
                         // 1. Close current connection
                         await this.close();
 
@@ -249,7 +199,7 @@ class SqliteService {
                         const base64Data = window.btoa(binary);
 
                         // 3. Write base64 to DB path
-                        const dbPath = '/data/data/com.techdine.flowsaas/databases/hafizsons_pos_dbSQLite.db';
+                        const dbPath = '/data/data/com.techdine./databases/hafizsons_pos_dbSQLite.db';
                         await Filesystem.writeFile({
                             path: dbPath,
                             data: base64Data
@@ -289,28 +239,28 @@ class SqliteService {
                                 try {
                                     const tx = db.transaction(['databases'], 'readwrite');
                                     const store = tx.objectStore('databases');
-                                    
+
                                     // Get keys to find correct key matching 'hafizsons_pos_db'
                                     const getKeysReq = store.getAllKeys();
                                     getKeysReq.onsuccess = (keyEv: any) => {
                                         const keys = keyEv.target.result || [];
                                         const matchingKey = keys.find((k: string) => k.includes('hafizsons_pos_db')) || 'hafizsons_pos_db';
-                                        
+
                                         const uint8Array = new Uint8Array(arrayBuffer);
                                         const putReq = store.put(uint8Array, matchingKey);
-                                        
+
                                         putReq.onsuccess = () => {
                                             db.close();
                                             console.log(`Web database restored successfully for key: ${matchingKey}`);
                                             resolve();
                                         };
-                                        
+
                                         putReq.onerror = (putErr: any) => {
                                             db.close();
                                             reject(new Error("Failed to write database to IndexedDB: " + putErr));
                                         };
                                     };
-                                    
+
                                     getKeysReq.onerror = () => {
                                         db.close();
                                         currentIndex++;
@@ -351,11 +301,11 @@ if (typeof window !== 'undefined') {
             const res = await sqliteService.query(query, params);
             console.table(res.map(row => {
                 try {
-                    return { 
-                        id: row.id, 
-                        syncStatus: row.syncStatus, 
-                        updatedAt: row.updatedAt, 
-                        ...JSON.parse(row.data) 
+                    return {
+                        id: row.id,
+                        syncStatus: row.syncStatus,
+                        updatedAt: row.updatedAt,
+                        ...JSON.parse(row.data)
                     };
                 } catch {
                     return row;
@@ -369,16 +319,16 @@ if (typeof window !== 'undefined') {
 
     (window as any).downloadDatabase = async () => {
         const platform = Capacitor.getPlatform();
-        
+
         if (platform !== 'web') {
             try {
                 const dbPath = '/data/data/com.techdine.flowsaas/databases/hafizsons_pos_dbSQLite.db';
-                
+
                 // 1. Read the native database file as base64
                 const readResult = await Filesystem.readFile({
                     path: dbPath
                 });
-                
+
                 // 2. Write it to a temporary file in the app's cache
                 const tempFileName = 'hafizsons_pos_db.db';
                 const writeResult = await Filesystem.writeFile({
@@ -386,14 +336,14 @@ if (typeof window !== 'undefined') {
                     data: readResult.data,
                     directory: Directory.Cache
                 });
-                
+
                 // 3. Open the native Share dialog to let user save/share it
                 await Share.share({
                     title: 'Hafizsons Database Backup',
                     url: writeResult.uri,
                     dialogTitle: 'Save or Share Database Backup'
                 });
-                
+
                 // 4. Cleanup the cache file after a short delay
                 setTimeout(async () => {
                     await Filesystem.deleteFile({
@@ -401,7 +351,7 @@ if (typeof window !== 'undefined') {
                         directory: Directory.Cache
                     }).catch(e => console.warn("Failed to delete temp file:", e));
                 }, 10000);
-                
+
                 console.log("Database shared successfully on native platform!");
                 return true;
             } catch (err: any) {
@@ -423,12 +373,12 @@ if (typeof window !== 'undefined') {
                 }
                 const name = dbNames[currentIndex];
                 const request = indexedDB.open(name);
-                
+
                 request.onerror = () => {
                     currentIndex++;
                     tryOpen();
                 };
-                
+
                 request.onsuccess = (e: any) => {
                     const db = e.target.result;
                     if (!db.objectStoreNames.contains('databases')) {
@@ -437,17 +387,17 @@ if (typeof window !== 'undefined') {
                         tryOpen();
                         return;
                     }
-                    
+
                     try {
                         const tx = db.transaction(['databases'], 'readonly');
                         const store = tx.objectStore('databases');
                         const getKeysReq = store.getAllKeys();
-                        
+
                         getKeysReq.onsuccess = (ev: any) => {
                             const keys = ev.target.result || [];
                             console.log("Found IndexedDB database keys:", keys);
                             const matchingKey = keys.find((k: string) => k.includes('hafizsons_pos_db'));
-                            
+
                             if (!matchingKey) {
                                 console.error("No key matching 'hafizsons_pos_db' found. Keys:", keys);
                                 db.close();
@@ -455,10 +405,10 @@ if (typeof window !== 'undefined') {
                                 tryOpen();
                                 return;
                             }
-                            
+
                             console.log("Attempting to get data for key:", matchingKey);
                             const getDataReq = store.get(matchingKey);
-                            
+
                             getDataReq.onsuccess = (dataEv: any) => {
                                 const data = dataEv.target.result;
                                 db.close();
@@ -480,13 +430,13 @@ if (typeof window !== 'undefined') {
                                     reject(new Error("Database content is empty"));
                                 }
                             };
-                            
+
                             getDataReq.onerror = () => {
                                 db.close();
                                 reject(new Error("Failed to get data for key: " + matchingKey));
                             };
                         };
-                        
+
                         getKeysReq.onerror = () => {
                             db.close();
                             currentIndex++;
@@ -499,7 +449,7 @@ if (typeof window !== 'undefined') {
                     }
                 };
             };
-            
+
             tryOpen();
         });
     };

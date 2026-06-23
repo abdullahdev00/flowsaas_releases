@@ -536,8 +536,11 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                 if (globalSettings) {
                     let branches: any[] = [];
                     try {
-                        const bRows = await sqliteService.query('SELECT data FROM branches');
-                        branches = bRows.map((r: any) => JSON.parse(r.data));
+                        const bRows = await sqliteService.query('SELECT id, data FROM branches');
+                        branches = bRows.map((r: any) => ({
+                            id: r.id,
+                            ...JSON.parse(r.data)
+                        }));
                     } catch (e) {
                         // Table might not exist or be empty
                     }
