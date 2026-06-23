@@ -1,0 +1,665 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { db, auth } from '../firebase';
+import { collection, query, where, getDocs, limit } from 'firebase/firestore';
+import { useAuth } from '../context/AuthContext';
+import { useNotificationStore } from '../store/useNotificationStore';
+import { useLocalServerStore } from '../store/useLocalServerStore';
+import { Loader2, Sparkles, ArrowRight, CheckCircle2, ShieldAlert, DatabaseBackup, Sun, Moon, LogOut } from 'lucide-react';
+import axios from 'axios';
+import ConfirmationModal from '../components/ui/ConfirmationModal';
+import { useTheme } from '../context/ThemeContext';
+
+export default function Onboarding() {
+    const { businessId } = useAuth();
+    const { isSqliteLocalEnabled, isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { addNotification } = useNotificationStore();
+    const { theme, toggleTheme } = useTheme();
+
+    // Setup Wizard Steps
+    const [step, setStep] = useState<1 | 3>(1); // 1 = Review, 3 = Initializing progress
+
+    // Cloud Data States
+    const [isFetchingCloudData, setIsFetchingCloudData] = useState(true);
+    const [cloudSettings, setCloudSettings] = useState<any>(null);
+    const [cloudConfig, setCloudConfig] = useState<any>(null);
+    const [cloudBranches, setCloudBranches] = useState<any[]>([]);
+    const [cloudAdmins, setCloudAdmins] = useState<any[]>([]);
+
+    // Preview brand states
+    const [restaurantName, setRestaurantName] = useState('RESTAURANT PREVIEW');
+    const [selectedColor, setSelectedColor] = useState('#d4af37'); // Default brand gold
+
+    // Status states
+    const [error, setError] = useState<string | null>(null);
+    const [seedingIndex, setSeedingIndex] = useState(0);
+
+    // Restore Database states
+    const [restoreFile, setRestoreFile] = useState<File | null>(null);
+    const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
+    const [isRestoring, setIsRestoring] = useState(false);
+    const restoreFileInputRef = useRef<HTMLInputElement | null>(null);
+
+    const handleRestoreFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files && e.target.files.length > 0) {
+            setRestoreFile(e.target.files[0]);
+            setShowRestoreConfirm(true);
+        }
+    };
+
+    const handleConfirmRestore = async () => {
+        if (!restoreFile) return;
+        setIsRestoring(true);
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.restoreDatabase(restoreFile);
+            addNotification({
+                title: 'Database Restored! 🎉',
+                message: 'Opening application...',
+                type: 'success'
+            });
+            setTimeout(() => {
+                window.location.reload();
+            }, 2000);
+        } catch (err: any) {
+            setIsRestoring(false);
+            setRestoreFile(null);
+            if (restoreFileInputRef.current) {
+                restoreFileInputRef.current.value = '';
+            }
+            addNotification({
+                title: 'Restore Failed ❌',
+                message: err.message || 'Could not restore database file.',
+                type: 'error'
+            });
+        }
+    };
+
+    const seedingSteps = [
+        "Checking cloud configurations...",
+        "Syncing client configurations...",
+        "Syncing restaurant settings...",
+        "Syncing branch profiles...",
+        "Finishing setup..."
+    ];
+
+    // Helper to change local CSS properties dynamically
+    useEffect(() => {
+        document.documentElement.style.setProperty('--brand-primary-onboard', selectedColor);
+    }, [selectedColor]);
+
+    // Fetch cloud configurations automatically on mount
+    useEffect(() => {
+        const fetchCloudData = async () => {
+            if (!businessId) {
+                setIsFetchingCloudData(false);
+                setError('System Error: Business ID is missing in your account session.');
+                return;
+            }
+
+            setIsFetchingCloudData(true);
+            setError(null);
+
+            try {
+                // 1. Fetch Restaurant Settings
+                const settingsQuery = query(
+                    collection(db, 'restaurantSettings'),
+                    where('businessId', '==', businessId),
+                    limit(1)
+                );
+                const settingsSnap = await getDocs(settingsQuery);
+                let settingsDocData: any = null;
+                if (!settingsSnap.empty) {
+                    const docSnap = settingsSnap.docs[0];
+                    settingsDocData = { id: docSnap.id, ...docSnap.data() };
+                    setCloudSettings(settingsDocData);
+                }
+
+                // 2. Fetch Client Config
+                const configQuery = query(
+                    collection(db, 'clientConfigs'),
+                    where('businessId', '==', businessId),
+                    limit(1)
+                );
+                const configSnap = await getDocs(configQuery);
+                let configDocData: any = null;
+                if (!configSnap.empty) {
+                    const docSnap = configSnap.docs[0];
+                    configDocData = { id: docSnap.id, ...docSnap.data() };
+                    setCloudConfig(configDocData);
+                }
+
+                // 3. Fetch Branches
+                const branchesQuery = query(
+                    collection(db, 'branches'),
+                    where('businessId', '==', businessId)
+                );
+                const branchesSnap = await getDocs(branchesQuery);
+                const branchesList = branchesSnap.docs.map(docSnap => ({
+                    id: docSnap.id,
+                    ...docSnap.data()
+                }));
+                setCloudBranches(branchesList);
+
+                // 4. Fetch Admins
+                const adminsQuery = query(
+                    collection(db, 'admins'),
+                    where('businessId', '==', businessId)
+                );
+                const adminsSnap = await getDocs(adminsQuery);
+                const adminsList = adminsSnap.docs.map(docSnap => ({
+                    id: docSnap.id,
+                    ...docSnap.data()
+                }));
+                setCloudAdmins(adminsList);
+
+                // Set preview values if retrieved
+                if (settingsDocData) {
+                    setRestaurantName(settingsDocData.restaurantName || 'RESTAURANT PREVIEW');
+                } else if (configDocData?.branding?.restaurantName) {
+                    setRestaurantName(configDocData.branding.restaurantName);
+                }
+
+                if (configDocData?.branding?.primaryColor) {
+                    setSelectedColor(configDocData.branding.primaryColor);
+                }
+
+                // Check if basic configurations exist
+                if (!settingsDocData && !configDocData) {
+                    setError('No active restaurant setup was found in Cloud for your Business ID. Please complete setup in Cloud first.');
+                }
+            } catch (err: any) {
+                console.error('Failed to fetch cloud onboarding data:', err);
+                setError(err.message || 'Failed to fetch cloud config settings. Please check internet connection.');
+            } finally {
+                setIsFetchingCloudData(false);
+            }
+        };
+
+        fetchCloudData();
+    }, [businessId]);
+
+    const handleOnboard = async () => {
+        if (!businessId) {
+            setError('System Error: businessId is missing in your account session.');
+            return;
+        }
+
+        setStep(3);
+        setError(null);
+
+        // Simulation timings to show progression beautifully
+        const runProgressSim = (index: number) => {
+            return new Promise<void>((resolve) => {
+                setTimeout(() => {
+                    setSeedingIndex(index);
+                    resolve();
+                }, 600);
+            });
+        };
+
+        try {
+            await runProgressSim(0);
+
+            if (isSqliteLocalEnabled) {
+                // --- SQLite Onboarding ---
+                await runProgressSim(1);
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+                const nowIso = new Date().toISOString();
+
+                // 1. Sync clientConfig
+                await runProgressSim(2);
+                if (cloudConfig) {
+                    const configData = {
+                        ...cloudConfig,
+                        updatedAt: nowIso
+                    };
+                    await sqliteService.run(
+                        'INSERT INTO clientconfigs (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [cloudConfig.id, JSON.stringify(configData), nowIso, 'synced']
+                    );
+                }
+
+                // 2. Sync restaurantSettings
+                await runProgressSim(3);
+                if (cloudSettings) {
+                    const settingsData = {
+                        ...cloudSettings,
+                        updatedAt: nowIso
+                    };
+                    await sqliteService.run(
+                        'INSERT INTO restaurantsettings (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        ['restaurant', JSON.stringify(settingsData), nowIso, 'synced']
+                    );
+                }
+
+                // 3. Sync branches
+                await runProgressSim(4);
+                if (cloudBranches && cloudBranches.length > 0) {
+                    for (const branch of cloudBranches) {
+                        const branchData = {
+                            ...branch,
+                            updatedAt: nowIso
+                        };
+                        await sqliteService.run(
+                            'INSERT INTO branches (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [branch.id, JSON.stringify(branchData), nowIso, 'synced']
+                        );
+                    }
+                }
+
+                // 4. Sync admins
+                if (cloudAdmins && cloudAdmins.length > 0) {
+                    for (const admin of cloudAdmins) {
+                        const adminData = {
+                            ...admin,
+                            updatedAt: nowIso
+                        };
+                        await sqliteService.run(
+                            'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [admin.id, JSON.stringify(adminData), nowIso, 'synced']
+                        );
+                    }
+                }
+
+            } else if (isMongoLocalEnabled) {
+                // --- MongoDB Onboarding ---
+                await runProgressSim(1);
+                const targetIp = mongoIp || 'localhost';
+
+                // 1. Sync clientConfig
+                await runProgressSim(2);
+                if (cloudConfig) {
+                    await axios.post(`http://${targetIp}:3001/api/sync/client_configs`, {
+                        configs: [cloudConfig]
+                    });
+                }
+
+                // 2. Sync restaurantSettings
+                await runProgressSim(3);
+                if (cloudSettings) {
+                    await axios.post(`http://${targetIp}:3001/api/sync/restaurant_settings`, {
+                        settings: [cloudSettings]
+                    });
+                }
+
+                // 3. Sync branches
+                await runProgressSim(4);
+                if (cloudBranches && cloudBranches.length > 0) {
+                    await axios.post(`http://${targetIp}:3001/api/sync/branches`, {
+                        branches: cloudBranches
+                    });
+                }
+
+                // 4. Sync admins
+                if (cloudAdmins && cloudAdmins.length > 0) {
+                    await axios.post(`http://${targetIp}:3001/api/sync/admins`, {
+                        admins: cloudAdmins
+                    }).catch(e => console.warn("Failed to sync admins to local mongo:", e));
+                }
+
+            } else {
+                // --- Cloud (Firestore) Onboarding ---
+                // (Already pre-configured on cloud, nothing to copy)
+                await runProgressSim(1);
+                await runProgressSim(2);
+                await runProgressSim(3);
+                await runProgressSim(4);
+            }
+
+            addNotification({
+                title: 'Setup Done! 🎉',
+                message: 'Opening application...',
+                type: 'success'
+            });
+
+            setTimeout(() => {
+                window.location.reload();
+            }, 1000);
+
+        } catch (err: any) {
+            console.error("Onboarding setup failed:", err);
+            setError(err.message || 'Setup failed. Please check network connectivity or try again.');
+            setStep(1); // Fallback to review step
+        }
+    };
+
+    return (
+        <div className="min-h-screen w-full flex items-center justify-center bg-slate-50 dark:bg-[#050505] p-4 lg:p-10 relative overflow-hidden font-sans selection:bg-primary/30">
+            
+            {/* Theme Toggle & Logout Buttons */}
+            <div className="fixed top-6 right-6 z-50 flex items-center gap-3">
+                <button
+                    type="button"
+                    onClick={async () => {
+                        try {
+                            await auth.signOut();
+                            addNotification({
+                                title: 'Logged Out 👋',
+                                message: 'You have been signed out successfully.',
+                                type: 'info'
+                            });
+                        } catch (err: any) {
+                            console.error('Logout failed:', err);
+                        }
+                    }}
+                    className="px-4 py-2.5 rounded-full bg-white dark:bg-[#121214] border border-slate-200 dark:border-neutral-800 hover:bg-red-50 dark:hover:bg-red-950/20 hover:border-red-200 dark:hover:border-red-900/50 hover:text-red-600 dark:hover:text-red-400 text-slate-700 dark:text-neutral-300 transition-all cursor-pointer shadow-lg active:scale-95 flex items-center gap-2 font-bold text-xs uppercase tracking-wider backdrop-blur-md"
+                    title="Log Out"
+                >
+                    <LogOut size={14} />
+                    <span>Logout</span>
+                </button>
+
+                <button
+                    type="button"
+                    onClick={toggleTheme}
+                    className="p-3 rounded-full bg-white dark:bg-[#121214] border border-slate-200 dark:border-neutral-800 hover:bg-slate-100 dark:hover:bg-neutral-800 transition-all cursor-pointer shadow-lg active:scale-95 text-slate-900 dark:text-white flex items-center justify-center backdrop-blur-md"
+                    title={theme === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                >
+                    {theme === 'dark' ? <Sun size={18} className="text-yellow-500" /> : <Moon size={18} className="text-slate-700" />}
+                </button>
+            </div>
+
+            {/* Grid Pattern Background */}
+            <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(0,0,0,0.03)_1px,transparent_1px),linear-gradient(to_bottom,rgba(0,0,0,0.03)_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:3rem_3rem] pointer-events-none"></div>
+            
+            {/* Dynamic Interactive Glow Blobs */}
+            <div 
+                className="fixed size-[500px] rounded-full blur-[140px] pointer-events-none transition-all duration-1000 top-[-10%] left-[-10%] dark:mix-blend-screen mix-blend-normal dark:opacity-30 opacity-15"
+                style={{ backgroundColor: selectedColor }}
+            />
+            <div 
+                className="fixed size-[400px] rounded-full blur-[140px] pointer-events-none transition-all duration-1000 bottom-[-10%] right-[-10%] dark:mix-blend-screen mix-blend-normal dark:opacity-20 opacity-12"
+                style={{ backgroundColor: selectedColor }}
+            />
+
+            <div className="w-full max-w-5xl bg-white dark:bg-[#121214] border border-slate-200 dark:border-neutral-800 rounded-[2.5rem] shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[600px] relative z-10 animate-in fade-in zoom-in-98 duration-500">
+                
+                {/* Left Side: Brand Panel */}
+                <div className="lg:col-span-5 bg-gradient-to-br dark:from-[#0c0c0c] dark:to-[#161616] from-slate-100 to-slate-50 p-8 md:p-12 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-neutral-800/60 flex flex-col justify-between relative overflow-hidden text-slate-500 dark:text-neutral-400">
+                    {/* Glow element */}
+                    <div 
+                        className="absolute -top-10 -left-10 size-40 rounded-full blur-[50px] dark:opacity-10 opacity-25 transition-all duration-500"
+                        style={{ backgroundColor: selectedColor }}
+                    />
+                    
+                    {/* Header Logo & Subtitle */}
+                    <div className="space-y-6 relative z-10">
+                        <div 
+                            className="size-12 rounded-2xl flex items-center justify-center border transition-all duration-500 shadow-lg"
+                            style={{ 
+                                borderColor: `${selectedColor}40`,
+                                backgroundColor: `${selectedColor}10`,
+                                boxShadow: `0 0 20px ${selectedColor}15`
+                            }}
+                        >
+                            <Sparkles className="transition-all duration-500" style={{ color: selectedColor }} size={24} />
+                        </div>
+                        
+                        <div className="space-y-2">
+                            <h2 className="text-sm font-black uppercase tracking-[0.2em]" style={{ color: selectedColor }}>POS Setup</h2>
+                            <h1 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight uppercase leading-tight">
+                                Welcome to <br />Your POS Setup
+                            </h1>
+                            <p className="text-xs text-slate-500 dark:text-neutral-400 font-medium leading-relaxed max-w-sm pt-1">
+                                Synchronize your pre-configured cloud settings, colors, and branches to your local device database.
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* Active Screen Mockup / Realtime Theme Preview */}
+                    <div className="my-8 relative group">
+                        <div className="absolute inset-0 bg-gradient-to-tr from-black/40 to-transparent rounded-2xl pointer-events-none"></div>
+                        <div className="bg-white dark:bg-[#18181b] border border-slate-200 dark:border-neutral-800 rounded-2xl p-4 space-y-3 font-mono text-[9px] text-slate-500 dark:text-neutral-400 relative z-10">
+                            <div className="flex items-center justify-between border-b border-slate-200 dark:border-neutral-800 pb-2">
+                                <span className="font-bold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
+                                    <span className="size-2 rounded-full" style={{ backgroundColor: selectedColor }} />
+                                    {restaurantName || 'RESTAURANT PREVIEW'}
+                                </span>
+                                <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded border border-slate-200 dark:border-neutral-800 bg-slate-100 dark:bg-neutral-800 text-slate-500 dark:text-neutral-400">Demo UI</span>
+                            </div>
+                            <div className="space-y-1.5">
+                                <div className="h-4 bg-slate-50 dark:bg-neutral-800/40 rounded flex items-center px-2 justify-between">
+                                    <span>Main Counter IP</span>
+                                    <span className="font-black text-slate-900 dark:text-white">192.168.100.15</span>
+                                </div>
+                                <div className="h-4 bg-slate-50 dark:bg-neutral-800/40 rounded flex items-center px-2 justify-between">
+                                    <span>Cloud Branches</span>
+                                    <span className="font-black text-slate-900 dark:text-white">{cloudBranches.length} Profiles</span>
+                                </div>
+                                <div className="h-4 bg-slate-50 dark:bg-neutral-800/40 rounded flex items-center px-2 justify-between">
+                                    <span>System Database</span>
+                                    <span className="text-slate-900 dark:text-white uppercase font-bold text-[8px]" style={{ color: selectedColor }}>
+                                        {isSqliteLocalEnabled ? 'SQLite' : (isMongoLocalEnabled ? 'MongoDB' : 'Firestore')}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Step progress indicators */}
+                    <div className="space-y-3 relative z-10">
+                        <div className="flex items-center gap-2">
+                            <div className={`size-6 rounded-full flex items-center justify-center font-bold text-[10px] transition-all ${
+                                step === 1 ? 'bg-slate-900 text-white dark:bg-white dark:text-black font-black' : 'border border-slate-200 dark:border-neutral-800 text-slate-400 dark:text-neutral-500'
+                            }`}>
+                                1
+                            </div>
+                            <span className={`text-[10px] uppercase font-black tracking-widest ${step === 1 ? 'text-slate-900 dark:text-white' : 'text-slate-400 dark:text-neutral-500'}`}>Review Settings</span>
+                        </div>
+                        <div className="h-6 w-[1px] bg-slate-200 dark:bg-neutral-800 ml-3"></div>
+                        <div className="flex items-center gap-2">
+                            <div className={`size-6 rounded-full flex items-center justify-center font-bold text-[10px] transition-all ${
+                                step === 3 ? 'bg-slate-900 text-white dark:bg-white dark:text-black font-black' : 'border border-slate-200 dark:border-neutral-800 text-slate-400 dark:text-neutral-500'
+                            }`}>
+                                2
+                            </div>
+                            <span className={`text-[10px] uppercase font-black tracking-widest ${step === 3 ? 'text-slate-900 dark:text-white' : 'text-slate-400 dark:text-neutral-500'}`}>Database Syncing</span>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Right Side: Setup Wizard Form */}
+                <div className="lg:col-span-7 p-8 md:p-12 flex flex-col justify-center">
+                    
+                    {/* Error Banner */}
+                    {error && (
+                        <div className="mb-6 p-4 bg-red-500/10 border border-red-500/30 rounded-2xl flex items-center gap-3 animate-in slide-in-from-top-2">
+                            <ShieldAlert className="text-red-500 shrink-0" size={18} />
+                            <p className="text-red-400 text-xs font-bold uppercase tracking-wider leading-relaxed">{error}</p>
+                        </div>
+                    )}
+
+                    {isFetchingCloudData ? (
+                        <div className="space-y-6 text-center animate-in fade-in duration-300 py-12">
+                            <div className="flex justify-center">
+                                <Loader2 className="animate-spin text-slate-900 dark:text-white size-10" />
+                            </div>
+                            <div>
+                                <h2 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-widest">Connecting to Cloud...</h2>
+                                <p className="text-[10px] text-slate-500 dark:text-neutral-400 font-bold uppercase tracking-wider mt-1">Retrieving brand configurations...</p>
+                            </div>
+                        </div>
+                    ) : (
+                        <>
+                            {step === 1 && (
+                                <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-300">
+                                    <div>
+                                        <h3 className="text-xs font-black uppercase tracking-[0.2em]" style={{ color: selectedColor }}>Account Sync</h3>
+                                        <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight uppercase mt-1">Verify Cloud Settings</h2>
+                                        <p className="text-xs text-slate-500 dark:text-neutral-400 font-semibold mt-1">We retrieved your pre-configured brand settings from the cloud database. Verify details before syncing to local storage.</p>
+                                    </div>
+
+                                    {/* Summary Card */}
+                                    {!error && (
+                                        <div className="p-6 bg-slate-50 dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 rounded-3xl space-y-4">
+                                            <div className="flex items-center justify-between border-b border-slate-200 dark:border-neutral-800/60 pb-3">
+                                                <span className="text-[10px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-widest">Business ID</span>
+                                                <span className="text-xs font-bold text-slate-900 dark:text-white font-mono">{businessId}</span>
+                                            </div>
+                                            <div className="flex items-center justify-between border-b border-slate-200 dark:border-neutral-800/60 pb-3">
+                                                <span className="text-[10px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-widest">Brand / Restaurant Name</span>
+                                                <span className="text-xs font-black text-slate-900 dark:text-white">{restaurantName}</span>
+                                            </div>
+                                            <div className="flex items-center justify-between border-b border-slate-200 dark:border-neutral-800/60 pb-3">
+                                                <span className="text-[10px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-widest">Brand Accent Theme</span>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="size-4 rounded-full border border-black/20" style={{ backgroundColor: selectedColor }} />
+                                                    <span className="text-xs font-mono font-bold text-slate-900 dark:text-white uppercase">{selectedColor}</span>
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-[10px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-widest">Branch Profiles Found</span>
+                                                <span className="text-xs font-black text-slate-900 dark:text-white">{cloudBranches.length} Branches</span>
+                                            </div>
+                                            {cloudBranches.length > 0 && (
+                                                <div className="pt-2 text-left bg-slate-100/50 dark:bg-neutral-950/40 p-3 rounded-2xl border border-slate-200/50 dark:border-neutral-800/50">
+                                                    <p className="text-[8px] font-black uppercase text-slate-400 dark:text-neutral-500 tracking-widest mb-1.5">Branches List</p>
+                                                    <div className="flex flex-wrap gap-1.5 justify-start">
+                                                        {cloudBranches.map(b => (
+                                                            <span key={b.id} className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-white dark:bg-neutral-800 border border-slate-200 dark:border-neutral-700 text-slate-700 dark:text-neutral-300">
+                                                                {b.name}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {!error && (
+                                        <button
+                                            type="button"
+                                            onClick={handleOnboard}
+                                            style={{ backgroundColor: selectedColor }}
+                                            className="w-full text-black font-black py-4 rounded-2xl shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 active:scale-98 flex items-center justify-center gap-2 cursor-pointer text-xs uppercase tracking-widest mt-6"
+                                        >
+                                            Sync Cloud Settings to Local
+                                            <ArrowRight size={14} />
+                                        </button>
+                                    )}
+
+                                    <div className="relative flex py-2 items-center">
+                                        <div className="flex-grow border-t border-slate-200 dark:border-neutral-800"></div>
+                                        <span className="flex-shrink mx-4 text-[9px] text-slate-400 dark:text-neutral-500 uppercase font-bold tracking-widest">Or</span>
+                                        <div className="flex-grow border-t border-slate-200 dark:border-neutral-800"></div>
+                                    </div>
+
+                                    <div className="bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-neutral-800 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+                                        <div className="text-left space-y-1">
+                                            <h4 className="text-[10px] font-bold text-slate-900 dark:text-white uppercase tracking-wider">Device Changed?</h4>
+                                            <p className="text-[9px] text-slate-500 dark:text-neutral-400">Restore your local database backup file (.db).</p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => restoreFileInputRef.current?.click()}
+                                            className="px-4 py-2 bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-900 dark:text-white font-bold rounded-xl text-[10px] uppercase tracking-wider border border-slate-200 dark:border-neutral-800 transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer shrink-0"
+                                        >
+                                            <DatabaseBackup size={12} />
+                                            Restore Backup
+                                        </button>
+                                        <input
+                                            type="file"
+                                            ref={restoreFileInputRef}
+                                            onChange={handleRestoreFileChange}
+                                            accept=".db"
+                                            className="hidden"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+                        </>
+                    )}
+
+
+                    {step === 3 && (
+                        <div className="space-y-6 text-center animate-in zoom-in-95 duration-300 py-8">
+                            <div className="flex justify-center">
+                                <div 
+                                    className="p-4 rounded-3xl border animate-bounce flex items-center justify-center"
+                                    style={{
+                                        borderColor: `${selectedColor}30`,
+                                        backgroundColor: `${selectedColor}10`,
+                                        boxShadow: `0 0 30px ${selectedColor}20`
+                                    }}
+                                >
+                                    <Loader2 className="animate-spin" size={32} style={{ color: selectedColor }} />
+                                </div>
+                            </div>
+                            
+                            <div>
+                                <h2 className="text-xl font-black text-slate-900 dark:text-white uppercase tracking-widest">Synchronizing...</h2>
+                                <p className="text-[10px] text-slate-500 dark:text-neutral-400 font-bold uppercase tracking-wider mt-1">{seedingSteps[seedingIndex] || "Please wait..."}</p>
+                            </div>
+
+                            {/* Active Seeding Steps Logger */}
+                            <div className="bg-dark/40 border border-border-subtle/40 rounded-2xl p-6 text-left max-w-md mx-auto space-y-4">
+                                {seedingSteps.map((log, idx) => {
+                                    const isDone = seedingIndex > idx;
+                                    const isActive = seedingIndex === idx;
+                                    
+                                    return (
+                                        <div 
+                                            key={idx}
+                                            className={`flex items-start gap-3 transition-opacity duration-300 ${
+                                                isDone || isActive ? 'opacity-100' : 'opacity-25'
+                                            }`}
+                                        >
+                                            {isDone ? (
+                                                <CheckCircle2 size={14} className="text-green-500 shrink-0 mt-0.5" />
+                                            ) : isActive ? (
+                                                <Loader2 size={14} style={{ color: selectedColor }} className="animate-spin shrink-0 mt-0.5" />
+                                            ) : (
+                                                <div className="size-3.5 border border-border-subtle rounded-full shrink-0 mt-0.5" />
+                                            )}
+                                            
+                                            <span 
+                                                className={`text-[9px] font-mono tracking-wide ${
+                                                    isActive ? 'font-bold' : ''
+                                                }`}
+                                                style={{ color: isActive ? selectedColor : (isDone ? 'var(--text-main)' : 'var(--text-muted)') }}
+                                            >
+                                                {log}
+                                            </span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            {/* Dynamic Percentage bar */}
+                            <div className="max-w-xs mx-auto w-full space-y-2">
+                                <div className="h-1.5 w-full bg-dark/60 rounded-full overflow-hidden border border-border-subtle/30">
+                                    <div 
+                                        className="h-full rounded-full transition-all duration-500"
+                                        style={{ 
+                                            width: `${(seedingIndex / seedingSteps.length) * 100}%`,
+                                            backgroundColor: selectedColor 
+                                        }}
+                                    />
+                                </div>
+                                <span className="text-[8px] font-black text-text-muted uppercase tracking-widest font-mono">
+                                    {Math.floor((seedingIndex / seedingSteps.length) * 100)}% Setup Complete
+                                </span>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
+            <ConfirmationModal
+                isOpen={showRestoreConfirm}
+                onClose={() => {
+                    setShowRestoreConfirm(false);
+                    setRestoreFile(null);
+                    if (restoreFileInputRef.current) {
+                        restoreFileInputRef.current.value = '';
+                    }
+                }}
+                onConfirm={handleConfirmRestore}
+                title="Restore Database?"
+                message={`Are you sure you want to restore the database from "${restoreFile?.name}"? This will overwrite your current local database.`}
+                confirmText={isRestoring ? "Restoring..." : "Yes, Restore"}
+                cancelText="Cancel"
+            />
+        </div>
+    );
+}

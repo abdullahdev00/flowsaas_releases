@@ -136,6 +136,50 @@ if (ipcMain) {
 // 💼 Helper to get dynamic AppData path
 const getConfigPath = () => path.join(app.getPath('userData'), 'client-config.json');
 
+// ⚡ Auto-activate or update machine configuration if .env contains client credentials
+const hasEnvConfig = process.env.VITE_FIREBASE_PROJECT_ID && 
+                     process.env.VITE_FIREBASE_PROJECT_ID !== 'YOUR_PROJECT_ID' &&
+                     process.env.VITE_FIREBASE_PROJECT_ID !== '';
+if (hasEnvConfig) {
+    try {
+        const configPath = getConfigPath();
+        const envConfig = {
+            firebaseConfig: {
+                apiKey: process.env.VITE_FIREBASE_API_KEY,
+                authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN,
+                projectId: process.env.VITE_FIREBASE_PROJECT_ID,
+                storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET || "",
+                messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+                appId: process.env.VITE_FIREBASE_APP_ID,
+                measurementId: process.env.VITE_FIREBASE_MEASUREMENT_ID || ""
+            },
+            appTitle: process.env.VITE_APP_TITLE || 'Flow Saas',
+            appName: process.env.VITE_APP_NAME || 'Flow Saas',
+            appDescription: process.env.VITE_APP_DESCRIPTION || '',
+            themeColor: process.env.VITE_APP_THEME_COLOR || '#B8860B'
+        };
+
+        let shouldWrite = true;
+        if (fs.existsSync(configPath)) {
+            const existingData = fs.readFileSync(configPath, 'utf8');
+            try {
+                const existingConfig = JSON.parse(existingData);
+                if (existingConfig?.firebaseConfig?.projectId === envConfig.firebaseConfig.projectId &&
+                    existingConfig?.firebaseConfig?.apiKey === envConfig.firebaseConfig.apiKey) {
+                    shouldWrite = false;
+                }
+            } catch (e) {}
+        }
+
+        if (shouldWrite) {
+            fs.writeFileSync(configPath, JSON.stringify(envConfig, null, 2), 'utf8');
+            console.log('⚡ [Auto-Activation] Machine automatically activated/synced using .env credentials!');
+        }
+    } catch (e) {
+        console.error('❌ Failed to auto-write config from .env:', e);
+    }
+}
+
 // --- IPC HANDLERS FOR DYNAMIC CLIENT CREDENTIALS --- //
 ipcMain.on('get-client-config', (event) => {
     try {

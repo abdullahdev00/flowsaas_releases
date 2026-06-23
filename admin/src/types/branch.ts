@@ -78,5 +78,7 @@ export interface Branch {
     isLocalFirst?: boolean;
     autoDiscover?: boolean;
     businessDate?: string;
+    businessDateMode?: 'manual' | 'auto';
+    businessDateResetTime?: string;
     deliveryPartners?: string[];
 }

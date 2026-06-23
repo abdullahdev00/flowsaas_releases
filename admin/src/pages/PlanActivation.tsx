@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { usePlan } from '../context/PlanContext';
 import { useAuth } from '../context/AuthContext';
-import { db } from '../firebase';
+import { db, firebaseConfig } from '../firebase';
+import { initializeApp, deleteApp } from 'firebase/app';
+import { getAuth, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
 import {
     doc,
     setDoc,
@@ -13,7 +15,8 @@ import {
     getDocs,
     query,
     where,
-    limit
+    limit,
+    writeBatch
 } from 'firebase/firestore';
 import {
     Infinity,
@@ -29,7 +32,10 @@ import {
     Building,
     Palette,
     Check,
-    Search
+    Search,
+    Plus,
+    Eye,
+    EyeOff
 } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -62,6 +68,29 @@ const AVAILABLE_PERMISSIONS = [
 export default function PlanActivation() {
     const { refreshPlan } = usePlan();
     const { businessId: authBusinessId } = useAuth();
+
+    // Tab State
+    const [activeTab, setActiveTab] = useState<'manage' | 'create'>('manage');
+
+    // New Client Register Form State
+    const [createForm, setCreateForm] = useState({
+        businessId: '',
+        name: '',
+        ownerEmail: '',
+        ownerPassword: '',
+        slug: '',
+        primaryColor: '#D4AF37',
+        planType: 'premium' as 'basic' | 'standard' | 'premium',
+        defaultProtocol: '',
+        branchName: 'Main Branch',
+        branchAddress: 'Main Branch Address',
+        branchPhone: '+92 300 0000000'
+    });
+    const [createLoading, setCreateLoading] = useState(false);
+    const [createSuccess, setCreateSuccess] = useState<string | null>(null);
+    const [createError, setCreateError] = useState<string | null>(null);
+    const [creationLogs, setCreationLogs] = useState<string[]>([]);
+    const [showCreatePassword, setShowCreatePassword] = useState(false);
 
     // 1. Search/Target state
     const [inputBusinessId, setInputBusinessId] = useState('');
@@ -108,8 +137,14 @@ export default function PlanActivation() {
         allowedPermissions: [] as string[],
         maxBranches: 1,
         devNumber: '+92 300 0000000',
+        businessType: 'restaurant',
         features: {
-            cloudBackup: false
+            cloudBackup: false,
+            defaultProtocol: '',
+            sqliteProtocolAllowed: true,
+            mongoProtocolAllowed: true,
+            electronBridgeAllowed: true,
+            lockProtocolMode: false
         }
     });
 
@@ -137,7 +172,8 @@ export default function PlanActivation() {
         promoSystems: true,
         vipProtocol: true,
         orderCutoff: true,
-        localServer: true
+        localServer: true,
+        scanCentricMode: false
     });
 
     // 5. Branch Plugins State
@@ -145,6 +181,15 @@ export default function PlanActivation() {
     const [branchesLoading, setBranchesLoading] = useState(false);
     const [branchesError, setBranchesError] = useState<string | null>(null);
     const [branchesSuccess, setBranchesSuccess] = useState<string | null>(null);
+
+    // 6. Manual Branch creation state
+    const [showAddBranch, setShowAddBranch] = useState(false);
+    const [newBranchForm, setNewBranchForm] = useState({
+        id: '',
+        name: 'Main Branch',
+        phone: '+92 300 0000000',
+        address: 'Main Branch Address'
+    });
 
 
 
@@ -213,7 +258,16 @@ export default function PlanActivation() {
                     allowedPermissions: planData.allowedPermissions || [],
                     maxBranches: planData.maxBranches || 1,
                     devNumber: planData.devNumber || '+92 300 0000000',
-                    features: planData.features || { cloudBackup: false }
+                    businessType: planData.businessType || 'restaurant',
+                    features: {
+                        cloudBackup: false,
+                        defaultProtocol: '',
+                        sqliteProtocolAllowed: true,
+                        mongoProtocolAllowed: true,
+                        electronBridgeAllowed: true,
+                        lockProtocolMode: false,
+                        ...planData.features
+                    }
                 });
             } else {
                 setPlanDocId(null);
@@ -227,7 +281,15 @@ export default function PlanActivation() {
                     allowedPermissions: [],
                     maxBranches: 1,
                     devNumber: '+92 300 0000000',
-                    features: { cloudBackup: false }
+                    businessType: 'restaurant',
+                    features: {
+                        cloudBackup: false,
+                        defaultProtocol: '',
+                        sqliteProtocolAllowed: true,
+                        mongoProtocolAllowed: true,
+                        electronBridgeAllowed: true,
+                        lockProtocolMode: false
+                    }
                 });
             }
 
@@ -264,7 +326,8 @@ export default function PlanActivation() {
                     promoSystems: configData.features?.promoSystems ?? true,
                     vipProtocol: configData.features?.vipProtocol ?? true,
                     orderCutoff: configData.features?.orderCutoff ?? true,
-                    localServer: configData.features?.localServer ?? true
+                    localServer: configData.features?.localServer ?? true,
+                    scanCentricMode: configData.features?.scanCentricMode || false
                 });
             } else {
                 setConfigDocId(null);
@@ -291,7 +354,8 @@ export default function PlanActivation() {
                     promoSystems: true,
                     vipProtocol: true,
                     orderCutoff: true,
-                    localServer: true
+                    localServer: true,
+                    scanCentricMode: false
                 });
             }
 
@@ -305,6 +369,8 @@ export default function PlanActivation() {
                 let list = branchSnap.docs.map(doc => ({
                     id: doc.id,
                     name: doc.data().name || 'Unnamed Branch',
+                    address: doc.data().address || '',
+                    phone: doc.data().phone || '',
                     features: doc.data().features || {}
                 }));
 
@@ -317,11 +383,19 @@ export default function PlanActivation() {
                         .map(b => ({
                             id: b.id,
                             name: b.name || 'Unnamed Branch',
+                            address: b.address || '',
+                            phone: b.phone || '',
                             features: b.features || {}
                         }));
                 }
 
                 setBranchesList(list);
+                setNewBranchForm({
+                    id: `${cleanId}_main`,
+                    name: 'Main Branch',
+                    phone: '+92 300 0000000',
+                    address: 'Main Branch Address'
+                });
             } catch (branchErr: any) {
                 console.error("Error loading branches for config manager:", branchErr);
                 setBranchesError("Failed to load branches list: " + branchErr.message);
@@ -402,6 +476,7 @@ export default function PlanActivation() {
                 allowedPermissions: planForm.allowedPermissions,
                 maxBranches: planForm.maxBranches,
                 devNumber: planForm.devNumber,
+                businessType: planForm.businessType,
                 features: planForm.features,
                 updatedAt: serverTimestamp(),
                 updatedBy: 'DevConsole'
@@ -465,7 +540,8 @@ export default function PlanActivation() {
                     promoSystems: configForm.promoSystems,
                     vipProtocol: configForm.vipProtocol,
                     orderCutoff: configForm.orderCutoff,
-                    localServer: configForm.localServer
+                    localServer: configForm.localServer,
+                    scanCentricMode: configForm.scanCentricMode
                 },
                 updatedAt: serverTimestamp()
             };
@@ -501,17 +577,94 @@ export default function PlanActivation() {
         }));
     };
 
-    const handleSaveBranchPlugins = async (branchId: string, features: Record<string, boolean>) => {
+    const handleBranchFieldChange = (branchId: string, field: 'name' | 'phone' | 'address', value: string) => {
+        setBranchesList(prev => prev.map(b => {
+            if (b.id !== branchId) return b;
+            return {
+                ...b,
+                [field]: value
+            };
+        }));
+    };
+
+    const handleSaveBranchData = async (branchId: string, name: string, phone: string, address: string, features: Record<string, boolean>) => {
         setBranchesError(null);
         setBranchesSuccess(null);
         try {
             const branchRef = doc(db, 'branches', branchId);
-            await setDoc(branchRef, { features }, { merge: true });
-            setBranchesSuccess(`Branch plugins configuration saved successfully!`);
+            await setDoc(branchRef, { 
+                name,
+                phone,
+                address,
+                features,
+                updatedAt: serverTimestamp()
+            }, { merge: true });
+            setBranchesSuccess(`Branch '${name}' details saved successfully!`);
             setTimeout(() => setBranchesSuccess(null), 3000);
         } catch (err: any) {
-            console.error("Failed to save branch plugins:", err);
-            setBranchesError(`Failed to save branch plugins: ${err.message}`);
+            console.error("Failed to save branch details:", err);
+            setBranchesError(`Failed to save branch details: ${err.message}`);
+        }
+    };
+
+    const handleCreateBranchDirect = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!searchBusinessId) {
+            setBranchesError('Business ID is required.');
+            return;
+        }
+
+        const cleanBranchId = newBranchForm.id.trim().toLowerCase();
+        const cleanName = newBranchForm.name.trim();
+        const cleanPhone = newBranchForm.phone.trim();
+        const cleanAddress = newBranchForm.address.trim();
+
+        if (!cleanBranchId) {
+            setBranchesError('Branch ID is required.');
+            return;
+        }
+        if (!cleanName) {
+            setBranchesError('Branch Name is required.');
+            return;
+        }
+
+        setBranchesLoading(true);
+        setBranchesError(null);
+        setBranchesSuccess(null);
+
+        try {
+            // Check duplicate
+            const branchSnap = await getDoc(doc(db, 'branches', cleanBranchId));
+            if (branchSnap.exists()) {
+                throw new Error(`Branch with ID '${cleanBranchId}' already exists!`);
+            }
+
+            const branchRef = doc(db, 'branches', cleanBranchId);
+            await setDoc(branchRef, {
+                id: cleanBranchId,
+                businessId: searchBusinessId,
+                name: cleanName,
+                phone: cleanPhone,
+                address: cleanAddress,
+                status: 'active',
+                isActive: true,
+                isOpen: true,
+                showInCustomerApp: true,
+                features: {
+                    receiptQrPayment: false
+                },
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            });
+
+            setBranchesSuccess(`Branch '${cleanName}' created successfully!`);
+            setShowAddBranch(false);
+            executeSearch(searchBusinessId);
+        } catch (err: any) {
+            console.error("Failed to create branch:", err);
+            setBranchesError(`Failed to create branch: ${err.message}`);
+        } finally {
+            setBranchesLoading(false);
         }
     };
 
@@ -532,10 +685,278 @@ export default function PlanActivation() {
         setPlanForm(prev => ({ ...prev, allowedPermissions: [] }));
     };
 
+    const logStep = (message: string) => {
+        setCreationLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] ${message}`]);
+    };
+
+    const handleCreateClient = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setCreateLoading(true);
+        setCreateError(null);
+        setCreateSuccess(null);
+        setCreationLogs([]);
+
+        const { businessId, name, ownerEmail, ownerPassword, slug, primaryColor, planType, defaultProtocol, branchName, branchAddress, branchPhone } = createForm;
+
+        const cleanBizId = businessId.trim().toLowerCase();
+        const cleanEmail = ownerEmail.trim().toLowerCase();
+        const cleanSlug = slug.trim().toLowerCase();
+
+        if (!branchName.trim()) {
+            setCreateError("Branch Name is required.");
+            setCreateLoading(false);
+            return;
+        }
+
+        if (!branchPhone.trim()) {
+            setCreateError("Branch Phone Number is required.");
+            setCreateLoading(false);
+            return;
+        }
+
+        if (!branchAddress.trim()) {
+            setCreateError("Branch Address is required.");
+            setCreateLoading(false);
+            return;
+        }
+
+        if (!cleanBizId.startsWith('biz_') && !cleanBizId.startsWith('biz-')) {
+            setCreateError("Business Unique ID must start with 'biz_' or 'biz-' (e.g. biz_flowsaas)");
+            setCreateLoading(false);
+            return;
+        }
+
+        if (ownerPassword.length < 6) {
+            setCreateError("Owner password must be at least 6 characters long.");
+            setCreateLoading(false);
+            return;
+        }
+
+        try {
+            logStep(`Checking if Business ID '${cleanBizId}' already exists...`);
+            const bizSnap = await getDoc(doc(db, 'businesses', cleanBizId));
+            if (bizSnap.exists()) {
+                throw new Error(`Business ID '${cleanBizId}' already exists in registry!`);
+            }
+
+            logStep(`Checking if user '${cleanEmail}' already exists...`);
+            const adminSnap = await getDoc(doc(db, 'admins', cleanEmail));
+            if (adminSnap.exists()) {
+                throw new Error(`Admin profile with email '${cleanEmail}' already exists!`);
+            }
+
+            // 1. Create auth user in Firebase
+            logStep(`Creating login user in Firebase Authentication...`);
+            const tempApp = initializeApp(firebaseConfig, `temp-app-${Date.now()}`);
+            const tempAuth = getAuth(tempApp);
+            const userCredential = await createUserWithEmailAndPassword(tempAuth, cleanEmail, ownerPassword);
+            const uid = userCredential.user.uid;
+            logStep(`Authentication user successfully created. UID: ${uid}`);
+            
+            logStep(`Signing out from temporary App instance...`);
+            await signOut(tempAuth);
+            await deleteApp(tempApp);
+
+            // 2. Prepare atomic write operations
+            logStep(`Building Firestore configuration documents...`);
+            const batch = writeBatch(db);
+
+            // A. Businesses Registry
+            logStep(`Queuing businesses registry document...`);
+            const bizRef = doc(db, 'businesses', cleanBizId);
+            batch.set(bizRef, {
+                name: name,
+                ownerEmail: cleanEmail,
+                slug: cleanSlug,
+                status: 'active',
+                firebaseLegacy: false,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            });
+
+            // B. Admins Registry (Superadmin Profile)
+            logStep(`Queuing admin profile document...`);
+            const adminRef = doc(db, 'admins', cleanEmail);
+            batch.set(adminRef, {
+                displayName: name,
+                email: cleanEmail,
+                role: 'superadmin',
+                businessId: cleanBizId,
+                permissions: AVAILABLE_PERMISSIONS,
+                branchAccess: ['all'],
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+                isDeveloper: false,
+                firebaseLegacy: false
+            });
+
+            // C. Subscription Plan (clientPlans)
+            logStep(`Queuing subscription plan settings...`);
+            const planRef = doc(collection(db, 'clientPlans'));
+            const startDate = new Date();
+            const expiryDate = new Date();
+            expiryDate.setDate(expiryDate.getDate() + 365); // 1 Year default
+            
+            batch.set(planRef, {
+                businessId: cleanBizId,
+                planId: planType === 'premium' ? 'enterprise-gold' : planType === 'standard' ? 'standard-monthly' : 'basic-monthly',
+                name: planType === 'premium' ? 'Premium Plan' : planType === 'standard' ? 'Standard Plan' : 'Basic Plan',
+                isLifetime: false,
+                startDate: Timestamp.fromDate(startDate),
+                expiryDate: Timestamp.fromDate(expiryDate),
+                status: 'active',
+                maxBranches: planType === 'premium' ? 10 : planType === 'standard' ? 3 : 1,
+                allowedPermissions: AVAILABLE_PERMISSIONS,
+                devNumber: '+92 300 0000000',
+                businessType: 'restaurant',
+                features: {
+                    cloudBackup: planType === 'premium' ? true : false,
+                    defaultProtocol: defaultProtocol || undefined
+                },
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+                updatedBy: 'DevConsole'
+            });
+
+            // D. Client configurations (clientConfigs)
+            logStep(`Queuing branding & feature configurations...`);
+            const configRef = doc(collection(db, 'clientConfigs'));
+            batch.set(configRef, {
+                businessId: cleanBizId,
+                branding: {
+                    restaurantName: name,
+                    primaryColor: primaryColor
+                },
+                features: {
+                    onlinePayment: false,
+                    loyaltyPoints: true,
+                    tableOrdering: false,
+                    advancedAnalytics: planType !== 'basic',
+                    inventoryManagement: true,
+                    expenseTracking: true,
+                    advancedAccounting: planType === 'premium',
+                    marketplace: false,
+                    onlineOrders: true,
+                    orderTaker: true,
+                    kitchenDisplay: true,
+                    dispatchPanel: true,
+                    directPrinting: true,
+                    kitchenSections: true,
+                    speechSearch: true,
+                    menuGridMode: true,
+                    taxIntegration: false,
+                    promoSystems: true,
+                    vipProtocol: true,
+                    orderCutoff: true,
+                    localServer: true,
+                    scanCentricMode: false
+                },
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            });
+
+            // E. Default Main Branch
+            logStep(`Queuing main branch registry...`);
+            const branchRef = doc(db, 'branches', `${cleanBizId}_main`);
+            batch.set(branchRef, {
+                id: `${cleanBizId}_main`,
+                businessId: cleanBizId,
+                name: branchName,
+                address: branchAddress,
+                phone: branchPhone,
+                status: 'active',
+                isActive: true,
+                isOpen: true,
+                showInCustomerApp: true,
+                features: {
+                    receiptQrPayment: false
+                },
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            });
+
+            // F. Restaurant Settings
+            logStep(`Queuing default restaurant settings...`);
+            const restRef = doc(collection(db, 'restaurantSettings'));
+            batch.set(restRef, {
+                businessId: cleanBizId,
+                restaurantName: name,
+                address: branchAddress,
+                phone: branchPhone,
+                taxEnabled: false,
+                taxPercentage: 0,
+                packagingCharges: 0,
+                deliveryCharges: 0,
+                freeDeliveryMinOrder: 0,
+                minimumOrderAmount: 0,
+                businessDate: new Date().toISOString().split('T')[0],
+                maintenancePin: '0000',
+                isOpen: true,
+                defaultOrderStatus: 'pending',
+                orderVerification: {
+                    staff: false,
+                    customer: false
+                },
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            });
+
+            // G. Receipt Settings
+            logStep(`Queuing receipt template settings...`);
+            const rcRef = doc(collection(db, 'receiptSettings'));
+            batch.set(rcRef, {
+                businessId: cleanBizId,
+                header: name,
+                footer: 'Thank you for dining with us!',
+                showLogo: false,
+                printerType: 'esc-pos',
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            });
+
+            // H. Security configs
+            logStep(`Queuing supervisor lock rules...`);
+            const scRef = doc(collection(db, 'securityConfigs'));
+            batch.set(scRef, {
+                businessId: cleanBizId,
+                voidRequireAdmin: true,
+                discountRequireAdmin: true,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp()
+            });
+
+            // Commit Batch
+            logStep(`Executing Firestore batch transaction (8 documents)...`);
+            await batch.commit();
+            logStep(`All documents saved successfully!`);
+
+            setCreateSuccess(`Client '${name}' has been initialized successfully. They can now log in with their email and password!`);
+            setCreateForm({
+                businessId: '',
+                name: '',
+                ownerEmail: '',
+                ownerPassword: '',
+                slug: '',
+                primaryColor: '#D4AF37',
+                planType: 'premium',
+                defaultProtocol: '',
+                branchName: 'Main Branch',
+                branchAddress: 'Main Branch Address',
+                branchPhone: '+92 300 0000000'
+            });
+        } catch (err: any) {
+            console.error("Client registration error:", err);
+            logStep(`ERROR: ${err.message}`);
+            setCreateError(err.message || "Failed to initialize new client.");
+        } finally {
+            setCreateLoading(false);
+        }
+    };
+
     return (
         <div className="max-w-7xl mx-auto p-4 md:p-6 lg:p-8 animate-in fade-in duration-500">
             {/* Main Header */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8 pb-4 border-b border-b-border-subtle">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4 pb-4 border-b border-b-border-subtle">
                 <div className="flex items-center gap-3">
                     <div className="size-10 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-sm">
                         <Terminal size={20} />
@@ -549,41 +970,61 @@ export default function PlanActivation() {
                     </div>
                 </div>
 
-                <form onSubmit={handleSearchSubmit} className="flex items-center gap-3 w-full sm:w-auto">
-                    {/* Target Business ID Search Box */}
-                    <div className="flex-1 sm:w-64 relative">
-                        <label className="absolute -top-1.5 left-2 px-1 text-[8px] font-black uppercase bg-surface text-primary tracking-widest leading-none">Target Tenant (Business ID)</label>
-                        <input
-                            type="text"
-                            required
-                            value={inputBusinessId}
-                            onChange={e => setInputBusinessId(e.target.value.toLowerCase())}
-                            className="w-full h-10 pl-3 pr-10 bg-surface-light border border-border-subtle rounded-xl text-xs font-black text-primary focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
-                            placeholder="e.g. biz_hafizsons"
-                        />
-                        <button
-                            type="submit"
-                            className="absolute right-2 top-2 p-1 text-text-muted hover:text-primary transition-colors cursor-pointer"
-                        >
-                            <Search size={16} />
-                        </button>
-                    </div>
+                {activeTab === 'manage' && (
+                    <form onSubmit={handleSearchSubmit} className="flex items-center gap-3 w-full sm:w-auto">
+                        {/* Target Business ID Search Box */}
+                        <div className="flex-1 sm:w-64 relative">
+                            <label className="absolute -top-1.5 left-2 px-1 text-[8px] font-black uppercase bg-surface text-primary tracking-widest leading-none">Target Tenant (Business ID)</label>
+                            <input
+                                type="text"
+                                required
+                                value={inputBusinessId}
+                                onChange={e => setInputBusinessId(e.target.value.toLowerCase())}
+                                className="w-full h-10 pl-3 pr-10 bg-surface-light border border-border-subtle rounded-xl text-xs font-black text-primary focus:border-primary/50 outline-none transition-all placeholder:text-text-muted/20"
+                                placeholder="e.g. biz_hafizsons"
+                            />
+                            <button
+                                type="submit"
+                                className="absolute right-2 top-2 p-1 text-text-muted hover:text-primary transition-colors cursor-pointer"
+                            >
+                                <Search size={16} />
+                            </button>
+                        </div>
 
-                    <div className="hidden md:flex items-center gap-2 px-2 py-1 rounded bg-text-main/[0.02] border border-text-main/5">
-                        <Activity size={10} className={`${searchLoading ? 'text-primary animate-spin' : 'text-green-500 animate-pulse'}`} />
-                        <span className="text-[9px] font-black text-text-muted uppercase tracking-tighter">{searchLoading ? 'Syncing...' : 'Ready'}</span>
-                    </div>
-                </form>
+                        <div className="hidden md:flex items-center gap-2 px-2 py-1 rounded bg-text-main/[0.02] border border-text-main/5">
+                            <Activity size={10} className={`${searchLoading ? 'text-primary animate-spin' : 'text-green-500 animate-pulse'}`} />
+                            <span className="text-[9px] font-black text-text-muted uppercase tracking-tighter">{searchLoading ? 'Syncing...' : 'Ready'}</span>
+                        </div>
+                    </form>
+                )}
             </div>
 
-            {/* Error and Success Notifications Global */}
-            {searchLoading && (
-                <div className="p-4 rounded-2xl bg-primary/10 border border-primary/20 text-primary text-xs font-bold flex items-center justify-center gap-3 mb-6 animate-pulse">
-                    <RefreshCw size={16} className="animate-spin" /> Fetching tenant configuration from Firestore...
-                </div>
-            )}
+            {/* Tab Selection */}
+            <div className="flex gap-4 mb-8 border-b border-b-border-subtle/30 pb-px">
+                <button
+                    onClick={() => setActiveTab('manage')}
+                    className={`pb-3 px-2 text-[10px] font-black uppercase tracking-wider border-b-2 transition-all cursor-pointer ${activeTab === 'manage' ? 'border-primary text-primary' : 'border-transparent text-text-muted hover:text-text-main'}`}
+                >
+                    Manage Existing Tenants
+                </button>
+                <button
+                    onClick={() => setActiveTab('create')}
+                    className={`pb-3 px-2 text-[10px] font-black uppercase tracking-wider border-b-2 transition-all cursor-pointer ${activeTab === 'create' ? 'border-primary text-primary' : 'border-transparent text-text-muted hover:text-text-main'}`}
+                >
+                    Register New Tenant
+                </button>
+            </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+            {activeTab === 'manage' && (
+                <>
+                    {/* Error and Success Notifications Global */}
+                    {searchLoading && (
+                        <div className="p-4 rounded-2xl bg-primary/10 border border-primary/20 text-primary text-xs font-bold flex items-center justify-center gap-3 mb-6 animate-pulse">
+                            <RefreshCw size={16} className="animate-spin" /> Fetching tenant configuration from Firestore...
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
 
                 {/* CARD 1: Business Registry (businesses) */}
                 <form onSubmit={handleSaveBusiness} className="bg-surface border border-border-subtle rounded-3xl p-5 md:p-6 space-y-6 shadow-xl flex flex-col justify-between min-h-[420px]">
@@ -768,6 +1209,21 @@ export default function PlanActivation() {
                             </div>
 
                             <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Business Type</label>
+                                <select
+                                    value={planForm.businessType}
+                                    onChange={e => setPlanForm({ ...planForm, businessType: e.target.value })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all cursor-pointer"
+                                >
+                                    <option value="restaurant">Restaurant</option>
+                                    <option value="mart">Mart</option>
+                                    <option value="pharmacy">Pharmacy</option>
+                                    <option value="retail">Retail</option>
+                                    <option value="other">Other</option>
+                                </select>
+                            </div>
+
+                            <div className="space-y-1">
                                 <label className="text-[9px] font-black uppercase text-green-500/70 tracking-widest">Activation Start Date</label>
                                 <input
                                     type="datetime-local"
@@ -835,7 +1291,7 @@ export default function PlanActivation() {
                                     <Settings2 size={12} className="text-primary" /> Plan Feature Locks
                                 </label>
                             </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pb-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-4">
                                 <button
                                     type="button"
                                     onClick={() => setPlanForm(prev => ({
@@ -855,6 +1311,108 @@ export default function PlanActivation() {
                                         {planForm.features?.cloudBackup && <Check size={8} strokeWidth={4} />}
                                     </div>
                                 </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setPlanForm(prev => ({
+                                        ...prev,
+                                        features: {
+                                            ...prev.features,
+                                            sqliteProtocolAllowed: !prev.features?.sqliteProtocolAllowed
+                                        }
+                                    }))}
+                                    className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${planForm.features?.sqliteProtocolAllowed ? 'bg-primary/10 border-primary/30 text-primary shadow-[inset_0_0_15px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
+                                >
+                                    <div className="max-w-[85%]">
+                                        <p className="text-[9px] font-black uppercase tracking-tight">Allow SQLite Protocol</p>
+                                        <p className="text-[7px] font-medium opacity-50 truncate">Enable local SQL database mode</p>
+                                    </div>
+                                    <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.sqliteProtocolAllowed ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
+                                        {planForm.features?.sqliteProtocolAllowed && <Check size={8} strokeWidth={4} />}
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setPlanForm(prev => ({
+                                        ...prev,
+                                        features: {
+                                            ...prev.features,
+                                            mongoProtocolAllowed: !prev.features?.mongoProtocolAllowed
+                                        }
+                                    }))}
+                                    className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${planForm.features?.mongoProtocolAllowed ? 'bg-primary/10 border-primary/30 text-primary shadow-[inset_0_0_15px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
+                                >
+                                    <div className="max-w-[85%]">
+                                        <p className="text-[9px] font-black uppercase tracking-tight">Allow Mongoose Protocol</p>
+                                        <p className="text-[7px] font-medium opacity-50 truncate">Enable local MongoDB mode</p>
+                                    </div>
+                                    <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.mongoProtocolAllowed ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
+                                        {planForm.features?.mongoProtocolAllowed && <Check size={8} strokeWidth={4} />}
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setPlanForm(prev => ({
+                                        ...prev,
+                                        features: {
+                                            ...prev.features,
+                                            electronBridgeAllowed: !prev.features?.electronBridgeAllowed
+                                        }
+                                    }))}
+                                    className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${planForm.features?.electronBridgeAllowed ? 'bg-primary/10 border-primary/30 text-primary shadow-[inset_0_0_15px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
+                                >
+                                    <div className="max-w-[85%]">
+                                        <p className="text-[9px] font-black uppercase tracking-tight">Allow Electron Bridge</p>
+                                        <p className="text-[7px] font-medium opacity-50 truncate">Enable Electron local host sync</p>
+                                    </div>
+                                    <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.electronBridgeAllowed ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
+                                        {planForm.features?.electronBridgeAllowed && <Check size={8} strokeWidth={4} />}
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setPlanForm(prev => ({
+                                        ...prev,
+                                        features: {
+                                            ...prev.features,
+                                            lockProtocolMode: !prev.features?.lockProtocolMode
+                                        }
+                                    }))}
+                                    className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${planForm.features?.lockProtocolMode ? 'bg-red-500/10 border-red-500/30 text-red-500 shadow-[inset_0_0_15px_rgba(239,68,68,0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
+                                >
+                                    <div className="max-w-[85%]">
+                                        <p className="text-[9px] font-black uppercase tracking-tight">Lock Protocol Mode</p>
+                                        <p className="text-[7px] font-medium opacity-50 truncate">User cannot change database protocol</p>
+                                    </div>
+                                    <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.lockProtocolMode ? 'bg-red-500 border-red-500 text-white' : 'border-text-main/10'}`}>
+                                        {planForm.features?.lockProtocolMode && <Check size={8} strokeWidth={4} />}
+                                    </div>
+                                </button>
+
+                                <div className="space-y-1 col-span-1 sm:col-span-2">
+                                    <label className="text-[8px] font-black uppercase text-text-muted tracking-widest">Default Server Protocol Mode</label>
+                                    <select
+                                        value={planForm.features?.defaultProtocol || ''}
+                                        onChange={e => setPlanForm(prev => ({
+                                            ...prev,
+                                            features: {
+                                                ...prev.features,
+                                                defaultProtocol: e.target.value || ''
+                                            }
+                                        }))}
+                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all cursor-pointer"
+                                    >
+                                        <option value="">No Default Protocol (Inherit/Manual)</option>
+                                        <option value="cloud">Cloud-Direct (Prefer Firebase Connection)</option>
+                                        <option value="sqlite">SQLite Protocol (Local Embedded SQL DB)</option>
+                                        <option value="mongoose">Mongoose Protocol (Direct MongoDB Integration)</option>
+                                        <option value="electron">Electron Bridge (Local Server & Cloud Sync)</option>
+                                        <option value="print_bridge">Print Bridge (TechDine Print Server Only)</option>
+                                    </select>
+                                </div>
                             </div>
                         </div>
 
@@ -987,7 +1545,8 @@ export default function PlanActivation() {
                                         { id: 'promoSystems', label: 'Promos and coupon engines', desc: 'Process discounts and codes' },
                                         { id: 'vipProtocol', label: 'VIP tier management', desc: 'Unlock special discounts on spend limit' },
                                         { id: 'orderCutoff', label: 'Operating times cutoff limits', desc: 'Restrict orders before close' },
-                                        { id: 'localServer', label: 'Local server replication', desc: 'MongoDB offline replication support' }
+                                        { id: 'localServer', label: 'Local server replication', desc: 'MongoDB offline replication support' },
+                                        { id: 'scanCentricMode', label: 'Scan-Centric Mode (Retail/Pharmacy)', desc: 'Replace card grid with scan-centric text-only interface for 10k+ items' }
                                     ].map(f => {
                                         const isSelected = configForm[f.id as keyof typeof configForm] === true;
                                         return (
@@ -1035,6 +1594,14 @@ export default function PlanActivation() {
                                     <span className="text-[8px] text-text-muted font-bold uppercase tracking-widest">Enable premium features per branch</span>
                                 </div>
                             </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowAddBranch(!showAddBranch)}
+                                className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-black font-black uppercase text-[9px] tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all cursor-pointer shadow-sm"
+                            >
+                                <Plus size={10} />
+                                <span>{showAddBranch ? 'Cancel' : 'Create Branch'}</span>
+                            </button>
                         </div>
 
                         {branchesSuccess && (
@@ -1048,6 +1615,71 @@ export default function PlanActivation() {
                             </div>
                         )}
 
+                        {showAddBranch && (
+                            <form onSubmit={handleCreateBranchDirect} className="p-4 border border-primary/20 rounded-2xl bg-primary/5 space-y-4 animate-in slide-in-from-top-4 duration-300">
+                                <div className="flex items-center justify-between pb-2 border-b border-primary/10">
+                                    <span className="text-[9px] font-black uppercase text-primary tracking-widest">Create New Branch for Tenant</span>
+                                    <span className="text-[8px] font-bold text-text-muted uppercase">Branches: {branchesList.length} / {planForm.maxBranches}</span>
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                                    <div className="space-y-1">
+                                        <label className="text-[8px] font-black uppercase text-text-muted tracking-widest">Branch ID</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            value={newBranchForm.id}
+                                            onChange={e => setNewBranchForm({ ...newBranchForm, id: e.target.value.toLowerCase().replace(/\s+/g, '') })}
+                                            className="w-full h-10 px-3 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                            placeholder="e.g. biz_xyz_main"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-[8px] font-black uppercase text-text-muted tracking-widest">Branch Name</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            value={newBranchForm.name}
+                                            onChange={e => setNewBranchForm({ ...newBranchForm, name: e.target.value })}
+                                            className="w-full h-10 px-3 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                            placeholder="Branch Name"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-[8px] font-black uppercase text-text-muted tracking-widest">Phone Number</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            value={newBranchForm.phone}
+                                            onChange={e => setNewBranchForm({ ...newBranchForm, phone: e.target.value })}
+                                            className="w-full h-10 px-3 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                            placeholder="Phone Number"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-[8px] font-black uppercase text-text-muted tracking-widest">Address</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            value={newBranchForm.address}
+                                            onChange={e => setNewBranchForm({ ...newBranchForm, address: e.target.value })}
+                                            className="w-full h-10 px-3 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                            placeholder="Address"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="flex justify-end pt-1">
+                                    <button
+                                        type="submit"
+                                        disabled={branchesLoading}
+                                        className="px-4 py-2 bg-primary text-black font-black uppercase text-[9px] tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                    >
+                                        <Plus size={10} />
+                                        <span>Create Branch Now</span>
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+
                         {branchesLoading ? (
                             <div className="flex items-center justify-center py-6 gap-2 text-xs font-bold text-text-muted uppercase">
                                 <RefreshCw size={14} className="animate-spin text-primary" /> Loading branches...
@@ -1059,34 +1691,72 @@ export default function PlanActivation() {
                         ) : (
                             <div className="divide-y divide-border-subtle/45">
                                 {branchesList.map(b => (
-                                    <div key={b.id} className="py-4 first:pt-0 last:pb-0 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                                        <div>
-                                            <p className="text-xs font-black text-text-main uppercase">{b.name}</p>
-                                            <p className="text-[8px] text-text-muted font-bold tracking-widest mt-0.5">ID: {b.id}</p>
+                                    <div key={b.id} className="py-5 first:pt-0 last:pb-0 flex flex-col gap-4 border-b border-border-subtle/20 last:border-b-0">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <div>
+                                                <p className="text-[9px] font-black text-primary uppercase tracking-widest">Branch Settings</p>
+                                                <p className="text-[8px] text-text-muted font-bold tracking-widest mt-0.5">ID: {b.id}</p>
+                                            </div>
+
+                                            <div className="flex flex-wrap items-center gap-3">
+                                                {/* Receipt QR Payment Toggle */}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleToggleBranchFeature(b.id, 'receiptQrPayment')}
+                                                    className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${b.features?.receiptQrPayment ? 'bg-blue-500/15 border-blue-500/35 text-blue-400' : 'bg-transparent border-border-subtle text-text-muted'}`}
+                                                >
+                                                    <span>QR Payment Plugin</span>
+                                                    <div className={`size-3 rounded flex items-center justify-center ${b.features?.receiptQrPayment ? 'bg-blue-500 text-black' : 'border border-text-main/10'}`}>
+                                                        {b.features?.receiptQrPayment && <Check size={8} strokeWidth={5} />}
+                                                    </div>
+                                                </button>
+
+                                                {/* Save Button for this branch */}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSaveBranchData(b.id, b.name || '', b.phone || '', b.address || '', b.features)}
+                                                    className="px-3.5 py-1.5 bg-primary text-black font-black uppercase text-[9px] tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
+                                                >
+                                                    <Save size={10} />
+                                                    <span>Save Details</span>
+                                                </button>
+                                            </div>
                                         </div>
 
-                                        <div className="flex flex-wrap items-center gap-3">
-                                            {/* Receipt QR Payment Toggle */}
-                                            <button
-                                                type="button"
-                                                onClick={() => handleToggleBranchFeature(b.id, 'receiptQrPayment')}
-                                                className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${b.features?.receiptQrPayment ? 'bg-blue-500/15 border-blue-500/35 text-blue-400' : 'bg-transparent border-border-subtle text-text-muted'}`}
-                                            >
-                                                <span>QR Payment Plugin</span>
-                                                <div className={`size-3 rounded flex items-center justify-center ${b.features?.receiptQrPayment ? 'bg-blue-500 text-black' : 'border border-text-main/10'}`}>
-                                                    {b.features?.receiptQrPayment && <Check size={8} strokeWidth={5} />}
-                                                </div>
-                                            </button>
-
-                                            {/* Save Button for this branch */}
-                                            <button
-                                                type="button"
-                                                onClick={() => handleSaveBranchPlugins(b.id, b.features)}
-                                                className="px-3.5 py-2 bg-primary text-black font-black uppercase text-[9px] tracking-widest rounded-xl hover:scale-105 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
-                                            >
-                                                <Save size={10} />
-                                                <span>Save</span>
-                                            </button>
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                            <div className="space-y-1">
+                                                <label className="text-[8px] font-black uppercase text-text-muted tracking-widest">Branch Name</label>
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={b.name}
+                                                    onChange={e => handleBranchFieldChange(b.id, 'name', e.target.value)}
+                                                    className="w-full h-10 px-3 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                                    placeholder="Branch Name"
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <label className="text-[8px] font-black uppercase text-text-muted tracking-widest">Phone Number</label>
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={b.phone}
+                                                    onChange={e => handleBranchFieldChange(b.id, 'phone', e.target.value)}
+                                                    className="w-full h-10 px-3 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                                    placeholder="Phone Number"
+                                                />
+                                            </div>
+                                            <div className="space-y-1">
+                                                <label className="text-[8px] font-black uppercase text-text-muted tracking-widest">Address</label>
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={b.address}
+                                                    onChange={e => handleBranchFieldChange(b.id, 'address', e.target.value)}
+                                                    className="w-full h-10 px-3 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                                    placeholder="Branch Address"
+                                                />
+                                            </div>
                                         </div>
                                     </div>
                                 ))}
@@ -1095,6 +1765,247 @@ export default function PlanActivation() {
                     </div>
                 )}
             </div>
+        </>
+    )}
+
+    {activeTab === 'create' && (
+        <div className="bg-surface border border-border-subtle rounded-3xl p-6 md:p-8 shadow-xl max-w-4xl mx-auto space-y-8 animate-in fade-in duration-300">
+            <div className="border-b border-text-main/5 pb-4">
+                <h2 className="text-sm font-black text-text-main uppercase tracking-wider">Initialize New Tenant Workspace</h2>
+                <p className="text-[10px] text-text-muted font-bold mt-1 uppercase tracking-tight">Create Firebase Auth user and auto-generate standard multi-tenant Firestore documents</p>
+            </div>
+
+            {createSuccess && (
+                <div className="p-4 rounded-2xl bg-green-500/10 border border-green-500/20 text-green-500 text-xs font-bold flex items-center gap-3">
+                    <CheckCircle2 size={18} className="shrink-0" />
+                    <div>{createSuccess}</div>
+                </div>
+            )}
+
+            {createError && (
+                <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-bold flex items-center gap-3">
+                    <AlertCircle size={18} className="shrink-0" />
+                    <div>{createError}</div>
+                </div>
+            )}
+
+            <form onSubmit={handleCreateClient} className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    
+                    {/* Section 1: Auth details */}
+                    <div className="space-y-4">
+                        <h3 className="text-[9px] font-black uppercase tracking-widest text-text-muted pb-1 border-b border-text-main/5">1. Owner Administrator Credentials</h3>
+                        
+                        <div className="space-y-1">
+                            <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Business Display Name</label>
+                            <input
+                                type="text"
+                                required
+                                value={createForm.name}
+                                onChange={e => {
+                                    const val = e.target.value;
+                                    const autoSlug = val.toLowerCase().replace(/[^a-z0-9]/g, '');
+                                    const autoBizId = `biz_${autoSlug}`;
+                                    setCreateForm({ 
+                                        ...createForm, 
+                                        name: val, 
+                                        slug: autoSlug,
+                                        businessId: autoBizId
+                                    });
+                                }}
+                                className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                placeholder="e.g. Pizza Point"
+                            />
+                        </div>
+
+                        <div className="space-y-1">
+                            <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Owner Email</label>
+                            <input
+                                type="email"
+                                required
+                                value={createForm.ownerEmail}
+                                onChange={e => setCreateForm({ ...createForm, ownerEmail: e.target.value })}
+                                className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                placeholder="owner@domain.com"
+                            />
+                        </div>
+
+                        <div className="space-y-1">
+                            <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Owner Password</label>
+                            <div className="relative">
+                                <input
+                                    type={showCreatePassword ? "text" : "password"}
+                                    required
+                                    minLength={6}
+                                    value={createForm.ownerPassword}
+                                    onChange={e => setCreateForm({ ...createForm, ownerPassword: e.target.value })}
+                                    className="w-full h-11 pl-4 pr-12 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                    placeholder="Minimum 6 characters"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => setShowCreatePassword(!showCreatePassword)}
+                                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-text-muted hover:text-primary transition-colors cursor-pointer"
+                                >
+                                    {showCreatePassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Section 2: Tenant Metadata */}
+                    <div className="space-y-4">
+                        <h3 className="text-[9px] font-black uppercase tracking-widest text-text-muted pb-1 border-b border-text-main/5">2. Tenant & Plan Parameters</h3>
+
+                        <div className="space-y-1">
+                            <label className="text-[9px] font-black uppercase text-primary/70 tracking-widest">Business ID (Must start with biz_)</label>
+                            <input
+                                type="text"
+                                required
+                                value={createForm.businessId}
+                                onChange={e => setCreateForm({ ...createForm, businessId: e.target.value.toLowerCase().replace(/\s+/g, '') })}
+                                className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-black text-primary focus:border-primary/50 outline-none transition-all"
+                                placeholder="e.g. biz_pizzapoint"
+                            />
+                        </div>
+
+                        <div className="space-y-1">
+                            <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Url Slug</label>
+                            <input
+                                type="text"
+                                required
+                                value={createForm.slug}
+                                onChange={e => setCreateForm({ ...createForm, slug: e.target.value.toLowerCase().replace(/\s+/g, '') })}
+                                className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                placeholder="e.g. pizzapoint"
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Plan Preset</label>
+                                <select
+                                    value={createForm.planType}
+                                    onChange={e => setCreateForm({ ...createForm, planType: e.target.value as any })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all cursor-pointer"
+                                >
+                                    <option value="basic">Basic (1 Branch)</option>
+                                    <option value="standard">Standard (3 Branches)</option>
+                                    <option value="premium">Premium (10 Branches)</option>
+                                </select>
+                            </div>
+
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Brand Color</label>
+                                <div className="flex gap-2">
+                                    <input
+                                        type="color"
+                                        value={createForm.primaryColor}
+                                        onChange={e => setCreateForm({ ...createForm, primaryColor: e.target.value })}
+                                        className="size-11 border border-border-subtle rounded-xl bg-transparent p-1 cursor-pointer"
+                                    />
+                                    <input
+                                        type="text"
+                                        required
+                                        value={createForm.primaryColor}
+                                        onChange={e => setCreateForm({ ...createForm, primaryColor: e.target.value })}
+                                        className="flex-1 h-11 px-3 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                        placeholder="#D4AF37"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="space-y-1">
+                            <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Default Server Protocol Mode</label>
+                            <select
+                                value={createForm.defaultProtocol}
+                                onChange={e => setCreateForm({ ...createForm, defaultProtocol: e.target.value })}
+                                className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all cursor-pointer"
+                            >
+                                <option value="">No Default Protocol (Inherit/Manual)</option>
+                                <option value="cloud">Cloud-Direct (Prefer Firebase Connection)</option>
+                                <option value="sqlite">SQLite Protocol (Local Embedded SQL DB)</option>
+                                <option value="mongoose">Mongoose Protocol (Direct MongoDB Integration)</option>
+                                <option value="electron">Electron Bridge (Local Server & Cloud Sync)</option>
+                                <option value="print_bridge">Print Bridge (TechDine Print Server Only)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    {/* Section 3: Main Branch Details */}
+                    <div className="space-y-4 col-span-1 md:col-span-2 pt-6 border-t border-border-subtle/30">
+                        <h3 className="text-[9px] font-black uppercase tracking-widest text-text-muted pb-1 border-b border-text-main/5">3. Main Branch Details</h3>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Main Branch Name</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={createForm.branchName}
+                                    onChange={e => setCreateForm({ ...createForm, branchName: e.target.value })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                    placeholder="e.g. Main Branch"
+                                />
+                            </div>
+
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Branch Phone Number</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={createForm.branchPhone}
+                                    onChange={e => setCreateForm({ ...createForm, branchPhone: e.target.value })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                    placeholder="e.g. +92 300 0000000"
+                                />
+                            </div>
+
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Branch Address</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={createForm.branchAddress}
+                                    onChange={e => setCreateForm({ ...createForm, branchAddress: e.target.value })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all"
+                                    placeholder="e.g. Phase 6 DHA, Lahore"
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                {/* Step log viewer if loading or finished */}
+                {creationLogs.length > 0 && (
+                    <div className="space-y-2 mt-6">
+                        <label className="text-[9px] font-black uppercase text-text-muted tracking-widest flex items-center gap-1.5 font-mono">
+                            <Terminal size={12} className="text-primary animate-pulse" /> Initialization Console logs
+                        </label>
+                        <div className="bg-black/90 rounded-2xl p-4 border border-border-subtle font-mono text-[10px] text-green-400 space-y-1.5 max-h-48 overflow-y-auto no-scrollbar">
+                            {creationLogs.map((log, index) => (
+                                <div key={index} className="leading-relaxed whitespace-pre-wrap">
+                                    {log}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                <div className="pt-4 flex items-center justify-end border-t border-border-subtle mt-8">
+                    <button
+                        type="submit"
+                        disabled={createLoading}
+                        className="flex items-center gap-2 px-8 py-3.5 rounded-xl bg-primary text-black font-black uppercase text-[10px] tracking-widest hover:scale-105 active:scale-95 transition-all shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        {createLoading ? <RefreshCw size={12} className="animate-spin" /> : <Save size={12} />}
+                        Initialize Client & Create Admin
+                    </button>
+                </div>
+            </form>
         </div>
+    )}
+</div>
     );
 }

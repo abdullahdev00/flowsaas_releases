@@ -81,7 +81,9 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     isPrintBridgeEnabled: localStorage.getItem('print_bridge_enabled') === 'true',
     printBridgeIp: localStorage.getItem('print_bridge_ip') || 'localhost',
     isPrintBridgeOnline: false,
-    isSqliteLocalEnabled: localStorage.getItem('sqlite_local_enabled') === 'true',
+    isSqliteLocalEnabled: localStorage.getItem('sqlite_local_enabled') !== null
+        ? localStorage.getItem('sqlite_local_enabled') === 'true'
+        : (typeof window !== 'undefined' && !!(window as any).isElectron),
     isSqliteCloudSyncEnabled: localStorage.getItem('sqlite_cloud_sync_enabled') !== 'false',
     
     setLocalFirst: (enabled) => {

@@ -4,6 +4,7 @@ import { useState } from 'react';
 interface MenuItemCardProps {
     item: any;
     categoryLabel: string;
+    companyLabel?: string;
     inventory?: Record<string, number>;
     onDelete: (id: string) => void;
     onEdit: (item: any) => void;
@@ -12,9 +13,16 @@ interface MenuItemCardProps {
     isTable?: boolean;
 }
 
-export default function MenuItemCard({ item, categoryLabel, inventory, onDelete, onEdit, onToggle, onViewStock, isTable }: MenuItemCardProps) {
+export default function MenuItemCard({ item, categoryLabel, companyLabel = '', inventory, onDelete, onEdit, onToggle, onViewStock, isTable }: MenuItemCardProps) {
     const [isExpanded, setIsExpanded] = useState(false);
-    const { title, price, description, imageUrl, isAvailable, inventoryConfig, variants, costPrice } = item;
+    const { title, price, description, imageUrl, isAvailable, inventoryConfig, variants, costPrice, discountType, discountValue } = item;
+
+    const hasDiscount = discountValue && discountValue > 0;
+    const discountedPrice = hasDiscount
+        ? (discountType === 'percentage'
+            ? price - (price * (discountValue / 100))
+            : Math.max(0, price - discountValue))
+        : price;
 
     const priceColor = 'text-primary';
 
@@ -46,7 +54,7 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
 
     const mainStock = getStockDisplay(inventoryConfig);
 
-    const profit = price - (costPrice || 0);
+    const profit = discountedPrice - (costPrice || 0);
 
     if (isTable) {
         return (
@@ -68,6 +76,14 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
                                 <span className="text-[9px] font-black text-text-muted uppercase tracking-[0.15em] leading-none shrink-0">
                                     {categoryLabel}
                                 </span>
+                                {companyLabel && (
+                                    <>
+                                        <span className="text-[9px] text-text-muted/40">•</span>
+                                        <span className="text-[9px] font-black text-primary uppercase tracking-[0.15em] leading-none shrink-0" title="Company">
+                                            {companyLabel}
+                                        </span>
+                                    </>
+                                )}
                                 {(() => {
                                     const isSynced = (item as any).isSynced !== false && (item as any).sync !== false && (item as any).synced !== false;
                                     return (
@@ -102,10 +118,19 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
 
                         <div className="flex flex-col">
                             <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-0.5">Selling Price</span>
-                            <div className="flex items-center gap-2">
-                                <span className={`text-[12px] font-black ${priceColor}`}>{price}</span>
-                                {costPrice > 0 && (
-                                    <span className="text-[9px] text-text-muted line-through opacity-40">{costPrice}</span>
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <span className={`text-[12px] font-black ${priceColor}`}>{discountedPrice}</span>
+                                {hasDiscount ? (
+                                    <span className="text-[9px] text-text-muted line-through opacity-40">{price}</span>
+                                ) : (
+                                    costPrice > 0 && (
+                                        <span className="text-[9px] text-text-muted line-through opacity-40">{costPrice}</span>
+                                    )
+                                )}
+                                {hasDiscount && (
+                                    <span className="text-[8px] bg-red-500/10 text-red-500 px-1 py-0.2 rounded font-black uppercase">
+                                        {discountType === 'percentage' ? `-${discountValue}%` : `-${discountValue} Off`}
+                                    </span>
                                 )}
                             </div>
                         </div>
@@ -212,6 +237,12 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
                                     <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Category</span>
                                     <p className="text-[10px] font-black text-text-main uppercase">{categoryLabel}</p>
                                 </div>
+                                {companyLabel && (
+                                    <div className="space-y-1">
+                                        <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Company</span>
+                                        <p className="text-[10px] font-black text-primary uppercase">{companyLabel}</p>
+                                    </div>
+                                )}
                                 <div className="space-y-1">
                                     <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Profit Est.</span>
                                     <div className={`flex items-center gap-1 text-[10px] font-black ${profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
@@ -259,10 +290,17 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
     return (
         <div className={`group relative bg-surface rounded-[2rem] border border-border-subtle overflow-hidden transition-all duration-300 hover:border-primary/20 shadow-sm hover:shadow-[0_20px_40px_-15px_rgba(0,0,0,0.1)] dark:hover:shadow-[0_20px_40px_rgba(0,0,0,0.4)] flex flex-col ${!isAvailable ? 'opacity-70 hover:opacity-100' : ''}`}>
             {/* Top Bar Badges */}
-            <div className="absolute top-3 left-3 right-3 z-10 flex justify-between items-center pointer-events-none">
-                <span className={`px-2 py-0.5 rounded-lg backdrop-blur-md border border-white/10 text-[8px] md:text-[9px] font-black text-white uppercase tracking-widest pointer-events-auto shadow-sm ${!isAvailable ? 'bg-black/60' : 'bg-primary/90 text-black'}`}>
-                    {categoryLabel}
-                </span>
+            <div className="absolute top-3 left-3 right-3 z-10 flex justify-between items-start pointer-events-none">
+                <div className="flex flex-col gap-1.5 items-start">
+                    <span className={`px-2 py-0.5 rounded-lg backdrop-blur-md border border-white/10 text-[8px] md:text-[9px] font-black text-white uppercase tracking-widest pointer-events-auto shadow-sm ${!isAvailable ? 'bg-black/60' : 'bg-primary/90 text-black'}`}>
+                        {categoryLabel}
+                    </span>
+                    {companyLabel && (
+                        <span className="px-2 py-0.5 rounded-lg backdrop-blur-md border border-white/10 text-[8px] md:text-[9px] font-black bg-surface/80 text-primary uppercase tracking-widest pointer-events-auto shadow-sm">
+                            {companyLabel}
+                        </span>
+                    )}
+                </div>
                 <button
                     onClick={() => onDelete(item.id)}
                     className="size-7 md:size-8 rounded-xl bg-surface-lighter/80 backdrop-blur-md border border-border-subtle text-text-muted hover:text-red-500 hover:bg-surface flex items-center justify-center transition-all cursor-pointer opacity-100 md:opacity-0 md:group-hover:opacity-100 transform md:translate-y-2 md:group-hover:translate-y-0 pointer-events-auto shadow-sm"
@@ -308,11 +346,21 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
                         ) : (
                             <div className="flex flex-col items-end">
                                 <span className="text-xs md:text-lg lg:text-xl font-black text-primary drop-shadow-sm leading-none whitespace-nowrap">
-                                    {price}
+                                    {discountedPrice}
                                 </span>
+                                {hasDiscount && (
+                                    <span className="text-[9px] text-text-muted line-through opacity-40 leading-none mt-1">
+                                        {price}
+                                    </span>
+                                )}
+                                {hasDiscount && (
+                                    <span className="text-[7.5px] bg-red-500/10 text-red-500 px-1 py-0.2 rounded font-black uppercase mt-1 leading-none">
+                                        {discountType === 'percentage' ? `-${discountValue}%` : `-${discountValue} Off`}
+                                    </span>
+                                )}
                                 {item.costPrice > 0 && (
-                                    <span className={`text-[7px] md:text-[10px] font-black mt-1 ${(price - item.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                        {(price - item.costPrice).toFixed(0)} Prof.
+                                    <span className={`text-[7px] md:text-[10px] font-black mt-1 ${(discountedPrice - item.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                        {(discountedPrice - item.costPrice).toFixed(0)} Prof.
                                     </span>
                                 )}
                             </div>

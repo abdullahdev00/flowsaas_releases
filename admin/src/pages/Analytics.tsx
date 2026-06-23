@@ -139,20 +139,7 @@ export default function Analytics() {
         );
     }, [isWithinPulseRange, storeOrders, orders, developers]);
 
-    // 🚀 Bidirectional Sync: Keep UI in sync with Global Pulse
-    useEffect(() => {
-        if (isWithinPulseRange) {
-            let h = 0;
-            if (selectedTimeRange === 'Business Date') h = -1;
-            else if (selectedTimeRange === 'Current Session') h = 0;
-            else h = parseInt(selectedTimeRange.replace('Last ', '').replace(' Hours', ''));
-
-            if (pulseHours !== h) {
-                setPulseHours(h);
-            }
-        }
-    }, [selectedTimeRange, isWithinPulseRange]);
-
+    // Sync local selectedTimeRange with global pulseHours when pulseHours changes
     useEffect(() => {
         const h = parseInt(String(pulseHours));
         let expectedRange = '';
@@ -160,10 +147,11 @@ export default function Analytics() {
         else if (h === 0) expectedRange = 'Current Session';
         else expectedRange = `Last ${h} Hours`;
 
-        if (isWithinPulseRange && selectedTimeRange !== expectedRange) {
+        const isCurrentPulseRange = ['Business Date', 'Current Session', 'Last 24 Hours'].includes(selectedTimeRange);
+        if (isCurrentPulseRange && selectedTimeRange !== expectedRange) {
             setSelectedTimeRange(expectedRange);
         }
-    }, [pulseHours]);
+    }, [pulseHours, selectedTimeRange]);
 
     const syncConfig = useMemo(() => ({
         user,
@@ -1634,7 +1622,13 @@ export default function Analytics() {
                             <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-primary text-lg z-10" size={18} />
                             <select
                                 value={selectedTimeRange}
-                                onChange={(e) => setSelectedTimeRange(e.target.value)}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setSelectedTimeRange(val);
+                                    if (val === 'Business Date') setPulseHours(-1);
+                                    else if (val === 'Current Session') setPulseHours(0);
+                                    else if (val === 'Last 24 Hours') setPulseHours(24);
+                                }}
                                 className="appearance-none w-full bg-dark/40 border border-border-subtle text-text-main text-[10px] md:text-xs font-black uppercase tracking-[0.2em] rounded-2xl pl-12 pr-10 py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
                             >
                                 {['Business Date', 'Current Session', 'Last 24 Hours', 'Last 7 Days', 'Last 30 Days', 'Single Date', 'Custom Range'].map(range => (

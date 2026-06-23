@@ -196,7 +196,7 @@ const MOCK_ORDER = {
 export default function ReceiptSettings() {
     const { receiptSettings, settings: restaurantSettings } = useConfig();
     const { businessId } = useAuth();
-    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
     const [localSettings, setLocalSettings] = useState<ReceiptSettingsData>(DEFAULT_SETTINGS);
     const [activeTab, setActiveTab] = useState<OrderType>('delivery');
     const [isSaving, setIsSaving] = useState(false);
@@ -236,6 +236,28 @@ export default function ReceiptSettings() {
                 businessId: businessId || null,
                 updatedAt: new Date().toISOString(),
             };
+
+            // --- Local SQLite Mode: save to local SQLite database ONLY ---
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                const existingLocalId = (receiptSettings as any)?.id || (receiptSettings as any)?._id || 'default';
+                const now = new Date().toISOString();
+                const syncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+
+                // Upsert into receiptsettings
+                const dataStr = JSON.stringify(payload);
+                await sqliteService.run(
+                    'INSERT INTO receiptsettings (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [existingLocalId, dataStr, now, syncStatus]
+                );
+
+                console.log('[ReceiptSettings] Local SQLite save successful');
+                localStorage.setItem('receipt_settings', JSON.stringify(localSettings));
+                setHasChanges(false);
+                return;
+            }
 
             // --- Local MongoDB Mode: save to local server ONLY (no Firebase fallback) ---
             if (isMongoLocalEnabled && mongoIp) {

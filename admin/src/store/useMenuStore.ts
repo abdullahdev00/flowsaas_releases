@@ -17,6 +17,7 @@ import { useLocalServerStore } from './useLocalServerStore';
 interface MenuState {
     products: any[];
     categories: any[];
+    companies: any[];
     deals: any[];
     tables: any[];
     inventory: any[];
@@ -42,6 +43,7 @@ interface MenuState {
 export const useMenuStore = create<MenuState>((set, get) => ({
     products: [],
     categories: [],
+    companies: [],
     deals: [],
     tables: [],
     inventory: [],
@@ -58,7 +60,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
     _pollingInterval: null,
     _currentPulseKey: null,
 
-    sync: (pageId, branchId = null, businessId = null, isFirebaseLegacy = false, force = false) => {
+    sync: (pageId, branchId = null, businessId = null, _isFirebaseLegacy = false, force = false) => {
         if (!branchId) return;
         const state = get();
         const { isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline, isSqliteLocalEnabled } = useLocalServerStore.getState();
@@ -85,6 +87,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                     products: [],
                     deals: [],
                     categories: [],
+                    companies: [],
                     tables: [],
                     inventory: [],
                     inventoryMap: {},
@@ -127,9 +130,10 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                     const { sqliteService } = await import('../services/sqliteService');
                     await sqliteService.initialize();
 
-                    const [pRows, cRows, dRows, tRows, iRows, bRows, sRows] = await Promise.all([
+                    const [pRows, cRows, coRows, dRows, tRows, iRows, bRows, sRows] = await Promise.all([
                         sqliteService.query('SELECT data FROM products'),
                         sqliteService.query('SELECT data FROM categories'),
+                        sqliteService.query('SELECT data FROM companies'),
                         sqliteService.query('SELECT data FROM deals'),
                         sqliteService.query('SELECT data FROM tables'),
                         sqliteService.query('SELECT data FROM inventories'),
@@ -139,6 +143,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
 
                     const pData = { data: pRows.map(r => JSON.parse(r.data)) };
                     const cData = { data: cRows.map(r => JSON.parse(r.data)) };
+                    const coData = { data: coRows.map(r => JSON.parse(r.data)) };
                     const dData = { data: dRows.map(r => JSON.parse(r.data)) };
                     const tData = { data: tRows.map(r => JSON.parse(r.data)) };
                     const iData = { data: iRows.map(r => JSON.parse(r.data)) };
@@ -157,7 +162,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                             }
                             
                             // Business Filter
-                            if (!isFirebaseLegacy && businessId) {
+                            if (businessId) {
                                 filtered = filtered.filter((item: any) => !item.businessId || item.businessId === businessId);
                             }
                             
@@ -218,6 +223,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                         return {
                             products: mappedProducts,
                             categories: filterByBranchAndBusiness(cData.data || []),
+                            companies: filterByBranchAndBusiness(coData.data || []),
                             deals: mappedDeals,
                             tables: (tData.data || []).filter((t: any) => {
                                 const branchMatch = currentActiveBranchId === 'all' || 
@@ -226,7 +232,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                                     (t.branchIds && Array.isArray(t.branchIds) && (t.branchIds.includes(currentActiveBranchId) || t.branchIds.includes('all')));
                                 
                                 if (!branchMatch) return false;
-                                if (!isFirebaseLegacy && businessId) return !t.businessId || t.businessId === businessId;
+                                if (businessId) return !t.businessId || t.businessId === businessId;
                                 return true;
                             }),
                             inventory: filterByBranchAndBusiness(iData.data || []),
@@ -244,18 +250,20 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                     const targetIp = (isMongoLocalEnabled && isMongoOnline) ? (mongoIp || localServerIp) : localServerIp;
                     
                     // Fetch all in parallel
-                    const [pRes, cRes, dRes, tRes, iRes, bRes] = await Promise.all([
+                    const [pRes, cRes, coRes, dRes, tRes, iRes, bRes] = await Promise.all([
                         fetch(`http://${targetIp}:3001/api/products`),
                         fetch(`http://${targetIp}:3001/api/categories`),
+                        fetch(`http://${targetIp}:3001/api/companies`).catch(() => ({ ok: false, json: async () => ({ data: [] }) })),
                         fetch(`http://${targetIp}:3001/api/deals`),
                         fetch(`http://${targetIp}:3001/api/tables`),
                         fetch(`http://${targetIp}:3001/api/inventory`),
                         fetch(`http://${targetIp}:3001/api/branches`)
                     ]);
 
-                    const [pData, cData, dData, tData, iData, bData] = await Promise.all([
+                    const [pData, cData, coData, dData, tData, iData, bData] = await Promise.all([
                         pRes.ok ? pRes.json() : { data: [] },
                         cRes.ok ? cRes.json() : { data: [] },
+                        coRes && coRes.ok ? coRes.json() : { data: [] },
                         dRes.ok ? dRes.json() : { data: [] },
                         tRes.ok ? tRes.json() : { data: [] },
                         iRes.ok ? iRes.json() : { data: [] },
@@ -274,7 +282,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                             }
                             
                             // Business Filter
-                            if (!isFirebaseLegacy && businessId) {
+                            if (businessId) {
                                 filtered = filtered.filter((item: any) => !item.businessId || item.businessId === businessId);
                             }
                             
@@ -335,6 +343,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                         return {
                             products: mappedProducts,
                             categories: filterByBranchAndBusiness(cData.data || []),
+                            companies: filterByBranchAndBusiness(coData.data || []),
                             deals: mappedDeals,
                             tables: (tData.data || []).filter((t: any) => {
                                 const branchMatch = currentActiveBranchId === 'all' || 
@@ -343,7 +352,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                                     (t.branchIds && Array.isArray(t.branchIds) && (t.branchIds.includes(currentActiveBranchId) || t.branchIds.includes('all')));
                                 
                                 if (!branchMatch) return false;
-                                if (!isFirebaseLegacy && businessId) return !t.businessId || t.businessId === businessId;
+                                if (businessId) return !t.businessId || t.businessId === businessId;
                                 return true;
                             }),
                             inventory: filterByBranchAndBusiness(iData.data || []),
@@ -376,6 +385,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
 
         let qProducts = query(collection(db, 'products'), orderBy('category', 'asc'));
         let qCategories = query(collection(db, 'categories'), orderBy('order', 'asc'));
+        let qCompanies = query(collection(db, 'companies'), orderBy('name', 'asc'));
         let qDeals = query(collection(db, 'deals'), orderBy('createdAt', 'desc'));
         let qTables = query(collection(db, 'tables'), orderBy('number', 'asc'));
         let qInventory = query(collection(db, 'inventory'));
@@ -397,7 +407,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                 }
 
                 // Business Filter
-                if (!isFirebaseLegacy && businessId) {
+                if (businessId) {
                     if (item.businessId && item.businessId !== businessId) return false;
                 }
 
@@ -452,7 +462,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                 }
 
                 // Business Filter
-                if (!isFirebaseLegacy && businessId) {
+                if (businessId) {
                     if (deal.businessId && deal.businessId !== businessId) return false;
                 }
 
@@ -487,7 +497,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                 }
 
                 // Business Filter
-                if (!isFirebaseLegacy && businessId) {
+                if (businessId) {
                     if (cat.businessId && cat.businessId !== businessId) return false;
                 }
 
@@ -496,6 +506,29 @@ export const useMenuStore = create<MenuState>((set, get) => ({
 
             monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'categories');
             set({ categories: filtered });
+        }));
+
+        // Companies Listener
+        unsubs.push(onSnapshot(qCompanies, (snap) => {
+            const allComps = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            const filtered = allComps.filter((comp: any) => {
+                // Branch Filter
+                if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                    const branchMatch = !comp.branchId || comp.branchId === 'all' || comp.branchId === currentActiveBranchId ||
+                        (comp.branchIds && Array.isArray(comp.branchIds) && (comp.branchIds.includes(currentActiveBranchId) || comp.branchIds.includes('all')));
+                    if (!branchMatch) return false;
+                }
+
+                // Business Filter
+                if (businessId) {
+                    if (comp.businessId && comp.businessId !== businessId) return false;
+                }
+
+                return true;
+            });
+
+            monitor.log('menu-store', snap.metadata.fromCache ? 'cache_hit' : 'read', snap.docChanges().length || snap.docs.length, 'companies');
+            set({ companies: filtered });
         }));
 
         // Tables Listener
@@ -535,7 +568,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
         }));
 
         // Restaurant Settings
-        if (!isFirebaseLegacy && businessId) {
+        if (businessId) {
             const settingsQuery = query(
                 collection(db, 'restaurantSettings'),
                 where('businessId', '==', businessId),
@@ -599,6 +632,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                         products: [], 
                         deals: [], 
                         categories: [], 
+                        companies: [],
                         tables: [], 
                         inventory: [], 
                         inventoryMap: {}, 

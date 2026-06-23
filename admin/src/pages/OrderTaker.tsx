@@ -20,13 +20,14 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
-import { AlertTriangle, Info, CheckCircle2, Settings as SettingsIcon, HandCoins, Check, X, Globe } from 'lucide-react';
+import { AlertTriangle, Info, CheckCircle2, Settings as SettingsIcon, HandCoins, Check, X, Globe, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 
 // Components
 import MobileTabSwitcher from '../components/ordertaker/MobileTabSwitcher';
 import PosHeader from '../components/ordertaker/PosHeader';
 import ProductMenu from '../components/ordertaker/ProductMenu';
+import ScanCentricProductMenu from '../components/ordertaker/ScanCentricProductMenu';
 import CartSection from '../components/ordertaker/CartSection';
 import ActiveOrdersModal from '../components/ordertaker/ActiveOrdersModal';
 import ServeQueueModal from '../components/ordertaker/ServeQueueModal';
@@ -63,7 +64,7 @@ import type { MenuItem, Customer, CartItem, OrderType, Variant, Flavor } from '.
 import DealConfigurationModal from '../components/ordertaker/DealConfigurationModal';
 
 export default function OrderTaker() {
-    const { searchQuery } = useSearch();
+    const { searchQuery, setSearchQuery } = useSearch();
     const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canUpdateOrderStatus, canAddDiscount, staffRoleAccess, financeAccountAccess, defaultFinanceAccount, requireOnlineVerification, activeBranchId, stationId, allowedStatusUpdates, allowedQuantityReductionStatuses } = useAuth();
     const { features, settings: globalSettings, receiptSettings } = useConfig();
     const {
@@ -182,6 +183,46 @@ export default function OrderTaker() {
     const addNotification = useNotificationStore(state => state.addNotification);
     const removeNotification = useNotificationStore(state => state.removeNotification);
     const [selectedCategory, setSelectedCategory] = useState('all');
+    const [tabs, setTabs] = useState<{ id: string }[]>([{ id: '1' }]);
+    const [activeTabId, setActiveTabId] = useState<string>('1');
+    const [tabData, setTabData] = useState<Record<string, any>>({});
+
+    const tabsScrollRef = useRef<HTMLDivElement>(null);
+    const cashInputRef = useRef<HTMLInputElement>(null);
+    const doneButtonRef = useRef<HTMLButtonElement>(null);
+    const [showTabsLeftArrow, setShowTabsLeftArrow] = useState(false);
+    const [showTabsRightArrow, setShowTabsRightArrow] = useState(false);
+
+    const checkTabsScroll = useCallback(() => {
+        if (tabsScrollRef.current) {
+            const { scrollLeft, scrollWidth, clientWidth } = tabsScrollRef.current;
+            setShowTabsLeftArrow(scrollLeft > 10);
+            setShowTabsRightArrow(scrollLeft < scrollWidth - clientWidth - 10);
+        }
+    }, []);
+
+    useEffect(() => {
+        const scrollEl = tabsScrollRef.current;
+        if (scrollEl) {
+            checkTabsScroll();
+            scrollEl.addEventListener('scroll', checkTabsScroll);
+            window.addEventListener('resize', checkTabsScroll);
+            return () => {
+                scrollEl.removeEventListener('scroll', checkTabsScroll);
+                window.removeEventListener('resize', checkTabsScroll);
+            };
+        }
+    }, [checkTabsScroll, tabs, activeTabId, tabData]);
+
+    const scrollTabs = (direction: 'left' | 'right') => {
+        if (tabsScrollRef.current) {
+            const scrollAmount = 200;
+            tabsScrollRef.current.scrollBy({
+                left: direction === 'left' ? -scrollAmount : scrollAmount,
+                behavior: 'smooth'
+            });
+        }
+    };
 
     const [cart, setCart] = useState<CartItem[]>([]);
     const [orderType, setOrderType] = useState<OrderType>('dine_in');
@@ -201,6 +242,13 @@ export default function OrderTaker() {
     const [isPartial, setIsPartial] = useState(false);
     const [partialAmounts, setPartialAmounts] = useState({ cash: 0, card: 0, ledger: 0 });
     const [localBusinessDate, setLocalBusinessDate] = useState<string | null>(null);
+
+    // 💵 Cash Calculator Checkout States
+    const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+    const [checkoutPhase, setCheckoutPhase] = useState<'input' | 'success'>('input');
+    const [cashReceived, setCashReceived] = useState<string>('');
+    const [calculatedChange, setCalculatedChange] = useState<number>(0);
+    const [checkoutParams, setCheckoutParams] = useState<{ confirmedStaff?: any; skipShopCheck?: boolean; overridePrintTarget?: 'customer' | 'kot' | 'all' | 'none' } | null>(null);
 
     // Fetch Local Branch Business Date from MongoDB local server
     useEffect(() => {
@@ -233,6 +281,13 @@ export default function OrderTaker() {
             clearInterval(intervalId);
         };
     }, [activeBranchId, isMongoLocalEnabled, mongoIp]);
+
+    // Switch default orderType to 'pickup' in scan-centric mode on load
+    useEffect(() => {
+        if (features.scanCentricMode) {
+            setOrderType(prev => prev === 'dine_in' ? 'pickup' : prev);
+        }
+    }, [features.scanCentricMode]);
 
     // Reset payment method if permission is revoked
     useEffect(() => {
@@ -342,7 +397,8 @@ export default function OrderTaker() {
         showPartnerDropdown: true,
         showActiveOrdersPrint: true,
         onlinePaymentAllowed: !!(permissions?.includes('online_payment') || permissions?.includes('order-taker') || role === 'superadmin' || role === 'admin' || role === 'manager'),
-        stationId: stationId || 'S1'
+        stationId: stationId || 'S1',
+        useCheckoutCalculator: true
     });
     // Website Order Notification Management
     // Using simple status checks instead of local ack for better sync across devices
@@ -1245,6 +1301,204 @@ export default function OrderTaker() {
     const [showAssignStaffModal, setShowAssignStaffModal] = useState(false);
     const [pendingStaffAssignment, setPendingStaffAssignment] = useState<any | null>(null);
 
+    const formatPrice = (price: number) => {
+        return new Intl.NumberFormat('en-PK', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2
+        }).format(price);
+    };
+
+    const getTabInfo = useCallback((tabId: string, index: number) => {
+        if (tabId === activeTabId) {
+            const custName = selectedCustomer ? selectedCustomer.displayName : `Order ${index + 1}`;
+            const count = cart.reduce((acc, i) => acc + i.quantity, 0);
+            const cartTotal = cart.reduce((acc, i) => {
+                const unitPrice = i.price + (i.subItems?.reduce((sum: number, s: any) => sum + s.price, 0) || 0);
+                return acc + (unitPrice * i.quantity);
+            }, 0);
+            return { name: custName, count, total: cartTotal };
+        } else {
+            const data = tabData[tabId] || {};
+            const custName = data.selectedCustomer ? data.selectedCustomer.displayName : `Order ${index + 1}`;
+            const count = data.cart?.reduce((acc: number, i: any) => acc + i.quantity, 0) || 0;
+            const cartTotal = data.cart?.reduce((acc: number, i: any) => {
+                const unitPrice = i.price + (i.subItems?.reduce((sum: number, s: any) => sum + s.price, 0) || 0);
+                return acc + (unitPrice * i.quantity);
+            }, 0) || 0;
+            return { name: custName, count, total: cartTotal };
+        }
+    }, [activeTabId, selectedCustomer, cart, tabData]);
+
+    const switchTab = useCallback((targetTabId: string) => {
+        if (targetTabId === activeTabId) return;
+
+        // Save current states into active tab's data
+        const currentActiveData = {
+            cart,
+            orderType,
+            tableNumber,
+            selectedCustomer,
+            formData,
+            isPaid,
+            paymentMethod,
+            generalNote,
+            isPartial,
+            partialAmounts,
+            manualAdjustments,
+            editingOrderId,
+            originalOrder,
+            tempStatus,
+            pendingStaffAssignment
+        };
+
+        setTabData(prev => ({
+            ...prev,
+            [activeTabId]: currentActiveData
+        }));
+
+        // Load target tab's data or load defaults
+        const targetData = tabData[targetTabId] || {};
+        
+        setCart(targetData.cart || []);
+        setOrderType(targetData.orderType || stationConfig.defaultOrderType);
+        setTableNumber(targetData.tableNumber || '');
+        setSelectedCustomer(targetData.selectedCustomer || null);
+        setFormData(targetData.formData || { fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
+        setIsPaid(targetData.isPaid !== undefined ? targetData.isPaid : stationConfig.defaultPaymentPaid);
+        setPaymentMethod(targetData.paymentMethod || stationConfig.defaultPaymentMethod);
+        setGeneralNote(targetData.generalNote || '');
+        setIsPartial(targetData.isPartial || false);
+        setPartialAmounts(targetData.partialAmounts || { cash: 0, card: 0, ledger: 0 });
+        setManualAdjustments(targetData.manualAdjustments || {
+            tax: null,
+            deliveryFee: null,
+            packagingCharges: null,
+            discountAmount: null,
+            discountType: 'fixed'
+        });
+        setEditingOrderId(targetData.editingOrderId || null);
+        setOriginalOrder(targetData.originalOrder || null);
+        setTempStatus(targetData.tempStatus || null);
+        setPendingStaffAssignment(targetData.pendingStaffAssignment || null);
+
+        setActiveTabId(targetTabId);
+    }, [
+        activeTabId, tabData, stationConfig,
+        cart, orderType, tableNumber, selectedCustomer, formData, isPaid, paymentMethod, generalNote, isPartial, partialAmounts, manualAdjustments, editingOrderId, originalOrder, tempStatus, pendingStaffAssignment
+    ]);
+
+    const handleAddTab = useCallback(() => {
+        if (tabs.length >= 10) {
+            addNotification({ title: 'Limit Reached', message: 'You can have at most 10 active orders at the same time.', type: 'warning' });
+            return;
+        }
+        const newId = Date.now().toString();
+
+        // Save current states into active tab's data
+        const currentActiveData = {
+            cart,
+            orderType,
+            tableNumber,
+            selectedCustomer,
+            formData,
+            isPaid,
+            paymentMethod,
+            generalNote,
+            isPartial,
+            partialAmounts,
+            manualAdjustments,
+            editingOrderId,
+            originalOrder,
+            tempStatus,
+            pendingStaffAssignment
+        };
+
+        setTabData(prev => ({
+            ...prev,
+            [activeTabId]: currentActiveData
+        }));
+
+        setTabs(prev => [...prev, { id: newId }]);
+
+        // Reset states
+        setCart([]);
+        setOrderType(stationConfig.defaultOrderType);
+        setTableNumber('');
+        setSelectedCustomer(null);
+        setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
+        setIsPaid(stationConfig.defaultPaymentPaid);
+        setPaymentMethod(stationConfig.defaultPaymentMethod);
+        setGeneralNote('');
+        setIsPartial(false);
+        setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
+        setManualAdjustments({
+            tax: null,
+            deliveryFee: null,
+            packagingCharges: null,
+            discountAmount: null,
+            discountType: 'fixed'
+        });
+        setEditingOrderId(null);
+        setOriginalOrder(null);
+        setTempStatus(null);
+        setPendingStaffAssignment(null);
+
+        setActiveTabId(newId);
+    }, [
+        activeTabId, tabs.length, stationConfig, addNotification,
+        cart, orderType, tableNumber, selectedCustomer, formData, isPaid, paymentMethod, generalNote, isPartial, partialAmounts, manualAdjustments, editingOrderId, originalOrder, tempStatus, pendingStaffAssignment
+    ]);
+
+    const handleCloseTab = useCallback((tabId: string, e: React.MouseEvent) => {
+        e.stopPropagation();
+
+        if (tabs.length === 1) return;
+
+        const index = tabs.findIndex(t => t.id === tabId);
+        if (index === -1) return;
+
+        const updatedTabs = tabs.filter(t => t.id !== tabId);
+        setTabs(updatedTabs);
+
+        setTabData(prev => {
+            const copy = { ...prev };
+            delete copy[tabId];
+            return copy;
+        });
+
+        if (tabId === activeTabId) {
+            const newActiveIndex = index > 0 ? index - 1 : 0;
+            const nextActiveTab = updatedTabs[newActiveIndex];
+
+            if (nextActiveTab) {
+                const targetData = tabData[nextActiveTab.id] || {};
+                setCart(targetData.cart || []);
+                setOrderType(targetData.orderType || stationConfig.defaultOrderType);
+                setTableNumber(targetData.tableNumber || '');
+                setSelectedCustomer(targetData.selectedCustomer || null);
+                setFormData(targetData.formData || { fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
+                setIsPaid(targetData.isPaid !== undefined ? targetData.isPaid : stationConfig.defaultPaymentPaid);
+                setPaymentMethod(targetData.paymentMethod || stationConfig.defaultPaymentMethod);
+                setGeneralNote(targetData.generalNote || '');
+                setIsPartial(targetData.isPartial || false);
+                setPartialAmounts(targetData.partialAmounts || { cash: 0, card: 0, ledger: 0 });
+                setManualAdjustments(targetData.manualAdjustments || {
+                    tax: null,
+                    deliveryFee: null,
+                    packagingCharges: null,
+                    discountAmount: null,
+                    discountType: 'fixed'
+                });
+                setEditingOrderId(targetData.editingOrderId || null);
+                setOriginalOrder(targetData.originalOrder || null);
+                setTempStatus(targetData.tempStatus || null);
+                setPendingStaffAssignment(targetData.pendingStaffAssignment || null);
+
+                setActiveTabId(nextActiveTab.id);
+            }
+        }
+    }, [activeTabId, tabs, tabData, stationConfig]);
+
     const filteredCategories = useMemo(() => {
         // Superadmins always see all categories
         if (role === 'superadmin' || !categoryAccess || categoryAccess.length === 0) return categories;
@@ -1279,7 +1533,10 @@ export default function OrderTaker() {
                 }
 
                 // 3. Search Query match
-                return item.title.toLowerCase().includes(searchQuery.toLowerCase());
+                const matchTitle = item.title.toLowerCase().includes(searchQuery.toLowerCase());
+                const matchBarcode = item.barcode && String(item.barcode).toLowerCase().includes(searchQuery.toLowerCase());
+                const matchQrcode = item.qrcode && String(item.qrcode).toLowerCase().includes(searchQuery.toLowerCase());
+                return !!(matchTitle || matchBarcode || matchQrcode);
             })
             .sort((a, b) => {
                 // Always put deals at the end
@@ -1536,9 +1793,20 @@ export default function OrderTaker() {
                 return variant ? variant.price : item.price;
             };
 
+            const basePrice = getPrice();
+            let discountedPrice = basePrice;
+            if (item.discountValue && item.discountValue > 0) {
+                if (item.discountType === 'percentage') {
+                    discountedPrice = basePrice - (basePrice * (item.discountValue / 100));
+                } else if (item.discountType === 'fixed') {
+                    discountedPrice = Math.max(0, basePrice - item.discountValue);
+                }
+            }
+
             const newItem = {
                 ...item,
-                price: getPrice(),
+                price: discountedPrice,
+                originalPrice: basePrice,
                 basePrice: variant ? variant.price : item.price,
                 selectedVariant: variant,
                 selectedFlavor: flavor,
@@ -1572,7 +1840,11 @@ export default function OrderTaker() {
 
             return [...prev, newItem];
         });
-    }, [role, variantSelectionItem, customizingItem, configuringDeal, isDynamicDeal, getCartItemKey, addNotification, selectedPartner, activeBranchId, stationConfig]);
+
+        if (features.scanCentricMode) {
+            setSearchQuery('');
+        }
+    }, [role, variantSelectionItem, customizingItem, configuringDeal, isDynamicDeal, getCartItemKey, addNotification, selectedPartner, activeBranchId, stationConfig, features.scanCentricMode, setSearchQuery]);
 
 
     const updateQuantity = useCallback((key: string, delta: number) => {
@@ -1851,17 +2123,28 @@ export default function OrderTaker() {
         });
     });
 
-    const subtotal = useMemo(() => {
+    const grossSubtotal = useMemo(() => {
         const cartTotal = cart.reduce((acc, i) => {
-            const itemBasePrice = i.price * i.quantity;
+            const origPrice = i.originalPrice !== undefined ? i.originalPrice : i.price;
+            const itemBasePrice = origPrice * i.quantity;
             const subItemsPrice = (i.subItems?.reduce((sAcc, s) => sAcc + s.price, 0) || 0) * i.quantity;
             return acc + itemBasePrice + subItemsPrice;
         }, 0);
         return cartTotal;
     }, [cart]);
 
-    const calculatedTax = (settings?.taxEnabled ?? false) ? subtotal * ((settings?.taxPercentage ?? 0) / 100) : 0;
-    const calculatedDeliveryFee = (orderType === 'delivery' && subtotal < (settings?.freeDeliveryMinOrder ?? 0)) ? (settings?.deliveryCharges ?? 0) : 0;
+    const itemDiscount = useMemo(() => {
+        return cart.reduce((acc, i) => {
+            const origPrice = i.originalPrice !== undefined ? i.originalPrice : i.price;
+            const diff = origPrice - i.price;
+            return acc + (diff > 0 ? diff * i.quantity : 0);
+        }, 0);
+    }, [cart]);
+
+    const netSubtotal = grossSubtotal - itemDiscount;
+
+    const calculatedTax = (settings?.taxEnabled ?? false) ? netSubtotal * ((settings?.taxPercentage ?? 0) / 100) : 0;
+    const calculatedDeliveryFee = (orderType === 'delivery' && netSubtotal < (settings?.freeDeliveryMinOrder ?? 0)) ? (settings?.deliveryCharges ?? 0) : 0;
     const calculatedPackagingCharges = settings?.packagingCharges ?? 0;
 
     const tax = manualAdjustments.tax !== null ? manualAdjustments.tax : calculatedTax;
@@ -1869,9 +2152,12 @@ export default function OrderTaker() {
     const packagingCharges = manualAdjustments.packagingCharges !== null ? manualAdjustments.packagingCharges : calculatedPackagingCharges;
 
     const discountAmount = manualAdjustments.discountAmount || 0;
-    const discount = manualAdjustments.discountType === 'percentage'
-        ? (subtotal * (discountAmount / 100))
+    const manualDiscount = manualAdjustments.discountType === 'percentage'
+        ? (netSubtotal * (discountAmount / 100))
         : discountAmount;
+
+    const discount = itemDiscount + manualDiscount;
+    const subtotal = grossSubtotal;
 
     const total = subtotal + tax + deliveryFee + packagingCharges - discount;
 
@@ -2264,8 +2550,15 @@ export default function OrderTaker() {
         }
     }, [selectedCustomer, formData, db, setSelectedCustomer, setCustomerActionStatus, setSearchCache, setIsUpdatingCustomer, isMongoLocalEnabled, mongoIp, addNotification]);
 
-    const handlePlaceOrder = useCallback(async (confirmedStaff?: any, skipShopCheck = false, overridePrintTarget?: 'customer' | 'kot' | 'all' | 'none') => {
+    const handlePlaceOrder = useCallback(async (
+        confirmedStaff?: any, 
+        skipShopCheck = false, 
+        overridePrintTarget?: 'customer' | 'kot' | 'all' | 'none',
+        bypassCheckout = false,
+        isPaidOverride?: boolean
+    ) => {
         if (cart.length === 0) return;
+        const finalIsPaid = isPaidOverride !== undefined ? isPaidOverride : isPaid;
 
         // Enforce branch selection: Cannot place order if "All" branch is selected
         if (!activeBranchId || activeBranchId === 'all') {
@@ -2297,7 +2590,7 @@ export default function OrderTaker() {
 
         if (orderType === 'dine_in' && stationConfig.requireTableForDineIn && tables.length > 0 && !tableNumber) { setAlertModal({ isOpen: true, title: 'Table Required', message: "Enter Table Number" }); return; }
         if (orderType === 'delivery' && !formData.address) { setAlertModal({ isOpen: true, title: 'Address Required', message: "Enter Address" }); return; }
-        if (subtotal < (settings?.minimumOrderAmount ?? 0)) { setAlertModal({ isOpen: true, title: 'Minimum Order', message: `Min ${settings?.minimumOrderAmount} required.` }); return; }
+        if (netSubtotal < (settings?.minimumOrderAmount ?? 0)) { setAlertModal({ isOpen: true, title: 'Minimum Order', message: `Min ${settings?.minimumOrderAmount} required.` }); return; }
 
         const cardAmountToCheck = isPartial ? Number(partialAmounts.card) : (paymentMethod === 'card' ? total : 0);
         if (cardAmountToCheck > 0 && !onlineAccountId) { setAlertModal({ isOpen: true, title: 'Receiving Account Required', message: "For online payments, please select the receiving bank account." }); return; }
@@ -2335,6 +2628,17 @@ export default function OrderTaker() {
         if (printSettings.askEverytime && overridePrintTarget === undefined) {
             setPendingOrderParams({ confirmedStaff: validatedStaff, skipShopCheck });
             setShowPrintSelectionModal(true);
+            return;
+        }
+
+        // 💵 Cash Calculator Interception
+        const cashToReceive = isPartial ? Number(partialAmounts.cash) : (paymentMethod === 'cash' ? total : 0);
+        if (cashToReceive > 0 && !bypassCheckout && stationConfig.useCheckoutCalculator !== false) {
+            setCheckoutParams({ confirmedStaff: validatedStaff, skipShopCheck, overridePrintTarget });
+            setCashReceived('');
+            setCalculatedChange(0);
+            setCheckoutPhase('input');
+            setShowCheckoutModal(true);
             return;
         }
 
@@ -2655,7 +2959,7 @@ export default function OrderTaker() {
                     amount: manualAdjustments.discountAmount,
                     type: manualAdjustments.discountType
                 },
-                paymentStatus: (tempStatus && ['cancelled', 'refunded', 'void'].includes(tempStatus)) ? 'unpaid' : (isPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : (isPartial && partialAmounts.ledger > 0 ? 'partial_ledger' : 'unpaid'))),
+                paymentStatus: (tempStatus && ['cancelled', 'refunded', 'void'].includes(tempStatus)) ? 'unpaid' : (finalIsPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : (isPartial && partialAmounts.ledger > 0 ? 'partial_ledger' : 'unpaid'))),
                 paymentTiming: originalOrder?.paymentTiming || 'after',
                 sessionStartDate: (function() {
                     const globalTs = currentResetTimestamp;
@@ -2842,7 +3146,7 @@ export default function OrderTaker() {
                         const { sqliteService } = await import('../services/sqliteService');
                         await sqliteService.initialize();
 
-                        const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && isPaid ? baseOrderData.total : 0);
+                        const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && finalIsPaid ? baseOrderData.total : 0);
                         const paymentChanged = originalOrder
                             ? (originalOrder.paymentMethod !== baseOrderData.paymentMethod ||
                                originalOrder.paymentStatus !== baseOrderData.paymentStatus ||
@@ -3112,7 +3416,7 @@ export default function OrderTaker() {
                         runInventoryProcess(); // Execute without await
 
                         // --- NEW: Process Finance/Voucher locally (Background/Non-blocking) ---
-                        const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && isPaid ? baseOrderData.total : 0);
+                        const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && finalIsPaid ? baseOrderData.total : 0);
                         const paymentChanged = originalOrder
                             ? (originalOrder.paymentMethod !== baseOrderData.paymentMethod ||
                                originalOrder.paymentStatus !== baseOrderData.paymentStatus ||
@@ -3585,7 +3889,7 @@ export default function OrderTaker() {
                         user: timelineUser
                     }];
 
-                    const currentPaymentStatus = isPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : (isPartial && partialAmounts.ledger > 0 ? 'partial_ledger' : 'unpaid'));
+                    const currentPaymentStatus = finalIsPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : (isPartial && partialAmounts.ledger > 0 ? 'partial_ledger' : 'unpaid'));
                     const currentPaymentMethod = isPartial ? 'split' : paymentMethod;
                     
                     const paymentChanged = editingOrderId ? (
@@ -3596,12 +3900,12 @@ export default function OrderTaker() {
                             Number(partialAmounts.card || 0) !== Number(originalOrder?.paymentSplits?.card || 0) ||
                             Number(partialAmounts.ledger || 0) !== Number(originalOrder?.paymentSplits?.ledger || 0)
                         )) ||
-                        (currentPaymentMethod === 'card' && isPaid && Number(finalOrderData.total || 0) !== Number(originalOrder?.total || 0))
+                        (currentPaymentMethod === 'card' && finalIsPaid && Number(finalOrderData.total || 0) !== Number(originalOrder?.total || 0))
                     ) : false;
 
                     if (editingOrderId) {
                         const targetActionNote = [];
-                        if (paymentChanged) targetActionNote.push(currentPaymentMethod === 'split' ? `Split Paid (Cash: ${partialAmounts.cash}, Card: ${partialAmounts.card})` : (isPaid ? `Paid via ${currentPaymentMethod}` : 'Reversed to Unpaid'));
+                        if (paymentChanged) targetActionNote.push(currentPaymentMethod === 'split' ? `Split Paid (Cash: ${partialAmounts.cash}, Card: ${partialAmounts.card})` : (finalIsPaid ? `Paid via ${currentPaymentMethod}` : 'Reversed to Unpaid'));
                         if (tempStatus && tempStatus !== originalOrder?.status) targetActionNote.push(`Status changed to ${tempStatus}`);
 
                         const timelineEntries: any[] = [{
@@ -3730,7 +4034,7 @@ export default function OrderTaker() {
                     }
 
                     // FINANCE INTEGRATION: Re-evaluate and Create Pending Voucher for Online Payments
-                    const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && isPaid ? finalOrderData.total : 0);
+                    const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && finalIsPaid ? finalOrderData.total : 0);
                     const isTerminalNow = ['cancelled', 'refunded', 'void'].includes(tempStatus || (editingOrderId ? originalOrder?.status : null) || finalOrderData.status);
 
                     if (editingOrderId && paymentChanged && !isTerminalNow) {
@@ -3899,6 +4203,111 @@ export default function OrderTaker() {
             addNotification({ title: 'Order Failed', message: 'Order placement failed. Please check your connection.', type: 'error', persistent: false });
         }
     }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments, defaultFinanceAccount, requireOnlineVerification, showPrintSelectionModal, pendingOrderParams, generalNote, activeBranchId, globalSettings, localBusinessDate, currentResetTimestamp, onlineAccountId, isPartial, partialAmounts]);
+
+    const getQuickCashSuggestions = useCallback((totalVal: number) => {
+        const suggestions = new Set<number>();
+        suggestions.add(Math.ceil(totalVal));
+
+        const roundToNearest = (val: number, round: number) => Math.ceil(val / round) * round;
+        
+        if (totalVal > 0) {
+            if (totalVal < 50) suggestions.add(50);
+            if (totalVal < 100) suggestions.add(100);
+            if (totalVal < 500) suggestions.add(500);
+            if (totalVal < 1000) suggestions.add(1000);
+            if (totalVal < 5000) suggestions.add(5000);
+
+            const next100 = roundToNearest(totalVal, 100);
+            if (next100 > totalVal) suggestions.add(next100);
+
+            const next500 = roundToNearest(totalVal, 500);
+            if (next500 > totalVal) suggestions.add(next500);
+
+            const next1000 = roundToNearest(totalVal, 1000);
+            if (next1000 > totalVal) suggestions.add(next1000);
+        }
+        
+        return Array.from(suggestions)
+            .filter(val => val >= totalVal)
+            .sort((a, b) => a - b)
+            .slice(0, 5);
+    }, []);
+
+    const handleCloseCheckout = useCallback(() => {
+        setShowCheckoutModal(false);
+        setCheckoutPhase('input');
+        setCashReceived('');
+        setCalculatedChange(0);
+        setCheckoutParams(null);
+    }, []);
+
+    const handleConfirmCheckout = useCallback(() => {
+        const cashToReceive = isPartial ? Number(partialAmounts.cash) : (paymentMethod === 'cash' ? total : 0);
+        
+        // If cashReceived is empty/blank, place order as UNPAID
+        if (cashReceived.trim() === '') {
+            setIsPaid(false);
+            handleCloseCheckout();
+            handlePlaceOrder(
+                checkoutParams?.confirmedStaff,
+                checkoutParams?.skipShopCheck,
+                checkoutParams?.overridePrintTarget,
+                true, // bypassCheckout
+                false // isPaidOverride = false
+            );
+            return;
+        }
+
+        const cashVal = Number(cashReceived);
+        if (isNaN(cashVal) || cashVal < cashToReceive) {
+            return;
+        }
+
+        // Place order as PAID
+        setIsPaid(true);
+        setCalculatedChange(cashVal - cashToReceive);
+        setCheckoutPhase('success');
+        
+        handlePlaceOrder(
+            checkoutParams?.confirmedStaff,
+            checkoutParams?.skipShopCheck,
+            checkoutParams?.overridePrintTarget,
+            true, // bypassCheckout
+            true // isPaidOverride = true
+        );
+    }, [isPartial, partialAmounts, paymentMethod, total, cashReceived, checkoutParams, handlePlaceOrder, handleCloseCheckout]);
+
+    const handleNumpadPress = useCallback((value: string) => {
+        if (value === 'C') {
+            setCashReceived('');
+        } else if (value === 'back') {
+            setCashReceived(prev => prev.slice(0, -1));
+        } else {
+            setCashReceived(prev => {
+                if (prev === '0' && value === '0') return prev;
+                if (prev === '0') return value;
+                return prev + value;
+            });
+        }
+    }, []);
+
+    useEffect(() => {
+        if (showCheckoutModal) {
+            if (checkoutPhase === 'input') {
+                const timer = setTimeout(() => {
+                    cashInputRef.current?.focus();
+                    cashInputRef.current?.select();
+                }, 150);
+                return () => clearTimeout(timer);
+            } else if (checkoutPhase === 'success') {
+                const timer = setTimeout(() => {
+                    doneButtonRef.current?.focus();
+                }, 150);
+                return () => clearTimeout(timer);
+            }
+        }
+    }, [showCheckoutModal, checkoutPhase]);
+
     const handleUpdateOrderStatus = useCallback((newStatus: string) => {
         const statusesToConfirm = ['cancelled', 'refunded', 'void'];
         if (statusesToConfirm.includes(newStatus) && editingOrderId && originalOrder) {
@@ -4089,7 +4498,7 @@ export default function OrderTaker() {
             `}>
 
                 {/* Products Side */}
-                <div className={`flex-1 lg:flex-none flex flex-col gap-2 lg:gap-6 overflow-hidden px-2 lg:px-0 min-w-0 ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'} relative`}>
+                <div className={`flex-1 lg:flex-none flex flex-col gap-2 lg:gap-6 overflow-x-hidden overflow-y-auto px-2 lg:px-0 min-w-0 max-w-full ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'} relative`}>
                     
 
                     {!stationConfig.hideHeader ? (
@@ -4139,18 +4548,112 @@ export default function OrderTaker() {
                     ) : (
                         <button onClick={() => setShowStationSettings(true)} className="absolute top-2 right-2 z-50 size-10 bg-primary/20 backdrop-blur-md border border-primary/20 rounded-full flex items-center justify-center text-primary hover:bg-primary/30 transition-all cursor-pointer shadow-xl shadow-primary/10" title="Open Station Settings (Header Hidden)"><SettingsIcon size={20} className="animate-pulse" /></button>
                     )}
-                    <ProductMenu
-                        categories={filteredCategories}
-                        selectedCategory={selectedCategory}
-                        setSelectedCategory={setSelectedCategory}
-                        filteredItems={filteredItems}
-                        addToCart={addToCart}
-                        hideCategories={stationConfig.hideCategories}
-                        gridColumns={stationConfig.gridColumns}
-                        itemCardDesign={stationConfig.itemCardDesign || 'classic'}
-                        hasCustomizableItems={hasCustomizableItems}
-                        selectedPartner={selectedPartner}
-                    />
+                    {/* Multiple Order Windows (Tabs) */}
+                    <div className="flex items-center gap-2 w-full overflow-hidden">
+                        <div className="grid grid-cols-[minmax(0,1fr)] flex-1 overflow-hidden relative group">
+                            {/* Left Scroll Arrow */}
+                            {showTabsLeftArrow && (
+                                <div className="absolute left-0 inset-y-0 z-10 hidden lg:flex items-center">
+                                    <div className="absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-surface to-transparent pointer-events-none" />
+                                    <button
+                                        onClick={() => scrollTabs('left')}
+                                        className="relative size-6 lg:size-8 bg-surface border border-border-subtle rounded-full flex items-center justify-center text-text-muted hover:text-primary hover:border-primary shadow-xl transition-all cursor-pointer ml-1"
+                                    >
+                                        <ChevronLeft className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
+                                    </button>
+                                </div>
+                            )}
+
+                            <div
+                                ref={tabsScrollRef}
+                                className="w-full flex items-center gap-1 lg:gap-2 overflow-x-auto pb-1 lg:pb-1.5 shrink-0 select-none no-scrollbar bg-dark/20 p-1 lg:p-2 rounded-xl lg:rounded-2xl border border-border-subtle/50 touch-pan-x scroll-smooth"
+                            >
+                                {tabs.map((tab, idx) => {
+                                    const isActive = tab.id === activeTabId;
+                                    const info = getTabInfo(tab.id, idx);
+                                    return (
+                                        <div
+                                            key={tab.id}
+                                            onClick={() => switchTab(tab.id)}
+                                            className={`flex items-center gap-1 lg:gap-2 px-2 py-0.5 lg:px-3.5 lg:py-2 rounded-lg lg:rounded-xl border transition-all text-[9px] lg:text-xs font-bold cursor-pointer select-none shrink-0 whitespace-nowrap ${
+                                                isActive
+                                                    ? 'bg-primary text-black border-primary shadow-lg shadow-primary/10'
+                                                    : 'bg-surface border-border-subtle text-text-muted hover:text-text-main hover:border-border-hover hover:bg-surface-lighter'
+                                            }`}
+                                        >
+                                            <span className="tracking-tight uppercase truncate max-w-[80px] lg:max-w-none">
+                                                {info.name}
+                                                {info.total > 0 && ` (${formatPrice(info.total)})`}
+                                            </span>
+                                            {info.count > 0 && (
+                                                <span className={`size-3 lg:size-4.5 rounded-full flex items-center justify-center text-[7px] lg:text-[9px] font-black leading-none ${
+                                                    isActive ? 'bg-black text-primary' : 'bg-primary text-black'
+                                                }`}>
+                                                    {info.count}
+                                                </span>
+                                            )}
+                                            {tabs.length > 1 && (
+                                                <button
+                                                    onClick={(e) => handleCloseTab(tab.id, e)}
+                                                    className={`size-3 lg:size-4 rounded flex items-center justify-center transition-all text-[9px] lg:text-xs font-bold cursor-pointer ${
+                                                        isActive 
+                                                            ? 'hover:bg-black/20 text-black/60 hover:text-black' 
+                                                            : 'hover:bg-surface-light text-text-muted hover:text-red-500'
+                                                    }`}
+                                                    title="Close Order Window"
+                                                >
+                                                    &times;
+                                                </button>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                                <button
+                                    onClick={handleAddTab}
+                                    className="flex items-center justify-center size-6 lg:size-8 rounded-lg lg:rounded-xl bg-surface-light hover:bg-surface-lighter border border-border-subtle text-text-main hover:text-primary transition-all cursor-pointer active:scale-95 shrink-0"
+                                    title="New Order Window"
+                                >
+                                    <Plus size={10} className="lg:w-3.5 lg:h-3.5" />
+                                </button>
+                            </div>
+
+                            {/* Right Scroll Arrow */}
+                            {showTabsRightArrow && (
+                                <div className="absolute right-0 inset-y-0 z-10 hidden lg:flex items-center">
+                                    <div className="absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-surface to-transparent pointer-events-none" />
+                                    <button
+                                        onClick={() => scrollTabs('right')}
+                                        className="relative size-6 lg:size-8 bg-surface border border-border-subtle rounded-full flex items-center justify-center text-text-muted hover:text-primary hover:border-primary shadow-xl transition-all cursor-pointer mr-1"
+                                    >
+                                        <ChevronRight className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {features.scanCentricMode ? (
+                        <ScanCentricProductMenu
+                            filteredItems={filteredItems}
+                            addToCart={addToCart}
+                            selectedPartner={selectedPartner}
+                            cart={cart}
+                            updateQuantity={updateQuantity}
+                        />
+                    ) : (
+                        <ProductMenu
+                            categories={filteredCategories}
+                            selectedCategory={selectedCategory}
+                            setSelectedCategory={setSelectedCategory}
+                            filteredItems={filteredItems}
+                            addToCart={addToCart}
+                            hideCategories={stationConfig.hideCategories}
+                            gridColumns={stationConfig.gridColumns}
+                            itemCardDesign={stationConfig.itemCardDesign || 'classic'}
+                            hasCustomizableItems={hasCustomizableItems}
+                            selectedPartner={selectedPartner}
+                        />
+                    )}
                 </div>
                 <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
                     <CartSection
@@ -4514,6 +5017,240 @@ export default function OrderTaker() {
                 onCancel={(id) => window.dispatchEvent(new CustomEvent('notification-action', { detail: { type: 'cancel_order', payload: { orderId: id } } }))}
                 onPrint={(id) => window.dispatchEvent(new CustomEvent('notification-action', { detail: { type: 'print_order', payload: { orderId: id } } }))}
             />
+
+            {showCheckoutModal && (
+                <div 
+                    className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[150] flex items-center justify-center p-4 animate-in fade-in duration-200"
+                    onKeyDown={e => { if (e.key === 'Escape') handleCloseCheckout(); }}
+                >
+                    <form 
+                        onSubmit={e => {
+                            e.preventDefault();
+                            if (checkoutPhase === 'input') {
+                                handleConfirmCheckout();
+                            } else {
+                                handleCloseCheckout();
+                            }
+                        }}
+                        className="bg-surface border border-border-subtle w-full max-w-md md:max-w-3xl rounded-3xl p-6 sm:p-8 shadow-2xl flex flex-col gap-5 animate-in zoom-in-95 duration-200 relative overflow-hidden"
+                    >
+                        {checkoutPhase === 'input' ? (
+                            <>
+                                <div className="flex justify-between items-center">
+                                    <div className="flex items-center gap-3">
+                                        <div className="size-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary animate-pulse">
+                                            <HandCoins size={20} />
+                                        </div>
+                                        <div>
+                                            <h3 className="text-base sm:text-lg font-black text-text-main uppercase tracking-tight">Checkout Calculator</h3>
+                                            <p className="text-[10px] text-text-muted">Enter cash received from the customer</p>
+                                        </div>
+                                    </div>
+                                    <button 
+                                        type="button" 
+                                        onClick={handleCloseCheckout}
+                                        className="p-1.5 hover:bg-surface-light text-text-muted hover:text-text-main rounded-lg transition-colors cursor-pointer"
+                                    >
+                                        <X size={18} />
+                                    </button>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    {/* Left Column: Cash Details & Results */}
+                                    <div className="flex flex-col gap-4">
+                                        {/* Cash Due */}
+                                        <div className="p-4 bg-surface-lighter border border-border-subtle rounded-2xl flex justify-between items-center">
+                                            <span className="text-xs font-bold text-text-muted uppercase tracking-wider">Cash Due</span>
+                                            <span className="text-2xl font-black font-mono text-text-main">
+                                                {(isPartial ? Number(partialAmounts.cash) : total).toFixed(0)}
+                                            </span>
+                                        </div>
+
+                                        {/* Cash Received Input */}
+                                        <div className="space-y-2">
+                                            <div className="flex justify-between items-center ml-1">
+                                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest">Cash Received</label>
+                                                <span className="text-[8px] text-text-muted uppercase tracking-wider font-extrabold bg-surface-light px-2 py-0.5 rounded-md">
+                                                    Unpaid if empty
+                                                </span>
+                                            </div>
+                                            <input
+                                                ref={cashInputRef}
+                                                type="number"
+                                                placeholder="0"
+                                                className="w-full bg-surface-lighter border border-border-subtle rounded-2xl py-3.5 px-5 text-xl sm:text-2xl font-mono font-black text-text-main outline-none focus:ring-1 focus:ring-primary text-center"
+                                                value={cashReceived}
+                                                onChange={e => setCashReceived(e.target.value)}
+                                                step="any"
+                                            />
+                                        </div>
+
+
+
+                                        {/* Change Due / Remaining Display */}
+                                        {(() => {
+                                            const cashToReceive = isPartial ? Number(partialAmounts.cash) : total;
+                                            const enteredStr = cashReceived.trim();
+                                            
+                                            if (enteredStr !== '') {
+                                                const entered = Number(enteredStr);
+                                                if (!isNaN(entered) && entered < cashToReceive) {
+                                                    const remaining = cashToReceive - entered;
+                                                    return (
+                                                        <div className="p-4 bg-red-500/5 border border-red-500/20 rounded-2xl flex justify-between items-center">
+                                                            <span className="text-xs font-bold text-red-500 uppercase tracking-wider">Remaining Amount</span>
+                                                            <span className="text-2xl font-black font-mono text-red-500 animate-pulse">
+                                                                {remaining.toFixed(0)}
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                }
+                                            }
+
+                                            const enteredVal = enteredStr !== '' ? Number(enteredStr) : cashToReceive;
+                                            const change = !isNaN(enteredVal) && enteredVal > cashToReceive ? enteredVal - cashToReceive : 0;
+                                            return (
+                                                <div className="p-4 bg-surface-lighter border border-border-subtle rounded-2xl flex justify-between items-center">
+                                                    <span className="text-xs font-bold text-text-muted uppercase tracking-wider">Change Due</span>
+                                                    <span className={`text-2xl font-black font-mono ${change > 0 ? 'text-green-500' : 'text-text-muted'}`}>
+                                                        {change.toFixed(0)}
+                                                    </span>
+                                                </div>
+                                            );
+                                        })()}
+
+                                        {/* Action Buttons (Desktop layout inside Left pane) */}
+                                        <div className="hidden md:grid grid-cols-2 gap-3 mt-auto pt-2">
+                                            <button
+                                                type="button"
+                                                onClick={handleCloseCheckout}
+                                                className="py-3.5 px-4 bg-surface-light hover:bg-surface-lighter text-text-muted rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer text-center border border-border-subtle"
+                                            >
+                                                Cancel (Esc)
+                                            </button>
+                                            <button
+                                                type="submit"
+                                                disabled={cashReceived.trim() !== '' && Number(cashReceived) < (isPartial ? Number(partialAmounts.cash) : total)}
+                                                className={`py-3.5 px-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all text-center shadow-lg ${
+                                                    cashReceived.trim() !== '' && Number(cashReceived) < (isPartial ? Number(partialAmounts.cash) : total)
+                                                        ? 'bg-surface-lighter text-text-muted cursor-not-allowed border border-border-subtle shadow-none'
+                                                        : 'bg-primary text-black hover:scale-[1.02] active:scale-95 cursor-pointer shadow-primary/10'
+                                                }`}
+                                            >
+                                                Place Order (Enter)
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* Right Column: Touch Numpad */}
+                                    <div className="flex flex-col gap-4 justify-between">
+                                        {/* Quick Cash Buttons */}
+                                        <div className="flex flex-col gap-2">
+                                            <span className="text-[9px] font-bold text-text-muted uppercase tracking-widest ml-1">Quick Select</span>
+                                            <div className="grid grid-cols-5 gap-1.5">
+                                                {getQuickCashSuggestions(isPartial ? Number(partialAmounts.cash) : total).map(amount => (
+                                                    <button
+                                                        key={amount}
+                                                        type="button"
+                                                        onClick={() => setCashReceived(amount.toString())}
+                                                        className={`py-2 px-1 rounded-xl text-[10px] font-black border transition-all cursor-pointer text-center truncate ${
+                                                            Number(cashReceived) === amount
+                                                                ? 'bg-primary text-black border-primary'
+                                                                : 'bg-surface-lighter hover:bg-surface-light border-border-subtle text-text-main'
+                                                        }`}
+                                                    >
+                                                        {amount === (isPartial ? Number(partialAmounts.cash) : total) ? 'Exact' : amount}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-col gap-2">
+                                            <span className="text-[9px] font-bold text-text-muted uppercase tracking-widest ml-1">Numpad</span>
+                                            <div className="grid grid-cols-3 gap-2">
+                                                {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'].map((val) => {
+                                                    const isAction = val === 'C' || val === '⌫';
+                                                    return (
+                                                        <button
+                                                            key={val}
+                                                            type="button"
+                                                            onClick={() => handleNumpadPress(val === '⌫' ? 'back' : val)}
+                                                            className={`py-3 text-lg font-black rounded-2xl border transition-all cursor-pointer select-none flex items-center justify-center active:scale-95 ${
+                                                                isAction
+                                                                    ? val === 'C'
+                                                                        ? 'bg-red-500/10 hover:bg-red-500/20 border-red-500/20 text-red-500'
+                                                                        : 'bg-surface-lighter hover:bg-surface-light border-border-subtle text-text-muted'
+                                                                    : 'bg-surface-lighter hover:bg-surface-light border-border-subtle text-text-main'
+                                                            }`}
+                                                        >
+                                                            {val}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+
+                                        {/* Action Buttons (Mobile layout inside Right pane) */}
+                                        <div className="grid md:hidden grid-cols-2 gap-3 mt-2">
+                                            <button
+                                                type="button"
+                                                onClick={handleCloseCheckout}
+                                                className="py-3 px-4 bg-surface-light hover:bg-surface-lighter text-text-muted rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer text-center border border-border-subtle"
+                                            >
+                                                Cancel (Esc)
+                                            </button>
+                                            <button
+                                                type="submit"
+                                                disabled={cashReceived.trim() !== '' && Number(cashReceived) < (isPartial ? Number(partialAmounts.cash) : total)}
+                                                className={`py-3 px-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all text-center shadow-lg ${
+                                                    cashReceived.trim() !== '' && Number(cashReceived) < (isPartial ? Number(partialAmounts.cash) : total)
+                                                        ? 'bg-surface-lighter text-text-muted cursor-not-allowed border border-border-subtle shadow-none'
+                                                        : 'bg-primary text-black hover:scale-[1.02] active:scale-95 cursor-pointer shadow-primary/10'
+                                                }`}
+                                            >
+                                                Place Order (Enter)
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </>
+                        ) : (
+                            <div className="flex flex-col items-center gap-4 text-center py-4 max-w-md mx-auto w-full animate-in fade-in zoom-in-95 duration-200">
+                                <div className="size-16 rounded-full bg-green-500/10 text-green-500 flex items-center justify-center animate-bounce">
+                                    <CheckCircle2 size={36} />
+                                </div>
+                                <div>
+                                    <h3 className="text-lg font-black text-text-main uppercase tracking-tight">Order Placed Successfully!</h3>
+                                    <p className="text-[10px] text-text-muted mt-1">Please return change to the customer</p>
+                                </div>
+
+                                <div className="w-full grid grid-cols-2 gap-3 mt-4">
+                                    <div className="p-3 bg-surface-lighter border border-border-subtle rounded-2xl flex flex-col gap-1 text-center">
+                                        <span className="text-[9px] font-bold text-text-muted uppercase tracking-widest">Cash Received</span>
+                                        <span className="text-lg font-bold font-mono text-text-main">
+                                            {Number(cashReceived || (isPartial ? Number(partialAmounts.cash) : total)).toFixed(0)}
+                                        </span>
+                                    </div>
+                                    <div className="p-3 bg-green-500/5 border border-green-500/20 rounded-2xl flex flex-col gap-1 text-center">
+                                        <span className="text-[9px] font-bold text-green-500 uppercase tracking-widest">Change Due</span>
+                                        <span className="text-lg font-black font-mono text-green-500">
+                                            {calculatedChange.toFixed(0)}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <button
+                                    ref={doneButtonRef}
+                                    type="submit"
+                                    className="w-full mt-4 py-3.5 bg-primary text-black rounded-xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-[1.02] active:scale-95 transition-all cursor-pointer shadow-lg shadow-primary/10"
+                                >
+                                    Done (Enter)
+                                </button>
+                            </div>
+                        )}
+                    </form>
+                </div>
+            )}
         </>
     );
 }

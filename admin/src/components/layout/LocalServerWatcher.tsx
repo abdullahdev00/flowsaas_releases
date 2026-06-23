@@ -61,8 +61,63 @@ export default function LocalServerWatcher() {
     const isDev = import.meta.env.MODE === 'development';
     const lastSyncHash = useRef(''); 
  
-    const { activeBranchId } = useAuth();
-    const { features } = useConfig();
+    const { activeBranchId, businessId } = useAuth();
+    const { features, loading: configLoading } = useConfig();
+
+    // 0. 🎯 Plan-based Default Protocol Initialization and Migration
+    useEffect(() => {
+        if (configLoading || !businessId) return;
+
+        // Resolve default protocol from features
+        let defaultProtocol = features.defaultProtocol;
+        if (!defaultProtocol) {
+            if (features.defaultSqlite) defaultProtocol = 'sqlite';
+            else if (features.defaultMongoose || features.defaultMongo) defaultProtocol = 'mongoose';
+            else if (features.defaultElectron) defaultProtocol = 'electron';
+            else if (features.defaultPrintBridge) defaultProtocol = 'print_bridge';
+            else if (features.defaultCloud) defaultProtocol = 'cloud';
+        }
+
+        if (!defaultProtocol) return;
+
+        const storageKey = `protocol_mode_configured_${businessId}`;
+        const configuredProtocol = localStorage.getItem(storageKey);
+        const lockMode = !!features.lockProtocolMode;
+
+        // Enforce the default protocol:
+        // A. If lockProtocolMode is true (always force on start/refresh)
+        // B. If no protocol was configured yet, or the plan's default changed
+        if (lockMode || configuredProtocol !== defaultProtocol) {
+            console.log(`[Plan Default Protocol] Enforcing default protocol '${defaultProtocol}' (Locked: ${lockMode}) for business: ${businessId}`);
+            
+            const targetSqlite = defaultProtocol === 'sqlite';
+            const targetMongo = defaultProtocol === 'mongoose';
+            const targetElectron = defaultProtocol === 'electron';
+            const targetPrintBridge = defaultProtocol === 'print_bridge';
+            const targetLocalFirst = defaultProtocol !== 'cloud';
+
+            // Set states on store
+            useLocalServerStore.getState().setSqliteLocalEnabled(targetSqlite);
+            useLocalServerStore.getState().setMongoLocalEnabled(targetMongo);
+            useLocalServerStore.getState().setLocalServerEnabled(targetElectron);
+            useLocalServerStore.getState().setPrintBridgeEnabled(targetPrintBridge);
+            useLocalServerStore.getState().setLocalFirst(targetLocalFirst);
+
+            // Record this default as applied in localStorage
+            localStorage.setItem(storageKey, defaultProtocol);
+        }
+    }, [
+        configLoading, 
+        businessId, 
+        features.defaultProtocol, 
+        features.defaultSqlite, 
+        features.defaultMongoose, 
+        features.defaultMongo, 
+        features.defaultElectron, 
+        features.defaultPrintBridge, 
+        features.defaultCloud,
+        features.lockProtocolMode
+    ]);
 
     // 1. 🔍 Local IP Discovery Logic (Electron Only - No Firebase)
     useEffect(() => {

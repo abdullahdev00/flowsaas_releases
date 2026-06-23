@@ -16,57 +16,11 @@ export const useSqliteInit = () => {
         const initializeDatabase = async () => {
 
             try {
-                // 1. Initialize SQLite Connection
+                // Initialize SQLite Connection and create schemas
                 await sqliteService.initialize();
-
-                // 2. Define Table Schemas for all 24 collections
-                const tables = [
-                    'admins',
-                    'analyticsvaults',
-                    'branches',
-                    'categories',
-                    'clientconfigs',
-                    'counters',
-                    'coupons',
-                    'customers',
-                    'deals',
-                    'expenses',
-                    'financeaccounts',
-                    'financetransactions',
-                    'inventories',
-                    'inventoryhistories',
-                    'kitchensections',
-                    'ledgersettlements',
-                    'orders',
-                    'products',
-                    'receiptsettings',
-                    'restaurantsettings',
-                    'securityconfigs',
-                    'staffattendances',
-                    'suppliers',
-                    'suppliertransactions',
-                    'tables'
-                ];
-
-                // Construct a batch execution string
-                let statements = '';
-                for (const table of tables) {
-                    statements += `
-                        CREATE TABLE IF NOT EXISTS ${table} (
-                            id TEXT PRIMARY KEY,
-                            data TEXT NOT NULL,
-                            updatedAt TEXT NOT NULL,
-                            syncStatus TEXT NOT NULL DEFAULT 'synced'
-                        );
-                        CREATE INDEX IF NOT EXISTS idx_${table}_syncStatus ON ${table}(syncStatus);
-                    `;
-                }
-
-                // 3. Execute Schema Creation
-                await sqliteService.execute(statements);
                 
                 setIsDbReady(true);
-                console.log('SQLite schemas and indexes created successfully.');
+                console.log('SQLite initialized successfully (schemas loaded).');
             } catch (error: any) {
                 console.error('SQLite initialization failed:', error);
                 setDbError(error instanceof Error ? error : new Error(String(error)));

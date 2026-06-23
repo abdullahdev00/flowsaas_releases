@@ -39,7 +39,7 @@ interface MenuModalProps {
 }
 
 export default function MenuModal({ onClose, editingItem, categories, menuItems }: MenuModalProps) {
-    const { activeBranchId, role, branchAccess, businessId, isFirebaseLegacy } = useAuth();
+    const { activeBranchId, role, branchAccess, businessId } = useAuth();
     const isSuperAdmin = role === 'superadmin';
 
     const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -71,9 +71,10 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
         price: editingItem?.price || 0,
         costPrice: editingItem?.costPrice || 0,
         category: editingItem?.category || (categories.length > 0 ? categories[0].id : ''),
+        company: editingItem?.company || '',
         description: editingItem?.description || '',
         imageUrl: editingItem?.imageUrl || '',
-        isAvailable: editingItem ? editingItem.isAvailable : true,
+        isAvailable: editingItem?.id ? editingItem.isAvailable : true,
         tags: (editingItem?.tags || []) as string[],
         variants: (editingItem?.variants || []) as Variant[],
         flavors: (editingItem?.flavors || []) as Flavor[],
@@ -85,7 +86,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
         },
         order: editingItem?.order || (menuItems.length > 0 ? Math.max(...menuItems.map(i => i.order || 0)) + 1 : 1),
         branchIds: (editingItem?.branchIds || (editingItem?.branchId ? [editingItem.branchId] : [])) as string[],
-        showOnAllBranches: editingItem
+        showOnAllBranches: editingItem?.id
             ? ((editingItem.branchIds || []).includes('all') || (!editingItem.branchIds?.length && editingItem.branchId === 'all'))
             : true,
         isCustomizable: editingItem?.isCustomizable || false,
@@ -94,9 +95,11 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
         platformPrices: (editingItem?.platformPrices || {}) as Record<string, number>,
         barcode: editingItem?.barcode || '',
         qrcode: editingItem?.qrcode || '',
+        discountType: editingItem?.discountType || 'percentage',
+        discountValue: editingItem?.discountValue || 0,
         businessId: editingItem?.businessId || businessId || ''
     });
-    const { branches: allBranches } = useMenuStore();
+    const { branches: allBranches, companies } = useMenuStore();
     const branches = isSuperAdmin ? allBranches : allBranches.filter(b => branchAccess.includes(b.id));
     const [orderError, setOrderError] = useState('');
     const [inventoryItems, setInventoryItems] = useState<any[]>([]);
@@ -312,8 +315,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
             // Final deep sanitize to catch any undefined/NaN/null
             const itemData = {
                 ...cleanData(dataToSave),
-                businessId: isFirebaseLegacy ? null : (formData.businessId || businessId),
-                firebaseLegacy: isFirebaseLegacy,
+                businessId: formData.businessId || businessId,
                 updatedAt: serverTimestamp(),
             };
 
@@ -329,8 +331,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                     const productData = {
                         id: productId,
                         ...cleanData(dataToSave),
-                        businessId: isFirebaseLegacy ? null : (formData.businessId || businessId),
-                        firebaseLegacy: isFirebaseLegacy,
+                        businessId: formData.businessId || businessId,
                         updatedAt: new Date().toISOString(),
                         createdAt: editingItem?.createdAt || new Date().toISOString()
                     };
@@ -340,10 +341,9 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                         try {
                             const fbData = {
                                 ...cleanData(dataToSave),
-                                businessId: isFirebaseLegacy ? null : (formData.businessId || businessId),
-                                firebaseLegacy: isFirebaseLegacy,
+                                businessId: formData.businessId || businessId,
                             };
-                            if (editingItem) {
+                            if (editingItem?.id) {
                                 await updateDoc(doc(db, 'products', editingItem.id), fbData);
                             } else {
                                 await setDoc(doc(db, 'products', productId), {
@@ -363,7 +363,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                     );
 
                     // Trigger immediate sync/refetch
-                    useMenuStore.getState().sync('menu-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                    useMenuStore.getState().sync('menu-page', activeBranchId, businessId, false, true);
 
                     onClose();
                     return;
@@ -380,8 +380,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                     // For local server, we use standard Date instead of Firestore serverTimestamp
                     const localData = {
                         ...cleanData(dataToSave),
-                        businessId: isFirebaseLegacy ? null : (formData.businessId || businessId),
-                        firebaseLegacy: isFirebaseLegacy,
+                        businessId: formData.businessId || businessId,
                         id: editingItem?.id, // ID is critical for upsert in local mongo
                         name: dataToSave.title, // Schema expects 'name'
                         updatedAt: new Date().toISOString()
@@ -399,7 +398,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                         const { products } = useMenuStore.getState();
                         const savedProduct = response.data.data;
                         
-                        if (editingItem) {
+                        if (editingItem?.id) {
                             useMenuStore.setState({ 
                                 products: products.map(p => p.id === savedProduct.id ? { ...p, ...savedProduct } : p) 
                             });
@@ -410,7 +409,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                         }
 
                         // Trigger immediate sync
-                        useMenuStore.getState().sync('menu-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                        useMenuStore.getState().sync('menu-page', activeBranchId, businessId, false, true);
                     }
                 } catch (err: any) {
                     console.error("⚠️ Failed to save to local MongoDB:", err);
@@ -427,7 +426,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
             }
 
             if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
-                if (editingItem) {
+                if (editingItem?.id) {
                     await updateDoc(doc(db, 'products', editingItem.id), itemData);
                 } else {
                     await addDoc(collection(db, 'products'), {
@@ -453,7 +452,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
             <div className="relative bg-surface border border-border-subtle w-full max-w-4xl rounded-2xl sm:rounded-3xl p-4 sm:p-6 md:p-8 shadow-2xl overflow-y-auto max-h-[95vh] no-scrollbar">
                 <div className="flex justify-between items-center mb-4 px-1">
                     <h2 className="text-base sm:text-xl font-black text-text-main uppercase tracking-widest leading-none">
-                        {editingItem ? 'Edit Menu Item' : 'Add New Item'}
+                        {editingItem?.id ? 'Edit Menu Item' : 'Add New Item'}
                     </h2>
                     <button onClick={onClose} className="size-8 sm:size-10 rounded-full bg-surface-lighter flex items-center justify-center text-text-muted hover:text-red-500 transition-all cursor-pointer hover:bg-surface-light border border-border-subtle">
                         <X className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -629,6 +628,32 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                     </>
                                 )}
 
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Discount Type</label>
+                                    <select
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none"
+                                        value={formData.discountType || 'percentage'}
+                                        onChange={e => setFormData({ ...formData, discountType: e.target.value as 'percentage' | 'fixed' })}
+                                    >
+                                        <option value="percentage">Percentage (%)</option>
+                                        <option value="fixed">Fixed Amount (PKR)</option>
+                                    </select>
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Discount Value</label>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
+                                        value={formData.discountValue || ''}
+                                        onChange={e => {
+                                            const val = e.target.value;
+                                            setFormData({ ...formData, discountValue: val === '' ? 0 : parseFloat(val) });
+                                        }}
+                                        placeholder="0"
+                                    />
+                                </div>
+
                                 {/* Platform Pricing Overrides */}
                                 {deliveryPartners.length > 0 && !formData.isCustomizable && (
                                     <div className="col-span-1 sm:col-span-2 space-y-4 bg-surface-lighter/50 p-5 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
@@ -758,6 +783,22 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                             </option>
                                         ))}
                                         <option value="uncategorized" className="bg-surface text-text-main">Uncategorized</option>
+                                    </select>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Company</label>
+                                    <select
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none"
+                                        value={formData.company || ''}
+                                        onChange={e => setFormData({ ...formData, company: e.target.value })}
+                                    >
+                                        <option value="" className="bg-surface text-text-muted">Select Company...</option>
+                                        {companies.map(comp => (
+                                            <option key={comp.id} value={comp.id} className="bg-surface text-text-main">
+                                                {comp.name}
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
 
@@ -1493,7 +1534,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                             className="flex-1 py-3 bg-primary text-black rounded-xl font-black uppercase tracking-widest text-[10px] hover:scale-[1.02] transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
                         >
                             {loading && <div className="size-4 border-2 border-black/30 border-t-black rounded-full animate-spin"></div>}
-                            {(activeBranchId === 'all' && !formData.showOnAllBranches && formData.branchIds.length === 0) ? 'Select Branch to Save' : (editingItem ? 'Update Item' : 'Create Item')}
+                            {(activeBranchId === 'all' && !formData.showOnAllBranches && formData.branchIds.length === 0) ? 'Select Branch to Save' : (editingItem?.id ? 'Update Item' : 'Create Item')}
                         </button>
                     </div>
                 </form>

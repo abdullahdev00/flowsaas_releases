@@ -41,6 +41,8 @@ import { ThemeProvider } from './context/ThemeContext';
 import { PlanProvider, usePlan } from './context/PlanContext';
 import { Lock } from 'lucide-react';
 import PlanGuard from './components/auth/PlanGuard';
+import OnboardingGuard from './components/auth/OnboardingGuard';
+import Onboarding from './pages/Onboarding';
 import OfflineOverlay from './components/common/OfflineOverlay';
 // import InventoryWatcher from './components/layout/InventoryWatcher';
 import NotificationToasts from './components/layout/NotificationToasts';
@@ -49,6 +51,12 @@ import OrderSyncFinalizer from './components/common/OrderSyncFinalizer';
 import { isTechdineApp } from './firebase';
 import ActivationLogin from './pages/ActivationLogin';
 import { useSqliteInit } from './hooks/sqlite/useSqliteInit';
+import { useAutoBusinessDate } from './hooks/sqlite/useAutoBusinessDate';
+
+const AutoBusinessDateWatcher = () => {
+  useAutoBusinessDate();
+  return null;
+};
 
 const ColorInjector = () => {
   const { branding } = useConfig();
@@ -196,43 +204,47 @@ function App() {
                 <NotificationToasts />
                 <ReloadPrompt />
                 <OrderSyncFinalizer />
+                <AutoBusinessDateWatcher />
                 {isTechdineApp ? (
                   <ActivationLogin />
                 ) : (
                   <Routes>
                     <Route path="/login" element={<Login />} />
                     <Route path="/reset-password" element={<ResetPassword />} />
+                    <Route path="/onboarding" element={<ProtectedRoute><OnboardingGuard><Onboarding /></OnboardingGuard></ProtectedRoute>} />
                     <Route path="/*" element={
                       <ProtectedRoute>
                         <PlanGuard>
-                          <AdminLayout>
-                            <Routes>
-                              <Route path="/" element={<HomeRedirect />} />
-                              <Route path="/orders" element={<RouteGuard permission="orders"><Orders /></RouteGuard>} />
-                              <Route path="/kitchen" element={<RouteGuard permission="kitchen"><Kitchen /></RouteGuard>} />
-                              <Route path="/dispatch" element={<RouteGuard permission="dispatch"><Dispatch /></RouteGuard>} />
-                              <Route path="/menu-managment" element={<RouteGuard permission="menu-managment"><Menu /></RouteGuard>} />
-                              <Route path="/customers" element={<RouteGuard permission="customers"><Customers /></RouteGuard>} />
-                              <Route path="/analytics" element={<RouteGuard permission="analytics" feature="advancedAnalytics"><Analytics /></RouteGuard>} />
-                              <Route path="/deals" element={<RouteGuard permission="deals"><Deals /></RouteGuard>} />
-                              <Route path="/coupons" element={<RouteGuard permission="coupons"><Coupons /></RouteGuard>} />
-                              <Route path="/order-taker" element={<RouteGuard permission="order-taker"><OrderTaker /></RouteGuard>} />
-                              <Route path="/tables" element={<RouteGuard permission="tables"><Tables /></RouteGuard>} />
-                              <Route path="/inventory" element={<RouteGuard permission="inventory" feature="inventoryManagement"><Inventory /></RouteGuard>} />
-                              <Route path="/expenses" element={<RouteGuard permission="expenses" feature="expenseTracking"><Expenses /></RouteGuard>} />
-                               <Route path="/suppliers" element={<RouteGuard permission="suppliers" feature="expenseTracking"><Suppliers /></RouteGuard>} />
-                              <Route path="/finance" element={<RouteGuard permission="finance" feature="advancedAccounting"><FinanceHub /></RouteGuard>} />
-                              <Route path="/staff" element={<RouteGuard permission="staff"><Staff /></RouteGuard>} />
-                              <Route path="/settings" element={<RouteGuard permission="settings"><Settings /></RouteGuard>} />
-                              <Route path="/tax-management" element={<RouteGuard permission="tax-management"><TaxManagement /></RouteGuard>} />
-                               <Route path="/branches" element={<RouteGuard permission="branches"><Branches /></RouteGuard>} />
-                               <Route path="/delivery-partners" element={<RouteGuard permission="delivery-partners"><DeliveryPartners /></RouteGuard>} />
-                               <Route path="/receipt-settings" element={<RouteGuard permission="receipt-settings"><ReceiptSettings /></RouteGuard>} />
-                               <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />
-                               <Route path="/plan-activation" element={<PlanActivation />} />
-                              <Route path="*" element={<NotFound />} />
-                            </Routes>
-                          </AdminLayout>
+                          <OnboardingGuard>
+                            <AdminLayout>
+                              <Routes>
+                                <Route path="/" element={<HomeRedirect />} />
+                                <Route path="/orders" element={<RouteGuard permission="orders"><Orders /></RouteGuard>} />
+                                <Route path="/kitchen" element={<RouteGuard permission="kitchen"><Kitchen /></RouteGuard>} />
+                                <Route path="/dispatch" element={<RouteGuard permission="dispatch"><Dispatch /></RouteGuard>} />
+                                <Route path="/menu-managment" element={<RouteGuard permission="menu-managment"><Menu /></RouteGuard>} />
+                                <Route path="/customers" element={<RouteGuard permission="customers"><Customers /></RouteGuard>} />
+                                <Route path="/analytics" element={<RouteGuard permission="analytics" feature="advancedAnalytics"><Analytics /></RouteGuard>} />
+                                <Route path="/deals" element={<RouteGuard permission="deals"><Deals /></RouteGuard>} />
+                                <Route path="/coupons" element={<RouteGuard permission="coupons"><Coupons /></RouteGuard>} />
+                                <Route path="/order-taker" element={<RouteGuard permission="order-taker"><OrderTaker /></RouteGuard>} />
+                                <Route path="/tables" element={<RouteGuard permission="tables"><Tables /></RouteGuard>} />
+                                <Route path="/inventory" element={<RouteGuard permission="inventory" feature="inventoryManagement"><Inventory /></RouteGuard>} />
+                                <Route path="/expenses" element={<RouteGuard permission="expenses" feature="expenseTracking"><Expenses /></RouteGuard>} />
+                                 <Route path="/suppliers" element={<RouteGuard permission="suppliers" feature="expenseTracking"><Suppliers /></RouteGuard>} />
+                                <Route path="/finance" element={<RouteGuard permission="finance" feature="advancedAccounting"><FinanceHub /></RouteGuard>} />
+                                <Route path="/staff" element={<RouteGuard permission="staff"><Staff /></RouteGuard>} />
+                                <Route path="/settings" element={<RouteGuard permission="settings"><Settings /></RouteGuard>} />
+                                <Route path="/tax-management" element={<RouteGuard permission="tax-management"><TaxManagement /></RouteGuard>} />
+                                 <Route path="/branches" element={<RouteGuard permission="branches"><Branches /></RouteGuard>} />
+                                 <Route path="/delivery-partners" element={<RouteGuard permission="delivery-partners"><DeliveryPartners /></RouteGuard>} />
+                                 <Route path="/receipt-settings" element={<RouteGuard permission="receipt-settings"><ReceiptSettings /></RouteGuard>} />
+                                 <Route path="/display-settings" element={<RouteGuard permission="display-settings"><DisplaySettings /></RouteGuard>} />
+                                 <Route path="/plan-activation" element={<PlanActivation />} />
+                                <Route path="*" element={<NotFound />} />
+                              </Routes>
+                            </AdminLayout>
+                          </OnboardingGuard>
                         </PlanGuard>
                       </ProtectedRoute>
                     } />

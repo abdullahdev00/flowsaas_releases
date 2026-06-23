@@ -33,6 +33,8 @@ export interface MenuItem {
     isCustomizable?: boolean;
     maxItems?: number;
     costPrice?: number;
+    barcode?: string;
+    qrcode?: string;
     items?: {
         productId?: string;
         productTitle?: string;
@@ -63,6 +65,8 @@ export interface MenuItem {
     }>;
     platformPrices?: Record<string, number | string>;
     order?: number;
+    discountType?: 'percentage' | 'fixed';
+    discountValue?: number;
 }
 
 export interface Category {
@@ -111,6 +115,7 @@ export interface CartItem extends MenuItem {
     instructions?: string;
     selectedVariant?: Variant;
     selectedFlavor?: Flavor;
+    originalPrice?: number;
     isReady?: boolean;
     readyQuantity?: number; // Internal counter for partial readiness
     readyAt?: any;

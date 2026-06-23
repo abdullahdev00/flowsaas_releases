@@ -81,8 +81,11 @@ export const useBranchStore = create<BranchState>((set, get) => ({
                 try {
                     const { sqliteService } = await import('../services/sqliteService');
                     await sqliteService.initialize();
-                    const rows = await sqliteService.query('SELECT data FROM branches');
-                    let data = rows.map(r => JSON.parse(r.data)) as Branch[];
+                    const rows = await sqliteService.query('SELECT id, data FROM branches');
+                    let data = rows.map(r => ({
+                        ...JSON.parse(r.data),
+                        id: r.id
+                    })) as Branch[];
                     // Business filter for non-legacy mode
                     if (!isFirebaseLegacy && businessId) {
                         data = data.filter((b: Branch) => !b.businessId || b.businessId === businessId);
@@ -176,8 +179,11 @@ export const useBranchStore = create<BranchState>((set, get) => ({
             try {
                 const { sqliteService } = await import('../services/sqliteService');
                 await sqliteService.initialize();
-                const rows = await sqliteService.query('SELECT data FROM branches');
-                let data = rows.map(r => JSON.parse(r.data)) as Branch[];
+                const rows = await sqliteService.query('SELECT id, data FROM branches');
+                let data = rows.map(r => ({
+                    ...JSON.parse(r.data),
+                    id: r.id
+                })) as Branch[];
                 if (!isFirebaseLegacy && businessId) {
                     data = data.filter((b: Branch) => !b.businessId || b.businessId === businessId);
                 }

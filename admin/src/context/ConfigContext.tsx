@@ -25,6 +25,18 @@ export interface Features {
     localServer: boolean;
     receiptQrPayment: boolean;
     cloudBackup: boolean;
+    scanCentricMode: boolean;
+    defaultProtocol?: 'sqlite' | 'mongoose' | 'electron' | 'print_bridge' | 'cloud' | string;
+    defaultSqlite?: boolean;
+    defaultMongoose?: boolean;
+    defaultMongo?: boolean;
+    defaultElectron?: boolean;
+    defaultPrintBridge?: boolean;
+    defaultCloud?: boolean;
+    sqliteProtocolAllowed?: boolean;
+    mongoProtocolAllowed?: boolean;
+    electronBridgeAllowed?: boolean;
+    lockProtocolMode?: boolean;
 }
 
 interface ConfigContextType {
@@ -105,6 +117,11 @@ const DEFAULT_FEATURES: Features = {
     localServer: true,
     receiptQrPayment: false,
     cloudBackup: false,
+    scanCentricMode: false,
+    sqliteProtocolAllowed: true,
+    mongoProtocolAllowed: true,
+    electronBridgeAllowed: true,
+    lockProtocolMode: false,
 };
 
 import { useAuth } from './AuthContext';
@@ -114,7 +131,7 @@ import { useLocalServerStore } from '../store/useLocalServerStore';
 export function ConfigProvider({ children }: { children: React.ReactNode }) {
     const { activeBranchId, businessId } = useAuth();
     const { plan } = usePlan();
-    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore();
     const [baseFeatures, setBaseFeatures] = useState<Features>(DEFAULT_FEATURES);
     const [branchFeatures, setBranchFeatures] = useState<Partial<Features>>({});
     const [features, setFeatures] = useState<Features>(DEFAULT_FEATURES);
@@ -136,7 +153,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        if (isMongoLocalEnabled) return; // Skip Firestore listeners in local MongoDB mode
+        if (isMongoLocalEnabled || isSqliteLocalEnabled) return; // Skip Firestore listeners in local modes
 
         let unsubConfig: (() => void) | null = null;
         let unsubSettings: (() => void) | null = null;
@@ -339,7 +356,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
             if (unsubSecurity) unsubSecurity();
             if (unsubBranch) unsubBranch();
         };
-    }, [activeBranchId, businessId, isMongoLocalEnabled]);
+    }, [activeBranchId, businessId, isMongoLocalEnabled, isSqliteLocalEnabled]);
 
     // Local MongoDB Settings Polling Effect
     useEffect(() => {
@@ -473,9 +490,134 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
         };
     }, [isMongoLocalEnabled, mongoIp, activeBranchId, businessId]);
 
+    // Local SQLite Settings Polling Effect
+    useEffect(() => {
+        if (!isSqliteLocalEnabled) return;
+
+        let active = true;
+
+        const fetchSqliteConfigs = async () => {
+            try {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                if (!active) return;
+
+                // 1. Process Client Config
+                const ccRows = await sqliteService.query('SELECT data FROM clientconfigs');
+                const configs = ccRows.map((r: any) => JSON.parse(r.data));
+                const clientConfig = businessId 
+                    ? configs.find((c: any) => c.businessId === businessId) || configs[0]
+                    : configs[0];
+                if (clientConfig) {
+                    if (clientConfig.features) {
+                        const newFeatures = { ...DEFAULT_FEATURES, ...clientConfig.features };
+                        setBaseFeatures(prev => {
+                            if (JSON.stringify(prev) === JSON.stringify(newFeatures)) return prev;
+                            return newFeatures;
+                        });
+                    }
+                    if (clientConfig.branding) {
+                        setBranding(prev => {
+                            const merged = { ...prev, ...clientConfig.branding };
+                            if (JSON.stringify(prev) === JSON.stringify(merged)) return prev;
+                            return merged;
+                        });
+                    }
+                }
+
+                // 2. Process Restaurant Settings and Merge Branch Overrides
+                const rsRows = await sqliteService.query('SELECT data FROM restaurantsettings');
+                const allSettings = rsRows.map((r: any) => JSON.parse(r.data));
+                const globalSettings = businessId
+                    ? allSettings.find((s: any) => s.businessId === businessId) || allSettings[0]
+                    : allSettings[0];
+
+                if (globalSettings) {
+                    let branches: any[] = [];
+                    try {
+                        const bRows = await sqliteService.query('SELECT data FROM branches');
+                        branches = bRows.map((r: any) => JSON.parse(r.data));
+                    } catch (e) {
+                        // Table might not exist or be empty
+                    }
+
+                    const branchData = (activeBranchId && activeBranchId !== 'all')
+                        ? branches.find((b: any) => b.id === activeBranchId)
+                        : null;
+
+                    if (branchData) {
+                        const newSettings = {
+                            ...globalSettings,
+                            ...branchData,
+                            businessDate: branchData.businessDate || globalSettings.businessDate
+                        };
+                        setSettings((prev: any) => {
+                            if (JSON.stringify(prev) === JSON.stringify(newSettings)) return prev;
+                            return newSettings;
+                        });
+                        const newBranchFeatures = branchData.features || {};
+                        setBranchFeatures(prev => {
+                            if (JSON.stringify(prev) === JSON.stringify(newBranchFeatures)) return prev;
+                            return newBranchFeatures;
+                        });
+                    } else {
+                        setSettings((prev: any) => {
+                            if (JSON.stringify(prev) === JSON.stringify(globalSettings)) return prev;
+                            return globalSettings;
+                        });
+                        setBranchFeatures(prev => {
+                            if (Object.keys(prev).length === 0) return prev;
+                            return {};
+                        });
+                    }
+                }
+
+                // 3. Process Receipt Settings
+                const rcRows = await sqliteService.query('SELECT data FROM receiptsettings');
+                const allReceiptSettings = rcRows.map((r: any) => JSON.parse(r.data));
+                const localReceipt = businessId
+                    ? allReceiptSettings.find((r: any) => r.businessId === businessId) || allReceiptSettings[0]
+                    : allReceiptSettings[0];
+                if (localReceipt) {
+                    setReceiptSettings((prev: any) => {
+                        if (JSON.stringify(prev) === JSON.stringify(localReceipt)) return prev;
+                        return localReceipt;
+                    });
+                }
+
+                // 4. Process Security Config
+                const scRows = await sqliteService.query('SELECT data FROM securityconfigs');
+                const allSecurityConfigs = scRows.map((r: any) => JSON.parse(r.data));
+                const localSecurity = businessId
+                    ? allSecurityConfigs.find((s: any) => s.businessId === businessId) || allSecurityConfigs[0]
+                    : allSecurityConfigs[0];
+                if (localSecurity) {
+                    setSecurityConfig((prev: any) => {
+                        if (JSON.stringify(prev) === JSON.stringify(localSecurity)) return prev;
+                        return localSecurity;
+                    });
+                }
+
+                setLoading(false);
+            } catch (err) {
+                console.warn('[ConfigContext] Failed to fetch config from SQLite:', err);
+                setLoading(false);
+            }
+        };
+
+        fetchSqliteConfigs();
+        const intervalId = setInterval(fetchSqliteConfigs, 2000); // Poll every 2 seconds
+
+        return () => {
+            active = false;
+            clearInterval(intervalId);
+        };
+    }, [isSqliteLocalEnabled, activeBranchId, businessId]);
+
     // Listen to branch-specific features/overrides
     useEffect(() => {
-        if (isMongoLocalEnabled) return; // Managed by polling in local mode
+        if (isMongoLocalEnabled || isSqliteLocalEnabled) return; // Managed by polling in local mode
         if (!activeBranchId || activeBranchId === 'all') {
             setBranchFeatures({});
             return;
@@ -492,7 +634,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
             setBranchFeatures({});
         });
         return () => unsubBranch();
-    }, [activeBranchId, isMongoLocalEnabled]);
+    }, [activeBranchId, isMongoLocalEnabled, isSqliteLocalEnabled]);
 
     // Merge base features, plan features, and branch overrides
     useEffect(() => {

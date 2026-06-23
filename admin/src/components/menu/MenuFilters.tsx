@@ -1,5 +1,5 @@
 
-import { LayoutGrid, PlusSquare, PlusCircle, Edit2, Trash2, Server } from 'lucide-react';
+import { LayoutGrid, PlusSquare, PlusCircle, Edit2, Trash2, Server, Building2 } from 'lucide-react';
 
 interface MenuFiltersProps {
     categories: any[];
@@ -7,6 +7,7 @@ interface MenuFiltersProps {
     onCategoryChange: (category: string) => void;
     onAddNew: () => void;
     onAddCategory: () => void;
+    onManageCompanies?: () => void;
     onEditCategory: (cat: any) => void;
     onDeleteCategory: (cat: any) => void;
 }
@@ -17,6 +18,7 @@ export default function MenuFilters({
     onCategoryChange,
     onAddNew,
     onAddCategory,
+    onManageCompanies,
     onEditCategory,
     onDeleteCategory
 }: MenuFiltersProps) {
@@ -54,18 +56,26 @@ export default function MenuFilters({
             </div>
 
             {/* 2. Management Action Row */}
-            <div className="grid grid-cols-2 lg:flex lg:items-center gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:items-center gap-3">
                 <button
                     onClick={onAddCategory}
-                    className="flex-1 lg:flex-none flex items-center justify-center gap-2 px-4 py-3.5 bg-surface-lighter border border-border-subtle rounded-xl text-text-muted hover:text-text-main hover:bg-surface-light transition-all cursor-pointer"
+                    className="w-full lg:w-auto flex items-center justify-center gap-2 px-4 py-3.5 bg-surface-lighter border border-border-subtle rounded-xl text-text-muted hover:text-text-main hover:bg-surface-light transition-all cursor-pointer"
                 >
                     <PlusSquare className="w-5 h-5" />
                     <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">New Category</span>
                 </button>
 
                 <button
+                    onClick={onManageCompanies}
+                    className="w-full lg:w-auto flex items-center justify-center gap-2 px-4 py-3.5 bg-surface-lighter border border-border-subtle rounded-xl text-text-muted hover:text-text-main hover:bg-surface-light transition-all cursor-pointer"
+                >
+                    <Building2 className="w-5 h-5" />
+                    <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">Companies</span>
+                </button>
+
+                <button
                     onClick={onAddNew}
-                    className="flex-1 flex items-center justify-center gap-2 px-4 py-3.5 bg-primary text-black rounded-xl shadow-lg shadow-primary/10 hover:bg-white active:scale-95 transition-all cursor-pointer"
+                    className="w-full lg:flex-1 flex items-center justify-center gap-2 px-4 py-3.5 bg-primary text-black rounded-xl shadow-lg shadow-primary/10 hover:bg-white active:scale-95 transition-all cursor-pointer"
                 >
                     <PlusCircle className="w-5 h-5" />
                     <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">Add Menu Item</span>

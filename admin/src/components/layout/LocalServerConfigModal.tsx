@@ -7,7 +7,9 @@ import { db } from '../../firebase';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { useConfig } from '../../context/ConfigContext';
+import { useAuth } from '../../context/AuthContext';
 import LocalServerSyncModal from './LocalServerSyncModal';
+import ConfirmationModal from '../ui/ConfirmationModal';
 
 // Global utility: Kill ALL active camera tracks in the browser
 function killAllCameraTracks() {
@@ -73,6 +75,7 @@ export default function LocalServerConfigModal({
     setLastBroadcastTime,
     activeBranchId
 }: LocalServerConfigModalProps) {
+    const { businessId, isFirebaseLegacy } = useAuth();
     const { 
         isMongoOnline: storeMongoOnline, 
         isServerOnline: storeServerOnline,
@@ -105,6 +108,46 @@ export default function LocalServerConfigModal({
     const [showQrConnector, setShowQrConnector] = useState(false);
     const [qrMode, setQrMode] = useState<'show' | 'scan'>('show');
     const [isStartingMongo, setIsStartingMongo] = useState(false);
+
+    const [restoreFile, setRestoreFile] = useState<File | null>(null);
+    const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
+    const [isRestoring, setIsRestoring] = useState(false);
+    const restoreFileInputRef = useRef<HTMLInputElement | null>(null);
+
+    const handleRestoreFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files && e.target.files.length > 0) {
+            setRestoreFile(e.target.files[0]);
+            setShowRestoreConfirm(true);
+        }
+    };
+
+    const handleConfirmRestore = async () => {
+        if (!restoreFile) return;
+        setIsRestoring(true);
+        try {
+            const { sqliteService } = await import('../../services/sqliteService');
+            await sqliteService.restoreDatabase(restoreFile);
+            addNotification({
+                title: 'Database Restored successfully! 🎉',
+                message: 'Your SQLite database has been restored. Reloading the application...',
+                type: 'success'
+            });
+            setTimeout(() => {
+                window.location.reload();
+            }, 2000);
+        } catch (err: any) {
+            setIsRestoring(false);
+            setRestoreFile(null);
+            if (restoreFileInputRef.current) {
+                restoreFileInputRef.current.value = '';
+            }
+            addNotification({
+                title: 'Restore Failed ❌',
+                message: err.message || 'Could not restore database file.',
+                type: 'error'
+            });
+        }
+    };
 
     const handleStartMongoService = async () => {
         if (isStartingMongo) return;
@@ -261,13 +304,28 @@ export default function LocalServerConfigModal({
                 });
             };
 
+            // Fetch branches first to get myBranchIds for tenant branch-scoped filtering
+            let myBranchIds: string[] = [];
+            if (businessId && !isFirebaseLegacy) {
+                const myBranchesSnap = await getDocs(query(collection(db, 'branches'), where('businessId', '==', businessId)));
+                myBranchIds = myBranchesSnap.docs.map(d => d.id);
+            }
+
             let items: any[] = [], products: any[] = [], suppliers: any[] = [], expenses: any[] = [], admins: any[] = [];
 
             if (selectedSyncItems.inventory) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Fetching Inventory...' });
-                const q = activeBranchId === 'all' ? query(collection(db, 'inventory')) : query(collection(db, 'inventory'), where('branchId', 'in', [activeBranchId, 'global', 'all', '']));
+                let q = query(collection(db, 'inventory'));
+                if (businessId && !isFirebaseLegacy) {
+                    q = query(q, where('businessId', '==', businessId));
+                } else if (activeBranchId !== 'all') {
+                    q = query(q, where('branchId', 'in', [activeBranchId, 'global', 'all', '']));
+                }
                 const snap = await getDocs(q);
                 items = snap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (businessId && !isFirebaseLegacy && activeBranchId !== 'all') {
+                    items = items.filter(item => [activeBranchId, 'global', 'all', ''].includes(item.branchId));
+                }
                 if (items.length > 0) {
                     if (isSqliteLocalEnabled) {
                         await upsertToSqlite('inventories', items);
@@ -280,7 +338,15 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.history) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing History...' });
-                const hq = activeBranchId === 'all' ? query(collection(db, 'inventory_history'), orderBy('timestamp', 'desc'), limit(200)) : query(collection(db, 'inventory_history'), where('branchId', 'in', [activeBranchId, 'global', 'all', '']), orderBy('timestamp', 'desc'), limit(200));
+                let branchFilterList = [activeBranchId, 'global', 'all', ''];
+                if (businessId && !isFirebaseLegacy) {
+                    branchFilterList = activeBranchId === 'all'
+                        ? [...myBranchIds, 'global', 'all', '']
+                        : [activeBranchId, 'global', 'all', ''].filter(b => b === '' || b === 'global' || b === 'all' || myBranchIds.includes(b));
+                }
+                const hq = (activeBranchId === 'all' && (isFirebaseLegacy || !businessId))
+                    ? query(collection(db, 'inventory_history'), orderBy('timestamp', 'desc'), limit(200))
+                    : query(collection(db, 'inventory_history'), where('branchId', 'in', branchFilterList.slice(0, 10)), orderBy('timestamp', 'desc'), limit(200));
                 const hSnap = await getDocs(hq);
                 const logs = hSnap.docs.map(doc => { const data = doc.data(); return { id: doc.id, ...data, timestamp: data.timestamp instanceof Timestamp ? data.timestamp.toDate().toISOString() : data.timestamp }; });
                 if (logs.length > 0) {
@@ -295,7 +361,11 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.products) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Pushing Products...' });
-                const pSnap = await getDocs(query(collection(db, 'products')));
+                let pq = query(collection(db, 'products'));
+                if (businessId && !isFirebaseLegacy) {
+                    pq = query(pq, where('businessId', '==', businessId));
+                }
+                const pSnap = await getDocs(pq);
                 products = pSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (products.length > 0) {
                     if (isSqliteLocalEnabled) {
@@ -309,8 +379,17 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.categories) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Categories...' });
-                const cSnap = await getDocs(query(collection(db, 'categories'), orderBy('order', 'asc')));
-                const categories = cSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                let cq = query(collection(db, 'categories'));
+                if (businessId && !isFirebaseLegacy) {
+                    cq = query(cq, where('businessId', '==', businessId));
+                } else {
+                    cq = query(cq, orderBy('order', 'asc'));
+                }
+                const cSnap = await getDocs(cq);
+                let categories = cSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (businessId && !isFirebaseLegacy) {
+                    categories.sort((a, b) => (a.order || 0) - (b.order || 0));
+                }
                 if (categories.length > 0) {
                     if (isSqliteLocalEnabled) {
                         await upsertToSqlite('categories', categories);
@@ -323,8 +402,17 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.deals) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Deals...' });
-                const dSnap = await getDocs(query(collection(db, 'deals'), orderBy('createdAt', 'desc')));
-                const deals = dSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                let dq = query(collection(db, 'deals'));
+                if (businessId && !isFirebaseLegacy) {
+                    dq = query(dq, where('businessId', '==', businessId));
+                } else {
+                    dq = query(dq, orderBy('createdAt', 'desc'));
+                }
+                const dSnap = await getDocs(dq);
+                let deals = dSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (businessId && !isFirebaseLegacy) {
+                    deals.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+                }
                 if (deals.length > 0) {
                     if (isSqliteLocalEnabled) {
                         await upsertToSqlite('deals', deals);
@@ -337,9 +425,17 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.tables) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Tables...' });
-                const tq = activeBranchId === 'all' ? query(collection(db, 'tables')) : query(collection(db, 'tables'), where('branchId', '==', activeBranchId));
+                let tq = query(collection(db, 'tables'));
+                if (businessId && !isFirebaseLegacy) {
+                    tq = query(tq, where('businessId', '==', businessId));
+                } else if (activeBranchId !== 'all') {
+                    tq = query(tq, where('branchId', '==', activeBranchId));
+                }
                 const tSnap = await getDocs(tq);
-                const tables = tSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                let tables = tSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (businessId && !isFirebaseLegacy && activeBranchId !== 'all') {
+                    tables = tables.filter(t => t.branchId === activeBranchId);
+                }
                 if (tables.length > 0) {
                     if (isSqliteLocalEnabled) {
                         await upsertToSqlite('tables', tables);
@@ -353,18 +449,37 @@ export default function LocalServerConfigModal({
             if (selectedSyncItems.orders) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Orders...' });
                 try {
-                    const oq = activeBranchId === 'all' ? query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(500)) : query(collection(db, 'orders'), where('branchId', '==', activeBranchId), orderBy('createdAt', 'desc'), limit(500));
-                    const oSnap = await getDocs(oq);
-                    const orders = oSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-                    if (orders.length > 0) {
-                        if (isSqliteLocalEnabled) {
-                            await upsertToSqlite('orders', orders);
+                    let oq;
+                    let skipOrdersQuery = false;
+                    if (businessId && !isFirebaseLegacy) {
+                        if (activeBranchId === 'all') {
+                            if (myBranchIds.length > 0) {
+                                oq = query(collection(db, 'orders'), where('branchId', 'in', myBranchIds.slice(0, 10)), orderBy('createdAt', 'desc'), limit(500));
+                            } else {
+                                skipOrdersQuery = true;
+                            }
                         } else {
-                            const chunkSize = 100;
-                            for (let i = 0; i < orders.length; i += chunkSize) {
-                                const chunk = orders.slice(i, i + chunkSize);
-                                await fetch(`${LOCAL_API}/sync/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orders: chunk }) });
-                                setSyncProgress({ current: stepIdx - 1, total: totalSteps, stage: `Orders (${Math.min(i + chunkSize, orders.length)}/${orders.length})` });
+                            oq = query(collection(db, 'orders'), where('branchId', '==', activeBranchId), orderBy('createdAt', 'desc'), limit(500));
+                        }
+                    } else {
+                        oq = activeBranchId === 'all' 
+                            ? query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(500)) 
+                            : query(collection(db, 'orders'), where('branchId', '==', activeBranchId), orderBy('createdAt', 'desc'), limit(500));
+                    }
+
+                    if (!skipOrdersQuery && oq) {
+                        const oSnap = await getDocs(oq);
+                        const orders = oSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                        if (orders.length > 0) {
+                            if (isSqliteLocalEnabled) {
+                                await upsertToSqlite('orders', orders);
+                            } else {
+                                const chunkSize = 100;
+                                for (let i = 0; i < orders.length; i += chunkSize) {
+                                    const chunk = orders.slice(i, i + chunkSize);
+                                    await fetch(`${LOCAL_API}/sync/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orders: chunk }) });
+                                    setSyncProgress({ current: stepIdx - 1, total: totalSteps, stage: `Orders (${Math.min(i + chunkSize, orders.length)}/${orders.length})` });
+                                }
                             }
                         }
                     }
@@ -374,23 +489,28 @@ export default function LocalServerConfigModal({
             if (selectedSyncItems.counter) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Aligning Counters...' });
                 try {
-                    const targetBranchId = activeBranchId && activeBranchId !== 'all' ? activeBranchId : 'default';
                     const { getDoc } = await import('firebase/firestore');
-                    const counterRef = doc(db, 'branch_counters', targetBranchId);
-                    const counterSnap = await getDoc(counterRef);
-                    if (counterSnap.exists()) {
-                        const cloudVal = counterSnap.data().lastOrderNumber || 0;
-                        if (isSqliteLocalEnabled) {
-                            const cData = counterSnap.data();
-                            await upsertToSqlite('counters', [{
-                                id: targetBranchId,
-                                lastOrderNumber: cloudVal,
-                                lastResetAt: cData.lastResetAt || null,
-                                localSessionStartDate: cData.localSessionStartDate || null,
-                                updatedAt: new Date().toISOString()
-                            }]);
-                        } else {
-                            await fetch(`${LOCAL_API}/orders/counter/sync`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ branchId: activeBranchId || 'default', lastOrderNumber: cloudVal }) });
+                    const targetBranchIds = (businessId && !isFirebaseLegacy)
+                        ? (activeBranchId === 'all' ? myBranchIds : [activeBranchId])
+                        : [activeBranchId && activeBranchId !== 'all' ? activeBranchId : 'default'];
+
+                    for (const bId of targetBranchIds) {
+                        const counterRef = doc(db, 'branch_counters', bId);
+                        const counterSnap = await getDoc(counterRef);
+                        if (counterSnap.exists()) {
+                            const cloudVal = counterSnap.data().lastOrderNumber || 0;
+                            if (isSqliteLocalEnabled) {
+                                const cData = counterSnap.data();
+                                await upsertToSqlite('counters', [{
+                                    id: bId,
+                                    lastOrderNumber: cloudVal,
+                                    lastResetAt: cData.lastResetAt || null,
+                                    localSessionStartDate: cData.localSessionStartDate || null,
+                                    updatedAt: new Date().toISOString()
+                                }]);
+                            } else {
+                                await fetch(`${LOCAL_API}/orders/counter/sync`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ branchId: bId, lastOrderNumber: cloudVal }) });
+                            }
                         }
                     }
                 } catch (cErr) { console.warn("Counter sync skipped:", cErr); }
@@ -398,9 +518,17 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.suppliers) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Suppliers...' });
-                const supQ = activeBranchId === 'all' ? query(collection(db, 'suppliers')) : query(collection(db, 'suppliers'), where('branchId', 'in', [activeBranchId, 'global', 'all', '']));
+                let supQ = query(collection(db, 'suppliers'));
+                if (businessId && !isFirebaseLegacy) {
+                    supQ = query(supQ, where('businessId', '==', businessId));
+                } else if (activeBranchId !== 'all') {
+                    supQ = query(supQ, where('branchId', 'in', [activeBranchId, 'global', 'all', '']));
+                }
                 const supSnap = await getDocs(supQ);
                 suppliers = supSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (businessId && !isFirebaseLegacy && activeBranchId !== 'all') {
+                    suppliers = suppliers.filter(s => [activeBranchId, 'global', 'all', ''].includes(s.branchId));
+                }
                 if (suppliers.length > 0) {
                     if (isSqliteLocalEnabled) {
                         await upsertToSqlite('suppliers', suppliers);
@@ -413,27 +541,56 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.customers) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Customers...' });
-                const usersRef = collection(db, 'users');
-                const snap = await getDocs(query(usersRef));
-                const customers = snap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
-                if (customers.length > 0) {
-                    if (isSqliteLocalEnabled) {
-                        await upsertToSqlite('customers', customers);
+                try {
+                    let uq;
+                    let skipUsersQuery = false;
+                    if (businessId && !isFirebaseLegacy) {
+                        if (activeBranchId === 'all') {
+                            if (myBranchIds.length > 0) {
+                                uq = query(collection(db, 'users'), where('branchId', 'in', myBranchIds.slice(0, 10)));
+                            } else {
+                                skipUsersQuery = true;
+                            }
+                        } else {
+                            uq = query(collection(db, 'users'), where('branchId', '==', activeBranchId));
+                        }
                     } else {
-                        const res = await fetch(`${LOCAL_API}/sync/customers`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ customers })
-                        });
-                        if (!res.ok) throw new Error(`Customers sync failed: ${res.statusText}`);
+                        uq = query(collection(db, 'users'));
                     }
-                }
+
+                    if (!skipUsersQuery && uq) {
+                        const snap = await getDocs(uq);
+                        const customers = snap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                        if (customers.length > 0) {
+                            if (isSqliteLocalEnabled) {
+                                await upsertToSqlite('customers', customers);
+                            } else {
+                                const res = await fetch(`${LOCAL_API}/sync/customers`, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ customers })
+                                });
+                                if (!res.ok) throw new Error(`Customers sync failed: ${res.statusText}`);
+                            }
+                        }
+                    }
+                } catch (custErr) { console.warn("Customers sync skipped:", custErr); }
             }
 
             if (selectedSyncItems.supplier_transactions) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Ledger...' });
-                const txSnap = await getDocs(query(collection(db, 'supplier_transactions'), orderBy('date', 'desc'), limit(500)));
-                const transactions = txSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                let txQ = query(collection(db, 'supplier_transactions'));
+                if (businessId && !isFirebaseLegacy) {
+                    txQ = query(txQ, where('businessId', '==', businessId));
+                } else {
+                    txQ = query(txQ, orderBy('date', 'desc'), limit(500));
+                }
+                const txSnap = await getDocs(txQ);
+                let transactions = txSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (businessId && !isFirebaseLegacy) {
+                    transactions.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
+                    transactions = transactions.slice(0, 500);
+                }
                 if (transactions.length > 0) {
                     if (isSqliteLocalEnabled) {
                         await upsertToSqlite('suppliertransactions', transactions);
@@ -448,13 +605,21 @@ export default function LocalServerConfigModal({
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Ledger Settlements...' });
                 try {
                     let lsSnap;
-                    try {
-                        lsSnap = await getDocs(query(collection(db, 'ledger_settlements'), orderBy('at', 'desc'), limit(500)));
-                    } catch (indexErr) {
-                        console.warn("Ledger settlements orderBy('at') failed, falling back to unordered query:", indexErr);
-                        lsSnap = await getDocs(query(collection(db, 'ledger_settlements'), limit(500)));
+                    if (businessId && !isFirebaseLegacy) {
+                        lsSnap = await getDocs(query(collection(db, 'ledger_settlements'), where('businessId', '==', businessId)));
+                    } else {
+                        try {
+                            lsSnap = await getDocs(query(collection(db, 'ledger_settlements'), orderBy('at', 'desc'), limit(500)));
+                        } catch (indexErr) {
+                            console.warn("Ledger settlements orderBy('at') failed, falling back to unordered query:", indexErr);
+                            lsSnap = await getDocs(query(collection(db, 'ledger_settlements'), limit(500)));
+                        }
                     }
-                    const settlements = lsSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                    let settlements = lsSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                    if (businessId && !isFirebaseLegacy) {
+                        settlements.sort((a, b) => new Date(b.at || 0).getTime() - new Date(a.at || 0).getTime());
+                        settlements = settlements.slice(0, 500);
+                    }
                     if (settlements.length > 0) {
                         if (isSqliteLocalEnabled) {
                             await upsertToSqlite('ledgersettlements', settlements);
@@ -470,9 +635,23 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.expenses) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Expenses...' });
-                const expQ = activeBranchId === 'all' ? query(collection(db, 'expenses'), orderBy('date', 'desc'), limit(500)) : query(collection(db, 'expenses'), where('branchId', '==', activeBranchId), orderBy('date', 'desc'), limit(500));
+                let expQ = query(collection(db, 'expenses'));
+                if (businessId && !isFirebaseLegacy) {
+                    expQ = query(expQ, where('businessId', '==', businessId));
+                } else {
+                    expQ = activeBranchId === 'all'
+                        ? query(expQ, orderBy('date', 'desc'), limit(500))
+                        : query(expQ, where('branchId', '==', activeBranchId), orderBy('date', 'desc'), limit(500));
+                }
                 const expSnap = await getDocs(expQ);
                 expenses = expSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (businessId && !isFirebaseLegacy) {
+                    if (activeBranchId !== 'all') {
+                        expenses = expenses.filter(e => e.branchId === activeBranchId);
+                    }
+                    expenses.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
+                    expenses = expenses.slice(0, 500);
+                }
                 if (expenses.length > 0) {
                     if (isSqliteLocalEnabled) {
                         await upsertToSqlite('expenses', expenses);
@@ -485,7 +664,11 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.admins) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Staff...' });
-                const adminSnap = await getDocs(collection(db, 'admins'));
+                let adminQ = query(collection(db, 'admins'));
+                if (businessId && !isFirebaseLegacy) {
+                    adminQ = query(adminQ, where('businessId', '==', businessId));
+                }
+                const adminSnap = await getDocs(adminQ);
                 admins = adminSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (admins.length > 0) {
                     if (isSqliteLocalEnabled) {
@@ -499,9 +682,23 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.attendance) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Attendance...' });
-                const attQ = activeBranchId === 'all' ? query(collection(db, 'staff_attendance'), orderBy('date', 'desc'), limit(500)) : query(collection(db, 'staff_attendance'), where('branchId', '==', activeBranchId), orderBy('date', 'desc'), limit(500));
+                let attQ = query(collection(db, 'staff_attendance'));
+                if (businessId && !isFirebaseLegacy) {
+                    attQ = query(attQ, where('businessId', '==', businessId));
+                } else {
+                    attQ = activeBranchId === 'all'
+                        ? query(attQ, orderBy('date', 'desc'), limit(500))
+                        : query(attQ, where('branchId', '==', activeBranchId), orderBy('date', 'desc'), limit(500));
+                }
                 const attSnap = await getDocs(attQ);
-                const attendance = attSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                let attendance = attSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (businessId && !isFirebaseLegacy) {
+                    if (activeBranchId !== 'all') {
+                        attendance = attendance.filter(a => a.branchId === activeBranchId);
+                    }
+                    attendance.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
+                    attendance = attendance.slice(0, 500);
+                }
                 if (attendance.length > 0) {
                     if (isSqliteLocalEnabled) {
                         await upsertToSqlite('staffattendances', attendance);
@@ -514,9 +711,17 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.finance_accounts) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Accounts...' });
-                const accQ = activeBranchId === 'all' ? query(collection(db, 'finance_accounts')) : query(collection(db, 'finance_accounts'), where('branchId', '==', activeBranchId));
+                let accQ = query(collection(db, 'finance_accounts'));
+                if (businessId && !isFirebaseLegacy) {
+                    accQ = query(accQ, where('businessId', '==', businessId));
+                } else if (activeBranchId !== 'all') {
+                    accQ = query(accQ, where('branchId', '==', activeBranchId));
+                }
                 const accSnap = await getDocs(accQ);
-                const accounts = accSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                let accounts = accSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (businessId && !isFirebaseLegacy && activeBranchId !== 'all') {
+                    accounts = accounts.filter(a => a.branchId === activeBranchId);
+                }
                 if (accounts.length > 0) {
                     if (isSqliteLocalEnabled) {
                         await upsertToSqlite('financeaccounts', accounts);
@@ -529,9 +734,23 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.finance_transactions) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Transactions...' });
-                const ftxQ = activeBranchId === 'all' ? query(collection(db, 'finance_transactions'), orderBy('date', 'desc'), limit(500)) : query(collection(db, 'finance_transactions'), where('branchId', '==', activeBranchId), orderBy('date', 'desc'), limit(500));
+                let ftxQ = query(collection(db, 'finance_transactions'));
+                if (businessId && !isFirebaseLegacy) {
+                    ftxQ = query(ftxQ, where('businessId', '==', businessId));
+                } else {
+                    ftxQ = activeBranchId === 'all'
+                        ? query(ftxQ, orderBy('date', 'desc'), limit(500))
+                        : query(ftxQ, where('branchId', '==', activeBranchId), orderBy('date', 'desc'), limit(500));
+                }
                 const ftxSnap = await getDocs(ftxQ);
-                const ftx = ftxSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                let ftx = ftxSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (businessId && !isFirebaseLegacy) {
+                    if (activeBranchId !== 'all') {
+                        ftx = ftx.filter(f => f.branchId === activeBranchId);
+                    }
+                    ftx.sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
+                    ftx = ftx.slice(0, 500);
+                }
                 if (ftx.length > 0) {
                     if (isSqliteLocalEnabled) {
                         await upsertToSqlite('financetransactions', ftx);
@@ -544,9 +763,17 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.shifts) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Shifts...' });
-                const shiftQ = activeBranchId === 'all' ? query(collection(db, 'shifts')) : query(collection(db, 'shifts'), where('branchId', '==', activeBranchId));
+                let shiftQ = query(collection(db, 'shifts'));
+                if (businessId && !isFirebaseLegacy) {
+                    shiftQ = query(shiftQ, where('businessId', '==', businessId));
+                } else if (activeBranchId !== 'all') {
+                    shiftQ = query(shiftQ, where('branchId', '==', activeBranchId));
+                }
                 const shiftSnap = await getDocs(shiftQ);
-                const shifts = shiftSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                let shifts = shiftSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (businessId && !isFirebaseLegacy && activeBranchId !== 'all') {
+                    shifts = shifts.filter(s => s.branchId === activeBranchId);
+                }
                 if (shifts.length > 0 && !isSqliteLocalEnabled) {
                     const res = await fetch(`${LOCAL_API}/sync/shifts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ shifts }) });
                     if (!res.ok) throw new Error(`Shifts sync failed: ${res.statusText}`);
@@ -555,7 +782,11 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.receipt_settings) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Receipt Settings...' });
-                const rsSnap = await getDocs(collection(db, 'receiptSettings'));
+                let rsQ = query(collection(db, 'receiptSettings'));
+                if (businessId && !isFirebaseLegacy) {
+                    rsQ = query(rsQ, where('businessId', '==', businessId));
+                }
+                const rsSnap = await getDocs(rsQ);
                 const receiptSettings = rsSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (receiptSettings.length > 0) {
                     if (isSqliteLocalEnabled) {
@@ -570,7 +801,11 @@ export default function LocalServerConfigModal({
             // Phase 1: New collections
             if (selectedSyncItems.branches) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Branches...' });
-                const branchSnap = await getDocs(collection(db, 'branches'));
+                let branchQ = query(collection(db, 'branches'));
+                if (businessId && !isFirebaseLegacy) {
+                    branchQ = query(branchQ, where('businessId', '==', businessId));
+                }
+                const branchSnap = await getDocs(branchQ);
                 const branches = branchSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (branches.length > 0) {
                     if (isSqliteLocalEnabled) {
@@ -584,7 +819,11 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.coupons) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Coupons...' });
-                const couponSnap = await getDocs(collection(db, 'coupons'));
+                let couponQ = query(collection(db, 'coupons'));
+                if (businessId && !isFirebaseLegacy) {
+                    couponQ = query(couponQ, where('businessId', '==', businessId));
+                }
+                const couponSnap = await getDocs(couponQ);
                 const coupons = couponSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (coupons.length > 0) {
                     if (isSqliteLocalEnabled) {
@@ -598,8 +837,17 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.kitchen_sections) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Kitchen Sections...' });
-                const ksSnap = await getDocs(query(collection(db, 'kitchen_sections'), orderBy('order', 'asc')));
-                const sections = ksSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                let ksQ = query(collection(db, 'kitchen_sections'));
+                if (businessId && !isFirebaseLegacy) {
+                    ksQ = query(ksQ, where('businessId', '==', businessId));
+                } else {
+                    ksQ = query(ksQ, orderBy('order', 'asc'));
+                }
+                const ksSnap = await getDocs(ksQ);
+                let sections = ksSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (businessId && !isFirebaseLegacy) {
+                    sections.sort((a, b) => (a.order || 0) - (b.order || 0));
+                }
                 if (sections.length > 0) {
                     if (isSqliteLocalEnabled) {
                         await upsertToSqlite('kitchensections', sections);
@@ -612,7 +860,11 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.client_configs) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Client Configs...' });
-                const ccSnap = await getDocs(collection(db, 'clientConfigs'));
+                let ccQ = query(collection(db, 'clientConfigs'));
+                if (businessId && !isFirebaseLegacy) {
+                    ccQ = query(ccQ, where('businessId', '==', businessId));
+                }
+                const ccSnap = await getDocs(ccQ);
                 const configs = ccSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (configs.length > 0) {
                     if (isSqliteLocalEnabled) {
@@ -626,7 +878,11 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.restaurant_settings) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Restaurant Settings...' });
-                const rsSnap = await getDocs(collection(db, 'restaurantSettings'));
+                let restQ = query(collection(db, 'restaurantSettings'));
+                if (businessId && !isFirebaseLegacy) {
+                    restQ = query(restQ, where('businessId', '==', businessId));
+                }
+                const rsSnap = await getDocs(restQ);
                 const settings = rsSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (settings.length > 0) {
                     if (isSqliteLocalEnabled) {
@@ -640,7 +896,11 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.security_configs) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Security Configs...' });
-                const scSnap = await getDocs(collection(db, 'securityConfigs'));
+                let scQ = query(collection(db, 'securityConfigs'));
+                if (businessId && !isFirebaseLegacy) {
+                    scQ = query(scQ, where('businessId', '==', businessId));
+                }
+                const scSnap = await getDocs(scQ);
                 const configs = scSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
                 if (configs.length > 0) {
                     if (isSqliteLocalEnabled) {
@@ -654,11 +914,23 @@ export default function LocalServerConfigModal({
 
             if (selectedSyncItems.analytics_vault) {
                 setSyncProgress({ current: stepIdx++, total: totalSteps, stage: 'Syncing Shift Reports...' });
-                const vaultQ = activeBranchId === 'all'
-                    ? query(collection(db, 'analytics_vault'), orderBy('metadata.date', 'desc'), limit(100))
-                    : query(collection(db, 'analytics_vault'), where('branchId', '==', activeBranchId), orderBy('metadata.date', 'desc'), limit(100));
+                let vaultQ = query(collection(db, 'analytics_vault'));
+                if (businessId && !isFirebaseLegacy) {
+                    vaultQ = query(vaultQ, where('businessId', '==', businessId));
+                } else {
+                    vaultQ = activeBranchId === 'all'
+                        ? query(vaultQ, orderBy('metadata.date', 'desc'), limit(100))
+                        : query(vaultQ, where('branchId', '==', activeBranchId), orderBy('metadata.date', 'desc'), limit(100));
+                }
                 const snap = await getDocs(vaultQ);
-                const reports = snap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                let reports = snap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                if (businessId && !isFirebaseLegacy) {
+                    if (activeBranchId !== 'all') {
+                        reports = reports.filter(r => r.branchId === activeBranchId);
+                    }
+                    reports.sort((a, b) => new Date(b.metadata?.date || 0).getTime() - new Date(a.metadata?.date || 0).getTime());
+                    reports = reports.slice(0, 100);
+                }
                 if (reports.length > 0) {
                     if (isSqliteLocalEnabled) {
                         await upsertToSqlite('analyticsvaults', reports);
@@ -819,13 +1091,21 @@ export default function LocalServerConfigModal({
                                             <Database size={16} />
                                         </div>
                                         <div>
-                                            <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Mongoose Protocol</h4>
+                                            <div className="flex items-center gap-1.5">
+                                                <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Mongoose Protocol</h4>
+                                                {(features.lockProtocolMode || features.mongoProtocolAllowed === false) && <Lock size={10} className="text-primary opacity-60" />}
+                                            </div>
                                             <p className="text-[9px] font-medium text-text-muted">Direct MongoDB Integration</p>
                                         </div>
                                     </div>
                                     <button
+                                        disabled={!!features.lockProtocolMode || features.mongoProtocolAllowed === false}
                                         onClick={() => setMongoLocalEnabled(!isMongoLocalEnabled)}
-                                        className={`relative w-8 h-4 rounded-full transition-all ${isMongoLocalEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                        className={`relative w-8 h-4 rounded-full transition-all ${
+                                            features.lockProtocolMode || features.mongoProtocolAllowed === false
+                                                ? 'opacity-40 cursor-not-allowed'
+                                                : 'cursor-pointer active:scale-95'
+                                        } ${isMongoLocalEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
                                     >
                                         <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isMongoLocalEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
                                     </button>
@@ -927,13 +1207,21 @@ export default function LocalServerConfigModal({
                                             <Database size={16} />
                                         </div>
                                         <div>
-                                            <h4 className="text-xs font-black uppercase tracking-tight text-text-main">SQLite Protocol</h4>
+                                            <div className="flex items-center gap-1.5">
+                                                <h4 className="text-xs font-black uppercase tracking-tight text-text-main">SQLite Protocol</h4>
+                                                {(features.lockProtocolMode || features.sqliteProtocolAllowed === false) && <Lock size={10} className="text-primary opacity-60" />}
+                                            </div>
                                             <p className="text-[9px] font-medium text-text-muted">Local Embedded SQL Database (Offline First)</p>
                                         </div>
                                     </div>
                                     <button
+                                        disabled={!!features.lockProtocolMode || features.sqliteProtocolAllowed === false}
                                         onClick={() => setSqliteLocalEnabled(!isSqliteLocalEnabled)}
-                                        className={`relative w-8 h-4 rounded-full transition-all ${isSqliteLocalEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                        className={`relative w-8 h-4 rounded-full transition-all ${
+                                            features.lockProtocolMode || features.sqliteProtocolAllowed === false
+                                                ? 'opacity-40 cursor-not-allowed'
+                                                : 'cursor-pointer active:scale-95'
+                                        } ${isSqliteLocalEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
                                     >
                                         <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isSqliteLocalEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
                                     </button>
@@ -954,30 +1242,49 @@ export default function LocalServerConfigModal({
                                             </button>
                                         </div>
 
-                                        <button
-                                            type="button"
-                                            onClick={async () => {
-                                                try {
-                                                    const { sqliteService } = await import('../../services/sqliteService');
-                                                    await sqliteService.initialize();
-                                                    if ((window as any).downloadDatabase) {
-                                                        await (window as any).downloadDatabase();
-                                                    } else {
-                                                        throw new Error("Download database helper not registered.");
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={async () => {
+                                                    try {
+                                                        const { sqliteService } = await import('../../services/sqliteService');
+                                                        await sqliteService.initialize();
+                                                        if ((window as any).downloadDatabase) {
+                                                            await (window as any).downloadDatabase();
+                                                        } else {
+                                                            throw new Error("Download database helper not registered.");
+                                                        }
+                                                    } catch (err: any) {
+                                                        addNotification({
+                                                            title: 'Download Failed ❌',
+                                                            message: err.message || 'Could not export SQLite database.',
+                                                            type: 'error'
+                                                        });
                                                     }
-                                                } catch (err: any) {
-                                                    addNotification({
-                                                        title: 'Download Failed ❌',
-                                                        message: err.message || 'Could not export SQLite database.',
-                                                        type: 'error'
-                                                    });
-                                                }
-                                            }}
-                                            className="w-full px-3 py-2 bg-primary/15 hover:bg-primary/25 border border-primary/20 text-primary text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
-                                        >
-                                            <DatabaseBackup size={12} />
-                                            Download Database (.db)
-                                        </button>
+                                                }}
+                                                className="px-3 py-2 bg-primary/15 hover:bg-primary/25 border border-primary/20 text-primary text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
+                                            >
+                                                <DatabaseBackup size={12} />
+                                                Download (.db)
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => restoreFileInputRef.current?.click()}
+                                                className="px-3 py-2 bg-primary/15 hover:bg-primary/25 border border-primary/20 text-primary text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
+                                            >
+                                                <DatabaseBackup size={12} className="rotate-180" />
+                                                Restore (.db)
+                                            </button>
+                                        </div>
+
+                                        <input
+                                            type="file"
+                                            ref={restoreFileInputRef}
+                                            onChange={handleRestoreFileChange}
+                                            accept=".db"
+                                            className="hidden"
+                                        />
                                     </div>
                                 )}
                             </div>
@@ -990,13 +1297,21 @@ export default function LocalServerConfigModal({
                                             <Monitor size={16} />
                                         </div>
                                         <div>
-                                            <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Electron Bridge</h4>
+                                            <div className="flex items-center gap-1.5">
+                                                <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Electron Bridge</h4>
+                                                {(features.lockProtocolMode || features.electronBridgeAllowed === false) && <Lock size={10} className="text-primary opacity-60" />}
+                                            </div>
                                             <p className="text-[9px] font-medium text-text-muted">Local Server & Cloud Sync</p>
                                         </div>
                                     </div>
                                     <button
+                                        disabled={!!features.lockProtocolMode || features.electronBridgeAllowed === false}
                                         onClick={() => setLocalServerEnabled(!isLocalServerEnabled)}
-                                        className={`relative w-8 h-4 rounded-full transition-all ${isLocalServerEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                        className={`relative w-8 h-4 rounded-full transition-all ${
+                                            features.lockProtocolMode || features.electronBridgeAllowed === false
+                                                ? 'opacity-40 cursor-not-allowed'
+                                                : 'cursor-pointer active:scale-95'
+                                        } ${isLocalServerEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
                                     >
                                         <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isLocalServerEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
                                     </button>
@@ -1177,13 +1492,21 @@ export default function LocalServerConfigModal({
                                             <Cloud size={16} />
                                         </div>
                                         <div>
-                                            <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Cloud-Direct</h4>
+                                            <div className="flex items-center gap-1.5">
+                                                <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Cloud-Direct</h4>
+                                                {features.lockProtocolMode && <Lock size={10} className="text-primary opacity-60" />}
+                                            </div>
                                             <p className="text-[9px] font-medium text-text-muted">Prefer Firebase Connection</p>
                                         </div>
                                     </div>
                                     <button
+                                        disabled={!!features.lockProtocolMode}
                                         onClick={() => handleModeToggle(!isLocalFirst)}
-                                        className={`relative w-8 h-4 rounded-full transition-all ${!isLocalFirst ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                        className={`relative w-8 h-4 rounded-full transition-all ${
+                                            features.lockProtocolMode
+                                                ? 'opacity-40 cursor-not-allowed'
+                                                : 'cursor-pointer active:scale-95'
+                                        } ${!isLocalFirst ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
                                     >
                                         <div className={`absolute top-[2px] transition-all size-3 rounded-full ${!isLocalFirst ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
                                     </button>
@@ -1560,6 +1883,23 @@ export default function LocalServerConfigModal({
                 isOpen={showSyncViewer}
                 onClose={() => setShowSyncViewer(false)}
                 activeBranchId={activeBranchId}
+            />
+
+            {/* Restore Confirmation Modal */}
+            <ConfirmationModal
+                isOpen={showRestoreConfirm}
+                onClose={() => {
+                    setShowRestoreConfirm(false);
+                    setRestoreFile(null);
+                    if (restoreFileInputRef.current) {
+                        restoreFileInputRef.current.value = '';
+                    }
+                }}
+                onConfirm={handleConfirmRestore}
+                title="Restore SQLite Database?"
+                message="Are you sure you want to restore the SQLite database? This will overwrite all your current local data and reload the application."
+                confirmText={isRestoring ? "Restoring..." : "Restore"}
+                variant="danger"
             />
         </div>
     );

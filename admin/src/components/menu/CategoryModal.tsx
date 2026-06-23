@@ -14,7 +14,7 @@ interface CategoryModalProps {
 }
 
 export default function CategoryModal({ onClose, editingCategory, categories }: CategoryModalProps) {
-    const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
+    const { activeBranchId, businessId } = useAuth();
     const [loading, setLoading] = useState(false);
     const [showConflictConfirm, setShowConflictConfirm] = useState(false);
     const [conflictInfo, setConflictInfo] = useState<{ target: any; newOrder: number; currentOrder: number } | null>(null);
@@ -104,8 +104,7 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
                 order: finalOrder,
                 branchIds: finalBranchIds,
                 branchId: formData.showOnAllBranches ? 'all' : (finalBranchIds[0] || (activeBranchId !== 'all' ? activeBranchId : '')),
-                businessId: isFirebaseLegacy ? null : (editingCategory?.businessId || businessId),
-                firebaseLegacy: isFirebaseLegacy,
+                businessId: editingCategory?.businessId || businessId,
             };
 
             if (isSqliteLocalEnabled) {
@@ -178,7 +177,7 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
                     );
 
                     // Trigger immediate sync/refetch
-                    useMenuStore.getState().sync('menu-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                    useMenuStore.getState().sync('menu-page', activeBranchId, businessId, false, true);
 
                     onClose();
                     return;
@@ -235,7 +234,7 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
                         useMenuStore.setState({ categories: newCategories });
 
                         // Trigger immediate sync
-                        useMenuStore.getState().sync('menu-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                        useMenuStore.getState().sync('menu-page', activeBranchId, businessId, false, true);
                     }
                 } catch (err: any) {
                     console.error("Local category save failed:", err);

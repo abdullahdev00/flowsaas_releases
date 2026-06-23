@@ -2,6 +2,31 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, db } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
+import CryptoJS from 'crypto-js';
+
+const SECRET_KEY = import.meta.env.VITE_OFFLINE_PLAN_SECRET_KEY || 'techdine_pos_offline_secure_plan_key_2026';
+
+function encryptData(data: any): string | null {
+    try {
+        const jsonStr = JSON.stringify(data);
+        return CryptoJS.AES.encrypt(jsonStr, SECRET_KEY).toString();
+    } catch (e) {
+        console.error("Failed to encrypt auth data:", e);
+        return null;
+    }
+}
+
+function decryptData(encryptedStr: string): any | null {
+    try {
+        const bytes = CryptoJS.AES.decrypt(encryptedStr, SECRET_KEY);
+        const decryptedText = bytes.toString(CryptoJS.enc.Utf8);
+        if (!decryptedText) return null;
+        return JSON.parse(decryptedText);
+    } catch (e) {
+        console.error("Failed to decrypt auth data:", e);
+        return null;
+    }
+}
 
 
 interface AuthContextType {
@@ -136,6 +161,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 const emailLower = currentUser.email.toLowerCase();
                 let docRef = doc(db, 'admins', emailLower);
 
+                // 1. Immediately load local decrypted auth settings if running in local SQLite or MongoDB mode
+                const isLocalServerActive = localStorage.getItem('sqlite_local_enabled') === 'true' || localStorage.getItem('mongo_local_enabled') === 'true';
+                if (isLocalServerActive) {
+                    const cachedAuthStr = localStorage.getItem(`techdine_local_auth_${emailLower}`);
+                    if (cachedAuthStr) {
+                        const cachedAuth = decryptData(cachedAuthStr);
+                        if (cachedAuth) {
+                            setIsAdmin(true);
+                            setRole(cachedAuth.role || 'staff');
+                            setName(cachedAuth.displayName || cachedAuth.name || currentUser.displayName || 'Admin');
+                            setBusinessId(cachedAuth.businessId || null);
+                            setPermissions(cachedAuth.permissions || []);
+                            setCategoryAccess(cachedAuth.categoryAccess || []);
+                            setDeliveryMethodAccess(cachedAuth.deliveryMethodAccess || []);
+                            setStaffRoleAccess(cachedAuth.staffRoleAccess || []);
+                            setFinanceAccountAccess(cachedAuth.financeAccountAccess || []);
+                            setBranchAccess(cachedAuth.branchAccess || []);
+                            setWalletBalance(cachedAuth.walletBalance || 0);
+                            setShiftStart(cachedAuth.shiftStart || '10:00');
+                            setShiftEnd(cachedAuth.shiftEnd || '22:00');
+                            setCanAssignStaff(cachedAuth.canAssignStaff || cachedAuth.role === 'superadmin' || false);
+                            setCanEditOrder(cachedAuth.canEditOrder || cachedAuth.role === 'superadmin' || false);
+                            setCanUpdateOrderStatus(cachedAuth.canUpdateOrderStatus || cachedAuth.role === 'superadmin' || false);
+                            setCanAddDiscount(cachedAuth.canAddDiscount || cachedAuth.role === 'superadmin' || false);
+                            setCanDeleteOrder(cachedAuth.role === 'superadmin');
+                            setDefaultFinanceAccount(cachedAuth.defaultFinanceAccount || null);
+                            setRequireOnlineVerification(cachedAuth.requireOnlineVerification ?? true);
+                            setStationId(cachedAuth.stationId || null);
+                            setAllowedStatusUpdates(cachedAuth.allowedStatusUpdates || []);
+                            setAllowedQuantityReductionStatuses(cachedAuth.allowedQuantityReductionStatuses || []);
+                            setWebsiteOrdersOnly(cachedAuth.websiteOrdersOnly || false);
+                            setIsDeveloper((cachedAuth.isDeveloper || cachedAuth.isdeveloper) || false);
+                            setIsFirebaseLegacy(cachedAuth.firebaseLegacy || false);
+                            
+                            // Instantly allow app startup without blocking
+                            setLoading(false);
+                        }
+                    }
+                }
+
                 try {
                     // Try exact casing first to handle clients with Capitalized emails in Firestore
                     const { getDoc } = await import('firebase/firestore');
@@ -198,6 +263,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     if (safetyTimeout) clearTimeout(safetyTimeout);
                     if (docSnap.exists()) {
                         const data = docSnap.data();
+
+                        // Save details to secure local cache for offline/instant launch
+                        const encrypted = encryptData(data);
+                        if (encrypted) {
+                            localStorage.setItem(`techdine_local_auth_${currentUser.email?.toLowerCase()}`, encrypted);
+                        }
 
                         // Deep compare arrays and objects before setting state to avoid excessive re-renders
                         const isDeepEqual = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);

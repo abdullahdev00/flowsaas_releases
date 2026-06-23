@@ -423,17 +423,57 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     }, [user?.email, isSqliteLocalEnabled]);
 
 
-    const activeBranch = branches.find(b => b.id === activeBranchId);
-    const accessibleBranches = role === 'superadmin'
-        ? branches
-        : branches.filter(b => branchAccess.includes(b.id));
-
-    // Auto-select first branch if none selected and data loaded
-    useEffect(() => {
-        if (!activeBranchId && accessibleBranches.length > 0) {
-            setActiveBranchId(accessibleBranches[0].id);
+    // Filter branches by businessId if not in legacy mode
+    const tenantBranches = useMemo(() => {
+        if (!isFirebaseLegacy && businessId) {
+            return branches.filter(b => !b.businessId || b.businessId === businessId);
         }
-    }, [accessibleBranches, activeBranchId, setActiveBranchId]);
+        return branches;
+    }, [branches, businessId, isFirebaseLegacy]);
+
+    const activeBranch = tenantBranches.find(b => b.id === activeBranchId);
+    const accessibleBranches = useMemo(() => {
+        return role === 'superadmin'
+            ? tenantBranches
+            : tenantBranches.filter(b => branchAccess.includes(b.id));
+    }, [tenantBranches, role, branchAccess]);
+
+    // Auto-select branch on startup/refresh:
+    // - If only 1 branch exists, auto-select it.
+    // - If 2 or more branches exist:
+    //   - If the last selected branch in localStorage is valid, select it.
+    //   - Otherwise, default to 'all' (if superadmin) or first accessible branch.
+    useEffect(() => {
+        if (branches.length === 0) return; // Wait until branches are loaded
+
+        const savedBranchId = localStorage.getItem('pos_active_branch_id');
+        
+        if (accessibleBranches.length === 1) {
+            const singleBranchId = accessibleBranches[0].id;
+            if (activeBranchId !== singleBranchId) {
+                setActiveBranchId(singleBranchId);
+            }
+        } else if (accessibleBranches.length >= 2) {
+            // Check if saved branch is in the accessible list
+            const isSavedValid = savedBranchId && (
+                savedBranchId === 'all' 
+                    ? (role === 'superadmin') 
+                    : accessibleBranches.some(b => b.id === savedBranchId)
+            );
+            
+            if (isSavedValid) {
+                if (activeBranchId !== savedBranchId) {
+                    setActiveBranchId(savedBranchId!);
+                }
+            } else {
+                // Default to 'all' (for superadmin) or first accessible branch (for staff)
+                const defaultId = (role === 'superadmin') ? 'all' : (accessibleBranches[0]?.id || null);
+                if (defaultId && activeBranchId !== defaultId) {
+                    setActiveBranchId(defaultId);
+                }
+            }
+        }
+    }, [accessibleBranches, activeBranchId, role, setActiveBranchId, branches.length]);
 
     // Update local server IP when branch changes
     const lastBranchId = useRef<string | null>(null);

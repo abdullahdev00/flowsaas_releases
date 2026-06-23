@@ -14,6 +14,7 @@ import MenuFilters from '../components/menu/MenuFilters';
 import MenuItemCard from '../components/menu/MenuItemCard';
 import MenuModal from '../components/menu/MenuModal';
 import CategoryModal from '../components/menu/CategoryModal';
+import CompanyManagementModal from '../components/menu/CompanyManagementModal';
 import MenuSkeleton from '../components/menu/MenuSkeleton';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import StockDetailModal from '../components/menu/StockDetailModal';
@@ -21,6 +22,7 @@ import MenuAnalyticsView from '../components/menu/MenuAnalyticsView';
 import { useMenuStore } from '../store/useMenuStore';
 import { useLocalServerStore } from '../store/useLocalServerStore';
 import axios from 'axios';
+import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
 
 interface MenuItem {
     id: string;
@@ -31,6 +33,8 @@ interface MenuItem {
     imageUrl: string;
     category: string;
     isAvailable: boolean;
+    discountType?: 'percentage' | 'fixed';
+    discountValue?: number;
     inventoryConfig?: {
         mode: 'none' | 'stock' | 'recipe' | 'ready';
         currentStock?: number;
@@ -69,6 +73,7 @@ export default function Menu() {
     const {
         products: menuItems,
         categories,
+        companies,
         inventoryMap,
         inventory: fullInventory,
         loading: storeLoading,
@@ -97,10 +102,17 @@ export default function Menu() {
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+    const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
     const [editingCategory, setEditingCategory] = useState<Category | null>(null);
     const [isStockModalOpen, setIsStockModalOpen] = useState(false);
     const [selectedStockItem, setSelectedStockItem] = useState<MenuItem | null>(null);
+    const [displayLimit, setDisplayLimit] = useState(50);
+
+    // Reset display limit when category or search changes to keep rendering lightweight
+    useEffect(() => {
+        setDisplayLimit(50);
+    }, [searchQuery, selectedCategory]);
 
     // Confirmation Modal States
     const [confirmModal, setConfirmModal] = useState<{
@@ -129,13 +141,41 @@ export default function Menu() {
         return () => unsyncMenu('menu-page');
     }, [syncMenu, unsyncMenu, activeBranchId, businessId, isFirebaseLegacy, isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline, isSqliteLocalEnabled]);
 
+    useBarcodeScanner((barcode) => {
+        const cleanedBarcode = barcode.trim();
+        if (!cleanedBarcode) return;
+
+        // Try to find matching item in menuItems
+        const matched = menuItems.find(item => 
+            item.barcode && String(item.barcode).toLowerCase().trim() === cleanedBarcode.toLowerCase()
+        );
+
+        if (matched) {
+            handleEdit(matched);
+        } else {
+            // Open modal to create a new item with pre-filled barcode
+            setEditingItem({
+                id: '',
+                title: '',
+                description: '',
+                price: 0,
+                imageUrl: '',
+                category: selectedCategory !== 'all' ? selectedCategory : '',
+                isAvailable: true,
+                barcode: cleanedBarcode
+            } as any);
+            setIsModalOpen(true);
+        }
+    });
+
     const filteredItems = useMemo(() => {
         return menuItems.filter(item => {
             const matchesCategory = selectedCategory === 'all' || item.category === selectedCategory;
             const title = item.title || '';
             const description = item.description || '';
             const matchesSearch = title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                description.toLowerCase().includes(searchQuery.toLowerCase());
+                description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                (item.barcode && String(item.barcode).toLowerCase().includes(searchQuery.toLowerCase()));
             return matchesCategory && matchesSearch;
         }).sort((a, b) => (a.order || 0) - (b.order || 0));
     }, [menuItems, selectedCategory, searchQuery]);
@@ -471,6 +511,7 @@ export default function Menu() {
                             setEditingCategory(null);
                             setIsCategoryModalOpen(true);
                         }}
+                        onManageCompanies={() => setIsCompanyModalOpen(true)}
                         onEditCategory={(cat) => {
                             setEditingCategory(cat);
                             setIsCategoryModalOpen(true);
@@ -491,27 +532,43 @@ export default function Menu() {
                             </div>
                         </div>
                     ) : (
-                        <div className={layout === 'table' ? "space-y-3 pb-10" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 md:gap-6 pb-10"}>
-                            {filteredItems.map((item) => {
-                                const categoryLabel = categories.find(c => c.id === item.category)?.label || 'Uncategorized';
-                                return (
-                                    <MenuItemCard
-                                        key={item.id}
-                                        item={item}
-                                        categoryLabel={categoryLabel}
-                                        inventory={inventoryMap}
-                                        onDelete={handleDelete}
-                                        onEdit={handleEdit}
-                                        onToggle={handleToggleAvailability}
-                                        isTable={layout === 'table'}
-                                        onViewStock={(it) => {
-                                            setSelectedStockItem(it);
-                                            setIsStockModalOpen(true);
-                                        }}
-                                    />
-                                );
-                            })}
-                        </div>
+                        <>
+                            <div className={layout === 'table' ? "space-y-3 pb-4" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 md:gap-6 pb-4"}>
+                                {filteredItems.slice(0, displayLimit).map((item) => {
+                                    const categoryLabel = categories.find(c => c.id === item.category)?.label || 'Uncategorized';
+                                    const companyLabel = companies.find(c => c.id === item.company)?.name || '';
+                                    return (
+                                        <MenuItemCard
+                                            key={item.id}
+                                            item={item}
+                                            categoryLabel={categoryLabel}
+                                            companyLabel={companyLabel}
+                                            inventory={inventoryMap}
+                                            onDelete={handleDelete}
+                                            onEdit={handleEdit}
+                                            onToggle={handleToggleAvailability}
+                                            isTable={layout === 'table'}
+                                            onViewStock={(it) => {
+                                                setSelectedStockItem(it);
+                                                setIsStockModalOpen(true);
+                                            }}
+                                        />
+                                    );
+                                })}
+                            </div>
+
+                            {filteredItems.length > displayLimit && (
+                                <div className="flex justify-center pt-4 pb-12">
+                                    <button
+                                        type="button"
+                                        onClick={() => setDisplayLimit(prev => prev + 50)}
+                                        className="flex items-center gap-2 px-6 py-3 rounded-xl bg-primary text-black text-[10px] font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-xl shadow-primary/20"
+                                    >
+                                        Load More Items ({filteredItems.length - displayLimit} remaining)
+                                    </button>
+                                </div>
+                            )}
+                        </>
                     )}
                 </>
             )}
@@ -530,6 +587,12 @@ export default function Menu() {
                     editingCategory={editingCategory}
                     categories={categories}
                     onClose={() => setIsCategoryModalOpen(false)}
+                />
+            )}
+
+            {isCompanyModalOpen && (
+                <CompanyManagementModal
+                    onClose={() => setIsCompanyModalOpen(false)}
                 />
             )}
 

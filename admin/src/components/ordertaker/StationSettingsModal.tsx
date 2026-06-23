@@ -1,5 +1,7 @@
-import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff, DollarSign, CreditCard, BookOpen, Users, List, Type, Globe } from 'lucide-react';
+import { X, LayoutGrid, Monitor, CheckCircle2, Circle, Wallet, Utensils, ShoppingBag, Bike, Eye, EyeOff, DollarSign, CreditCard, BookOpen, Users, List, Type, Globe, UserCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
+import { usePlan } from '../../context/PlanContext';
 import type { FC } from 'react';
 
 interface StationSettingsModalProps {
@@ -26,7 +28,9 @@ interface StationSettingsModalProps {
         showServeQueue?: boolean;
         showOutOfStockItems?: boolean;
         showPartnerDropdown?: boolean;
+        showItemNotes?: boolean;
         stationId?: string;
+        useCheckoutCalculator?: boolean;
     };
     onSave: (config: any) => void;
     deliveryMethodAccess?: string[];
@@ -34,13 +38,16 @@ interface StationSettingsModalProps {
 
 const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, config, onSave, deliveryMethodAccess }) => {
     const { canAssignStaff, role, stationId: profileStationId } = useAuth();
+    const { features } = useConfig();
+    const { plan } = usePlan();
+    const isRetailMode = features.scanCentricMode;
 
     if (!isOpen) return null;
 
     const isSuperAdmin = role === 'superadmin';
 
     const orderTypes = [
-        { id: 'dine_in', label: 'Dine-In', icon: Utensils },
+        { id: 'dine_in', label: isRetailMode ? 'Walk-in' : 'Dine-In', icon: isRetailMode ? UserCheck : Utensils },
         { id: 'pickup', label: 'Pickup', icon: ShoppingBag },
         { id: 'delivery', label: 'Delivery', icon: Bike }
     ].filter(type => {
@@ -183,7 +190,7 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                     <div className="space-y-3">
                         <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-4">Interface Behavior</p>
 
-                        {(isSuperAdmin || !deliveryMethodAccess || deliveryMethodAccess.includes('dine_in')) && (
+                        {!isRetailMode && (isSuperAdmin || !deliveryMethodAccess || deliveryMethodAccess.includes('dine_in')) && (
                             <button
                                 onClick={() => onSave({ ...config, requireTableForDineIn: !config.requireTableForDineIn })}
                                 className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
@@ -214,32 +221,50 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                         </button>
 
                         <button
-                            onClick={() => onSave({ ...config, defaultAssignToMe: !config.defaultAssignToMe })}
+                            onClick={() => onSave({ ...config, useCheckoutCalculator: config.useCheckoutCalculator !== undefined ? !config.useCheckoutCalculator : false })}
                             className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
                         >
-                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.defaultAssignToMe ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
-                                <Bike size={24} />
+                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${(config.useCheckoutCalculator ?? true) ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                <DollarSign size={24} />
                             </div>
                             <div className="flex-1 text-left">
-                                <h4 className="text-text-main font-bold text-sm uppercase">Self Assignment</h4>
-                                <p className="text-[10px] text-text-muted uppercase tracking-wider">Default: {config.defaultAssignToMe ? 'Assigned to Me' : 'Unassigned'}</p>
+                                <h4 className="text-text-main font-bold text-sm uppercase">Checkout Calculator</h4>
+                                <p className="text-[10px] text-text-muted uppercase tracking-wider">Use calculator on checkout for cash payments</p>
                             </div>
-                            {config.defaultAssignToMe ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
+                            {(config.useCheckoutCalculator ?? true) ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
                         </button>
 
-                        <button
-                            onClick={() => onSave({ ...config, hideAssignToMe: !config.hideAssignToMe })}
-                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
-                        >
-                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.hideAssignToMe ? 'bg-red-500/10 text-red-500' : 'bg-surface-lighter text-text-muted'}`}>
-                                {config.hideAssignToMe ? <EyeOff size={24} /> : <Eye size={24} />}
-                            </div>
-                            <div className="flex-1 text-left">
-                                <h4 className="text-text-main font-bold text-sm uppercase">Cart UI Cleaner</h4>
-                                <p className="text-[10px] text-text-muted uppercase tracking-wider">{config.hideAssignToMe ? 'Hide' : 'Show'} Assignment Toggle</p>
-                            </div>
-                            {config.hideAssignToMe ? <CheckCircle2 className="text-red-500" /> : <Circle className="text-text-muted" />}
-                        </button>
+                        {plan?.allowedPermissions?.includes('staff') && (
+                            <>
+                                <button
+                                    onClick={() => onSave({ ...config, defaultAssignToMe: !config.defaultAssignToMe })}
+                                    className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                                >
+                                    <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.defaultAssignToMe ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                        <Bike size={24} />
+                                    </div>
+                                    <div className="flex-1 text-left">
+                                        <h4 className="text-text-main font-bold text-sm uppercase">Self Assignment</h4>
+                                        <p className="text-[10px] text-text-muted uppercase tracking-wider">Default: {config.defaultAssignToMe ? 'Assigned to Me' : 'Unassigned'}</p>
+                                    </div>
+                                    {config.defaultAssignToMe ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
+                                </button>
+
+                                <button
+                                    onClick={() => onSave({ ...config, hideAssignToMe: !config.hideAssignToMe })}
+                                    className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                                >
+                                    <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.hideAssignToMe ? 'bg-red-500/10 text-red-500' : 'bg-surface-lighter text-text-muted'}`}>
+                                        {config.hideAssignToMe ? <EyeOff size={24} /> : <Eye size={24} />}
+                                    </div>
+                                    <div className="flex-1 text-left">
+                                        <h4 className="text-text-main font-bold text-sm uppercase">Cart UI Cleaner</h4>
+                                        <p className="text-[10px] text-text-muted uppercase tracking-wider">{config.hideAssignToMe ? 'Hide' : 'Show'} Assignment Toggle</p>
+                                    </div>
+                                    {config.hideAssignToMe ? <CheckCircle2 className="text-red-500" /> : <Circle className="text-text-muted" />}
+                                </button>
+                            </>
+                        )}
 
                         <button
                             onClick={() => onSave({ ...config, showCartImages: config.showCartImages ?? true ? !config.showCartImages : true })}
@@ -255,7 +280,7 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                             {config.showCartImages ?? true ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
                         </button>
 
-                        {canAssignStaff && (
+                        {canAssignStaff && plan?.allowedPermissions?.includes('staff') && (
                             <button
                                 onClick={() => onSave({ ...config, showWallet: !config.showWallet })}
                                 className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
@@ -271,19 +296,21 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                             </button>
                         )}
 
-                        <button
-                            onClick={() => onSave({ ...config, showServeQueue: config.showServeQueue ?? true ? !config.showServeQueue : true })}
-                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
-                        >
-                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.showServeQueue ?? true ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
-                                <Utensils size={24} />
-                            </div>
-                            <div className="flex-1 text-left">
-                                <h4 className="text-text-main font-bold text-sm uppercase">Serve Queue</h4>
-                                <p className="text-[10px] text-text-muted uppercase tracking-wider">{config.showServeQueue ?? true ? 'Showing' : 'Hidden'} in Header (Ready Orders)</p>
-                            </div>
-                            {config.showServeQueue ?? true ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
-                        </button>
+                        {!isRetailMode && (!plan?.businessType || plan?.businessType === 'restaurant') && (
+                            <button
+                                onClick={() => onSave({ ...config, showServeQueue: config.showServeQueue ?? true ? !config.showServeQueue : true })}
+                                className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                            >
+                                <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${config.showServeQueue ?? true ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                    <Utensils size={24} />
+                                </div>
+                                <div className="flex-1 text-left">
+                                    <h4 className="text-text-main font-bold text-sm uppercase">Serve Queue</h4>
+                                    <p className="text-[10px] text-text-muted uppercase tracking-wider">{config.showServeQueue ?? true ? 'Showing' : 'Hidden'} in Header (Ready Orders)</p>
+                                </div>
+                                {config.showServeQueue ?? true ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
+                            </button>
+                        )}
                         <button
                             onClick={() => onSave({ ...config, showOutOfStockItems: !config.showOutOfStockItems })}
                             className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
@@ -312,8 +339,25 @@ const StationSettingsModal: FC<StationSettingsModalProps> = ({ isOpen, onClose, 
                             {config.showPartnerDropdown ?? true ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
                         </button>
 
+                        <button
+                            onClick={() => {
+                                const currentVal = config.showItemNotes !== undefined ? config.showItemNotes : (!plan?.businessType || plan?.businessType === 'restaurant');
+                                onSave({ ...config, showItemNotes: !currentVal });
+                            }}
+                            className="w-full flex items-center gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle hover:border-primary/30 transition-all group cursor-pointer"
+                        >
+                            <div className={`size-12 rounded-xl flex items-center justify-center shrink-0 transition-colors ${(config.showItemNotes !== undefined ? config.showItemNotes : (!plan?.businessType || plan?.businessType === 'restaurant')) ? 'bg-primary text-black' : 'bg-surface-lighter text-text-muted'}`}>
+                                <List size={24} />
+                            </div>
+                            <div className="flex-1 text-left">
+                                <h4 className="text-text-main font-bold text-sm uppercase">Cart & Item Notes</h4>
+                                <p className="text-[10px] text-text-muted uppercase tracking-wider">{(config.showItemNotes !== undefined ? config.showItemNotes : (!plan?.businessType || plan?.businessType === 'restaurant')) ? 'Showing' : 'Hidden'} in Cart (General & Item Notes)</p>
+                            </div>
+                            {(config.showItemNotes !== undefined ? config.showItemNotes : (!plan?.businessType || plan?.businessType === 'restaurant')) ? <CheckCircle2 className="text-primary" /> : <Circle className="text-text-muted" />}
+                        </button>
+
                     </div>
-                    {canAssignStaff && (
+                    {canAssignStaff && plan?.allowedPermissions?.includes('staff') && !isRetailMode && (
                         <div className="space-y-3">
                             <p className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-4">Staff Assignment (Popups)</p>
                             <div className="grid grid-cols-1 gap-2">

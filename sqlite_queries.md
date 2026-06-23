@@ -23,6 +23,7 @@ await debugSqlite(`
     'branches', COUNT(*) FROM branches UNION ALL SELECT 
     'categories', COUNT(*) FROM categories UNION ALL SELECT 
     'clientconfigs', COUNT(*) FROM clientconfigs UNION ALL SELECT 
+    'companies', COUNT(*) FROM companies UNION ALL SELECT 
     'counters', COUNT(*) FROM counters UNION ALL SELECT 
     'coupons', COUNT(*) FROM coupons UNION ALL SELECT 
     'customers', COUNT(*) FROM customers UNION ALL SELECT 
@@ -190,6 +191,11 @@ await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM suppliertransacti
 await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM tables LIMIT 10")
 ```
 
+### 26. Companies
+```javascript
+await debugSqlite("SELECT id, data, updatedAt, syncStatus FROM companies LIMIT 10")
+```
+
 ---
 
 ## 🔍 Useful Diagnostic Queries
@@ -251,3 +257,80 @@ Since Android stores native SQLite databases inside the application's private sa
 5. Find the file named **`hafizsons_pos_db`** (and companion files `-wal`/`-journal` if they exist).
 6. Right-click the file, select **Save As...**, and save it to your computer.
 7. Open the saved file using any SQLite browser (e.g. **DB Browser for SQLite**).
+
+
+// run this in console 
+```javascript
+(async () => {
+  const service = window.sqliteService;
+  if (!service) {
+    console.error("sqliteService available nahi hai. SQLite Protocol toggled ON hona chahiye!");
+    return;
+  }
+  
+  console.log("Fetching mock products...");
+  const res = await fetch('/mock_products_1000.json');
+  const { categories, products } = await res.json();
+  
+  console.log(`Loaded ${categories.length} categories and ${products.length} products. Seeding into SQLite...`);
+  
+  const now = new Date().toISOString();
+  
+  // 1. Categories Seed Karein
+  await service.transaction(async (dbInstance) => {
+    for (const cat of categories) {
+      const dataStr = JSON.stringify(cat);
+      await dbInstance.run(
+        'INSERT INTO categories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+        [cat.id, dataStr, now, 'synced']
+      );
+    }
+    console.log("✅ Categories successfully seed ho gayin.");
+  });
+
+  // 2. Products Seed Karein
+  await service.transaction(async (dbInstance) => {
+    for (const prod of products) {
+      const dataStr = JSON.stringify(prod);
+      await dbInstance.run(
+        'INSERT INTO products (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+        [prod.id, dataStr, now, 'synced']
+      );
+    }
+    console.log("✅ Products successfully seed ho gaye.");
+  });
+  
+  console.log("🎉 SQLite seeding complete! Page refresh karlein taa-ke new menu items render ho jayein.");
+})();
+```
+```javascript
+await sqliteService.execute(`
+  DELETE FROM admins;
+  DELETE FROM analyticsvaults;
+  DELETE FROM branches;
+  DELETE FROM categories;
+  DELETE FROM clientconfigs;
+  DELETE FROM companies;
+  DELETE FROM counters;
+  DELETE FROM coupons;
+  DELETE FROM customers;
+  DELETE FROM deals;
+  DELETE FROM expenses;
+  DELETE FROM financeaccounts;
+  DELETE FROM financetransactions;
+  DELETE FROM inventories;
+  DELETE FROM inventoryhistories;
+  DELETE FROM kitchensections;
+  DELETE FROM ledgersettlements;
+  DELETE FROM orders;
+  DELETE FROM products;
+  DELETE FROM receiptsettings;
+  DELETE FROM restaurantsettings;
+  DELETE FROM securityconfigs;
+  DELETE FROM staffattendances;
+  DELETE FROM suppliers;
+  DELETE FROM suppliertransactions;
+  DELETE FROM tables;
+`);
+console.log("Alhumdullilah, all local tables cleared successfully!");
+```

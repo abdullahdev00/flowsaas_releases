@@ -1,0 +1,497 @@
+import { useState, useEffect, memo, useRef } from 'react';
+import type { FC } from 'react';
+import { Barcode, Search, CornerDownLeft, Package, CheckCircle2, AlertTriangle, ArrowUpDown, Keyboard, Trash2 } from 'lucide-react';
+import { useSearch } from '../../context/SearchContext';
+import type { MenuItem } from './types';
+
+interface ScanCentricProductMenuProps {
+    filteredItems: MenuItem[];
+    addToCart: (item: MenuItem) => void;
+    selectedPartner?: any | null;
+    cart?: any[];
+    updateQuantity?: (key: string, delta: number) => void;
+}
+
+const getCartItemKey = (i: any) => {
+    const baseId = i.id || i.productId;
+    const base = `${baseId}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
+    if (i.subItems && i.subItems.length > 0) {
+        const subKey = i.subItems.map((si: any) => si.id).sort().join(',');
+        return `${base}-bundle-[${subKey}]`;
+    }
+    if (i.selectedSelections && i.selectedSelections.length > 0) {
+        const selKey = i.selectedSelections.map((s: any) => `${s.itemIndex}-${s.productId}-${s.variantId || ''}-${s.flavorId || ''}`).sort().join(',');
+        return `${base}-selections-[${selKey}]`;
+    }
+    return base;
+};
+
+const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
+    filteredItems,
+    addToCart,
+    selectedPartner,
+    cart,
+    updateQuantity
+}) => {
+    const { searchQuery, setSearchQuery } = useSearch();
+    const [highlightedIndex, setHighlightedIndex] = useState(0);
+    const listContainerRef = useRef<HTMLDivElement>(null);
+
+    // Focuses the main product search input
+    const handlePanelClick = () => {
+        const inputEl = document.getElementById('product-search-input');
+        if (inputEl) {
+            (inputEl as HTMLInputElement).focus();
+        }
+    };
+
+    // Limit matching items to max 15 for rendering performance
+    const visibleItems = filteredItems.slice(0, 15);
+
+    // Reset highlighted index when search query or visible items change
+    useEffect(() => {
+        setHighlightedIndex(0);
+    }, [searchQuery, filteredItems.length]);
+
+    // Handle scroll alignment when navigating with keys
+    useEffect(() => {
+        if (listContainerRef.current) {
+            const activeEl = listContainerRef.current.querySelector('[data-highlighted="true"]');
+            if (activeEl) {
+                activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+        }
+    }, [highlightedIndex]);
+
+    // Keyboard navigation (Arrow keys + Enter + Escape)
+    useEffect(() => {
+        if (!searchQuery || visibleItems.length === 0) return;
+
+        const handleKeyDown = (e: KeyboardEvent) => {
+            // Disable search navigation if a modal dialog is currently open
+            const isModalOpen = !!document.querySelector('.fixed.inset-0[class*="backdrop-blur"], .fixed.inset-0[class*="bg-black/"], .fixed.inset-0[class*="bg-dark/"]');
+            if (isModalOpen) return;
+
+            // Ignore if user is editing inside a different input field (except main search box)
+            const activeTag = document.activeElement?.tagName.toLowerCase();
+            if (activeTag === 'textarea' || (activeTag === 'input' && document.activeElement?.id !== 'product-search-input')) {
+                return;
+            }
+
+            if (e.ctrlKey && e.key === 'ArrowRight') {
+                e.preventDefault();
+                const item = visibleItems[highlightedIndex];
+                if (item) {
+                    const matchingCartItem = cart?.find(c => c.id === item.id);
+                    if (matchingCartItem && updateQuantity) {
+                        updateQuantity(getCartItemKey(matchingCartItem), 1);
+                    } else {
+                        // Preserve search query — addToCart clears it in scanCentricMode,
+                        // but Ctrl+Arrow shortcuts should keep the search active
+                        const savedQuery = searchQuery;
+                        addToCart(item);
+                        setTimeout(() => setSearchQuery(savedQuery), 0);
+                    }
+                }
+            } else if (e.ctrlKey && e.key === 'ArrowLeft') {
+                e.preventDefault();
+                const item = visibleItems[highlightedIndex];
+                if (item) {
+                    const matchingCartItem = cart?.find(c => c.id === item.id);
+                    if (matchingCartItem && updateQuantity) {
+                        updateQuantity(getCartItemKey(matchingCartItem), -1);
+                    }
+                }
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setHighlightedIndex(prev => (prev + 1) % visibleItems.length);
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setHighlightedIndex(prev => (prev - 1 + visibleItems.length) % visibleItems.length);
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                const item = visibleItems[highlightedIndex];
+                if (item) {
+                    addToCart(item);
+                }
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setSearchQuery('');
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [visibleItems, highlightedIndex, searchQuery, addToCart, setSearchQuery, cart, updateQuantity]);
+
+    // Format prices as currency (number format without symbol)
+    const formatPrice = (price: number) => {
+        return new Intl.NumberFormat('en-PK', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2
+        }).format(price);
+    };
+
+    // Get item price considering partners
+    const getItemPrice = (item: MenuItem) => {
+        let basePrice = item.price;
+        if (selectedPartner && item.platformPrices && item.platformPrices[selectedPartner.name]) {
+            basePrice = Number(item.platformPrices[selectedPartner.name]);
+        }
+        
+        if (item.discountValue && item.discountValue > 0) {
+            if (item.discountType === 'percentage') {
+                return basePrice - (basePrice * (item.discountValue / 100));
+            } else if (item.discountType === 'fixed') {
+                return Math.max(0, basePrice - item.discountValue);
+            }
+        }
+        return basePrice;
+    };
+
+    return (
+        <div className="flex-1 flex flex-col gap-4 overflow-hidden h-full">
+            {/* SEARCH RESULTS SECTION */}
+            {searchQuery ? (
+                <div className="flex-1 flex flex-col min-h-0 bg-surface rounded-2xl border border-border-subtle shadow-lg overflow-hidden">
+                    {/* Header bar */}
+                    <div className="px-6 py-3.5 border-b border-border-subtle bg-surface-light/30 flex justify-between items-center shrink-0">
+                        <div className="flex items-center gap-2">
+                            <Search className="size-4 text-primary" />
+                            <span className="text-sm font-bold text-text-main">
+                                Search Results for &ldquo;{searchQuery}&rdquo;
+                            </span>
+                        </div>
+                        <span className="text-[10px] text-text-muted font-bold bg-surface-lighter px-2.5 py-1 border border-border-subtle rounded-full uppercase tracking-wider">
+                            Showing {visibleItems.length} of {filteredItems.length} items
+                        </span>
+                    </div>
+
+                    {/* Results List */}
+                    {visibleItems.length === 0 ? (
+                        <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+                            <div className="size-14 rounded-full bg-red-500/10 flex items-center justify-center text-red-500 mb-3 border border-red-500/20 animate-pulse">
+                                <AlertTriangle className="size-6" />
+                            </div>
+                            <h3 className="text-base font-bold text-text-main">No Products Found</h3>
+                            <p className="text-xs text-text-muted mt-1 max-w-xs">
+                                Double check the spelling or scan a valid barcode.
+                            </p>
+                        </div>
+                    ) : (
+                        <div 
+                            ref={listContainerRef} 
+                            className="flex-1 overflow-y-auto p-2 space-y-1.5 custom-scrollbar"
+                        >
+                            {/* Column Headers */}
+                            <div className="grid grid-cols-[140px_1fr_120px_110px_90px] gap-4 px-4 py-2 text-[10px] font-black tracking-wider uppercase text-text-muted border-b border-border-subtle/50 mb-1 select-none">
+                                <div>Code / Barcode</div>
+                                <div>Product Title</div>
+                                <div>Category</div>
+                                <div className="text-right">Price</div>
+                                <div className="text-center">Action</div>
+                            </div>
+
+                            {/* Item Rows */}
+                            {visibleItems.map((item, index) => {
+                                const isHighlighted = index === highlightedIndex;
+                                const price = getItemPrice(item);
+                                const barcodeVal = item.barcode || item.qrcode || item.id.substring(0, 8);
+                                
+                                // Parse Stock
+                                const stockConfig = item.inventoryConfig;
+                                const isStockTracked = stockConfig?.mode === 'stock' || stockConfig?.mode === 'ready';
+                                const currentStock = stockConfig?.currentStock ?? 0;
+                                const isOutOfStock = isStockTracked && currentStock <= 0;
+                                const isLowStock = isStockTracked && currentStock > 0 && currentStock <= 10;
+
+                                return (
+                                    <button
+                                        key={item.id}
+                                        data-highlighted={isHighlighted ? "true" : "false"}
+                                        onClick={() => addToCart(item)}
+                                        className={`w-full grid grid-cols-[140px_1fr_120px_110px_90px] gap-4 items-center px-4 py-3 rounded-xl border text-left transition-all duration-150 cursor-pointer ${
+                                            isHighlighted 
+                                                ? 'bg-primary/10 border-primary shadow-md shadow-primary/5 text-primary' 
+                                                : 'bg-surface border-border-subtle hover:bg-surface-lighter hover:border-border-hover text-text-main'
+                                        }`}
+                                    >
+                                        {/* Code Badge */}
+                                        <div className="font-mono text-xs truncate max-w-full">
+                                            <span className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${
+                                                isHighlighted 
+                                                    ? 'bg-primary/20 border-primary/20 text-primary' 
+                                                    : 'bg-surface-light border-border-subtle text-text-muted'
+                                            }`}>
+                                                {barcodeVal}
+                                            </span>
+                                        </div>
+
+                                        {/* Title & Customize Badge */}
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <span className="font-semibold text-sm truncate block">
+                                                {item.title}
+                                            </span>
+                                            {item.isCustomizable && (
+                                                <span className="px-1.5 py-0.5 text-[9px] font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20 rounded">
+                                                    Customizable
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        {/* Category */}
+                                        <div className="text-xs text-text-muted truncate capitalize">
+                                            {item.category}
+                                        </div>
+
+                                        {/* Price */}
+                                        <div className="font-black text-sm text-right flex flex-col items-end shrink-0 justify-center">
+                                            {item.discountValue && item.discountValue > 0 && (
+                                                <span className="text-[10px] text-text-muted line-through font-mono leading-none mb-0.5">
+                                                    {formatPrice(selectedPartner && item.platformPrices && item.platformPrices[selectedPartner.name] ? Number(item.platformPrices[selectedPartner.name]) : item.price)}
+                                                </span>
+                                            )}
+                                            <span className={item.discountValue && item.discountValue > 0 ? 'text-primary font-extrabold' : ''}>
+                                                {formatPrice(price)}
+                                            </span>
+                                        </div>
+
+                                        {/* Action Badge */}
+                                        <div className="flex items-center justify-center">
+                                            {isHighlighted ? (
+                                                <span className="flex items-center gap-1 px-2 py-0.5 bg-primary border border-primary text-black text-[9px] font-extrabold rounded-md shadow animate-pulse">
+                                                    <CornerDownLeft size={8} className="stroke-[3]" /> ENTER
+                                                </span>
+                                            ) : isOutOfStock ? (
+                                                <span className="flex items-center gap-0.5 px-2 py-0.5 bg-red-500/10 border border-red-500/20 text-red-500 text-[9px] font-semibold rounded-md">
+                                                    <AlertTriangle size={8} /> Out
+                                                </span>
+                                            ) : isLowStock ? (
+                                                <span className="flex items-center gap-0.5 px-2 py-0.5 bg-amber-500/10 border border-amber-500/20 text-amber-500 text-[9px] font-semibold rounded-md">
+                                                    <Package size={8} /> {currentStock} Left
+                                                </span>
+                                            ) : (
+                                                <span className="flex items-center gap-0.5 px-2 py-0.5 bg-green-500/10 border border-green-500/20 text-green-500 text-[9px] font-semibold rounded-md">
+                                                    <CheckCircle2 size={8} /> In Stock
+                                                </span>
+                                            )}
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            ) : null}
+
+            {/* SCANNING INSTRUCTION (If search query is empty AND cart is empty) */}
+            {!searchQuery && (!cart || cart.length === 0) ? (
+                <div className="flex-1 flex flex-col min-h-0 bg-surface rounded-2xl border border-border-subtle shadow-lg overflow-hidden">
+                    <div 
+                        onClick={handlePanelClick}
+                        className="flex-1 flex flex-col items-center justify-center p-8 text-center select-none cursor-pointer hover:bg-surface-light/10 active:bg-surface-light/20 transition-all duration-300 relative group"
+                    >
+                        {/* Glow effect */}
+                        <div className="absolute -top-32 -left-32 size-64 bg-primary/5 rounded-full blur-3xl pointer-events-none group-hover:bg-primary/10 transition-all duration-500" />
+                        
+                        {/* Scanning Pulsing Icon */}
+                        <div className="relative size-24 mx-auto mb-6 flex items-center justify-center rounded-2xl bg-surface border border-border-subtle shadow-xl group-hover:scale-105 transition-transform duration-300">
+                            <div className="absolute inset-0 rounded-2xl border border-primary/20 animate-ping opacity-60 pointer-events-none" />
+                            <Barcode className="size-12 text-primary animate-pulse" />
+                        </div>
+
+                        <h2 className="text-xl font-bold text-text-main mb-2 tracking-wide">
+                            Scan or Search Mode Active
+                        </h2>
+                        <p className="text-sm text-text-muted mb-8 leading-relaxed max-w-sm">
+                            Point your hardware scanner gun at any product's barcode to scan it directly, or click anywhere inside this area to type.
+                        </p>
+
+                        {/* Interactive Shortcut Help Guides */}
+                        <div className="max-w-md w-full space-y-3 bg-surface-light/30 border border-border-subtle/50 rounded-2xl p-4 text-left font-sans text-xs shadow-sm">
+                            <div className="flex justify-between items-center text-text-muted">
+                                <span className="flex items-center gap-2"><Keyboard size={14} className="text-primary/70" /> Focus Search Bar</span>
+                                <kbd className="px-2 py-1 bg-surface border border-border-subtle rounded text-text-main font-mono font-bold shadow-sm">Alt + K</kbd>
+                            </div>
+                            <div className="flex justify-between items-center text-text-muted">
+                                <span className="flex items-center gap-2"><ArrowUpDown size={14} className="text-primary/70" /> Navigate Items</span>
+                                <kbd className="px-2 py-1 bg-surface border border-border-subtle rounded text-text-main font-mono font-bold shadow-sm">↑ / ↓ Arrows</kbd>
+                            </div>
+                            <div className="flex justify-between items-center text-text-muted">
+                                <span className="flex items-center gap-2"><CornerDownLeft size={14} className="text-primary/70" /> Add Highlighted</span>
+                                <kbd className="px-2 py-1 bg-surface border border-border-subtle rounded text-text-main font-mono font-bold shadow-sm">Enter</kbd>
+                            </div>
+                            <div className="flex justify-between items-center text-text-muted">
+                                <span className="flex items-center gap-2"><Search size={14} className="text-primary/70" /> Clear Search</span>
+                                <kbd className="px-2 py-1 bg-surface border border-border-subtle rounded text-text-main font-mono font-bold shadow-sm">Esc</kbd>
+                            </div>
+                        </div>
+
+                        {/* Pulse Action Hint */}
+                        <div className="mt-8 text-[10px] text-primary font-black tracking-wider uppercase animate-pulse flex items-center gap-1.5 bg-primary/10 border border-primary/20 px-3.5 py-1.5 rounded-full shadow-inner select-none">
+                            <Search size={12} className="stroke-[3]" /> Click anywhere to start searching...
+                        </div>
+                    </div>
+                </div>
+            ) : null}
+
+            {/* CART ITEMS LIST SECTION (Visible if cart has items) */}
+            {cart && cart.length > 0 ? (
+                <div className="flex-1 flex flex-col min-h-0 bg-surface rounded-2xl border border-border-subtle shadow-lg overflow-hidden">
+                    {/* Header bar */}
+                    <div className="px-6 py-3.5 border-b border-border-subtle bg-surface-light/30 flex justify-between items-center shrink-0">
+                        <div className="flex items-center gap-2">
+                            <div className="size-2 rounded-full bg-green-500 animate-pulse" />
+                            <span className="text-sm font-bold text-text-main">
+                                Cart Items List ({cart.reduce((sum, item) => sum + item.quantity, 0)} Items)
+                            </span>
+                        </div>
+                        
+                        {/* Smaller guide notice */}
+                        {!searchQuery && (
+                            <div className="text-[10px] text-text-muted flex items-center gap-2">
+                                <span className="flex items-center gap-1"><Barcode size={12} className="text-primary" /> Hardware Scan Active</span>
+                                <span className="text-border-subtle">|</span>
+                                <span 
+                                    className="flex items-center gap-1 bg-primary/10 border border-primary/20 px-2 py-0.5 rounded text-primary text-[9px] font-black uppercase cursor-pointer hover:bg-primary/20 transition-colors" 
+                                    onClick={handlePanelClick}
+                                >
+                                    Type Search
+                                </span>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
+                        {/* Column Headers */}
+                        <div className="grid grid-cols-[140px_1fr_100px_130px_100px_100px] gap-4 px-4 py-2 text-[10px] font-black tracking-wider uppercase text-text-muted border-b border-border-subtle/50 mb-1 select-none">
+                            <div>Code / Barcode</div>
+                            <div>Product Title</div>
+                            <div className="text-right">Price</div>
+                            <div className="text-center">Quantity</div>
+                            <div className="text-right">Total</div>
+                            <div className="text-center">Action</div>
+                        </div>
+
+                        {/* Cart Rows */}
+                        {cart.map((item) => {
+                            const cartItemKey = getCartItemKey(item);
+                            const barcodeVal = item.barcode || item.qrcode || item.id.substring(0, 8);
+                            const unitPrice = item.price + (item.subItems?.reduce((acc: number, s: any) => acc + s.price, 0) || 0);
+                            const originalUnitPrice = (item.originalPrice !== undefined ? item.originalPrice : item.price) + (item.subItems?.reduce((acc: number, s: any) => acc + s.price, 0) || 0);
+                            const hasItemDiscount = item.originalPrice !== undefined && item.originalPrice > item.price;
+                            const totalPrice = unitPrice * item.quantity;
+
+                            return (
+                                <div
+                                    key={cartItemKey}
+                                    className="grid grid-cols-[140px_1fr_100px_130px_100px_100px] gap-4 items-center px-4 py-2.5 rounded-xl border border-border-subtle bg-surface-light/10 hover:bg-surface-light/30 hover:border-border-hover text-text-main transition-all duration-150"
+                                >
+                                    {/* Code Badge */}
+                                    <div className="font-mono text-xs truncate max-w-full">
+                                        <span className="px-2 py-0.5 rounded border border-border-subtle bg-surface-light text-text-muted text-[10px] font-semibold">
+                                            {barcodeVal}
+                                        </span>
+                                    </div>
+
+                                    {/* Title & Customization Details */}
+                                    <div className="flex flex-col min-w-0">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="font-bold text-sm text-text-main truncate block uppercase">
+                                                {item.title}
+                                            </span>
+                                            {item.selectedVariant && (
+                                                <span className="px-1.5 py-0.5 text-[9px] font-extrabold bg-primary/10 border border-primary/20 text-primary rounded-md">
+                                                    {item.selectedVariant.label}
+                                                </span>
+                                            )}
+                                            {item.selectedFlavor && (
+                                                <span className="px-1.5 py-0.5 text-[9px] font-extrabold bg-blue-500/10 border border-blue-500/20 text-blue-400 rounded-md">
+                                                    {item.selectedFlavor.label}
+                                                </span>
+                                            )}
+                                        </div>
+                                        {/* Sub Items or Deal Selections */}
+                                        {item.subItems && item.subItems.length > 0 && (
+                                            <div className="text-[10px] text-text-muted mt-0.5 pl-1 border-l-2 border-primary/30 flex flex-wrap gap-x-2">
+                                                <span className="font-bold text-primary text-[9px]">Bundle:</span>
+                                                {item.subItems.map((sub: any, idx: number) => (
+                                                    <span key={idx} className="bg-dark/30 px-1 py-0.2 rounded border border-border-subtle text-[9px]">
+                                                        {sub.title || sub.name}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                        {item.selectedSelections && item.selectedSelections.length > 0 && (
+                                            <div className="text-[10px] text-text-muted mt-0.5 pl-1 border-l-2 border-purple-500/30 flex flex-wrap gap-x-2">
+                                                <span className="font-bold text-purple-400 text-[9px]">Selections:</span>
+                                                {item.selectedSelections.map((sel: any, idx: number) => (
+                                                    <span key={idx} className="bg-dark/30 px-1 py-0.2 rounded border border-border-subtle text-[9px]">
+                                                        {sel.quantity > 1 ? `${sel.quantity}x ` : ''}{sel.title || sel.productTitle}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Unit Price */}
+                                    <div className="font-semibold text-sm text-right text-text-muted flex flex-col items-end justify-center shrink-0">
+                                        {hasItemDiscount && (
+                                            <span className="text-[10px] text-text-muted line-through font-mono leading-none mb-0.5">
+                                                {formatPrice(originalUnitPrice)}
+                                            </span>
+                                        )}
+                                        <span className={hasItemDiscount ? 'text-primary font-extrabold' : ''}>
+                                            {formatPrice(unitPrice)}
+                                        </span>
+                                    </div>
+
+                                    {/* Quantity Controls */}
+                                    <div className="flex items-center justify-center">
+                                        <div className="flex items-center bg-surface border border-border-subtle p-0.5 rounded-lg gap-1 shadow-sm">
+                                            <button
+                                                onClick={() => updateQuantity && updateQuantity(cartItemKey, -1)}
+                                                className="size-6 rounded flex items-center justify-center border border-border-subtle bg-surface hover:border-red-500/50 hover:bg-red-500/10 text-text-muted hover:text-red-500 active:scale-95 cursor-pointer transition-all duration-150"
+                                            >
+                                                <span className="text-xs font-black">-</span>
+                                            </button>
+                                            <span className="text-xs font-black text-text-main w-6 text-center font-mono">
+                                                {item.quantity}
+                                            </span>
+                                            <button
+                                                onClick={() => updateQuantity && updateQuantity(cartItemKey, 1)}
+                                                className="size-6 rounded flex items-center justify-center border border-border-subtle bg-surface hover:border-primary hover:bg-primary/10 text-text-muted hover:text-primary active:scale-95 cursor-pointer transition-all duration-150"
+                                            >
+                                                <span className="text-xs font-black">+</span>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* Total Price */}
+                                    <div className="font-black text-sm text-right text-primary">
+                                        {formatPrice(totalPrice)}
+                                    </div>
+
+                                    {/* Action button */}
+                                    <div className="flex justify-center">
+                                        <button
+                                            onClick={() => updateQuantity && updateQuantity(cartItemKey, -item.quantity)}
+                                            className="px-2 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-500 text-[10px] font-black uppercase tracking-wider rounded-lg border border-red-500/20 hover:border-red-500/40 active:scale-95 cursor-pointer transition-all duration-150 flex items-center gap-1"
+                                            title="Remove Item"
+                                        >
+                                            <Trash2 size={12} /> <span className="hidden sm:inline">Remove</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            ) : null}
+        </div>
+    );
+});
+
+ScanCentricProductMenu.displayName = 'ScanCentricProductMenu';
+
+export default ScanCentricProductMenu;

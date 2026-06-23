@@ -1,5 +1,8 @@
 import { useState, useCallback, useEffect, memo, type FC, type RefObject, type KeyboardEvent } from 'react';
+import { UserCheck } from 'lucide-react';
+import { useConfig } from '../../context/ConfigContext';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
+import { usePlan } from '../../context/PlanContext';
 import {
     Utensils,
     ShoppingBag,
@@ -124,6 +127,8 @@ const PosHeader: FC<PosHeaderProps> = memo(({
     selectedPartner,
     setSelectedPartner,
 }) => {
+    const { features } = useConfig();
+    const { plan } = usePlan();
     const [focusedIndex, setFocusedIndex] = useState(-1);
     const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
     const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState(false);
@@ -260,7 +265,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                         <div className="flex items-center gap-2.5">
                             {(() => {
                                 const active = [
-                                    { id: 'dine_in', label: 'Dine-In', icon: Utensils },
+                                    { id: 'dine_in', label: features.scanCentricMode ? 'Walk-in' : 'Dine-In', icon: features.scanCentricMode ? UserCheck : Utensils },
                                     { id: 'pickup', label: 'Pickup', icon: ShoppingBag },
                                     { id: 'delivery', label: 'Delivery', icon: Bike }
                                 ].find(t => t.id === orderType);
@@ -284,7 +289,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                             />
                             <div className="absolute top-full left-0 mt-2 w-full min-w-[200px] bg-surface border border-border-subtle rounded-2xl shadow-2xl p-1.5 z-[100] animate-in fade-in slide-in-from-top-2 duration-200">
                                 {[
-                                    { id: 'dine_in', label: 'Dine-In', icon: Utensils, key: 'dineIn', color: 'text-amber-500' },
+                                    { id: 'dine_in', label: features.scanCentricMode ? 'Walk-in' : 'Dine-In', icon: features.scanCentricMode ? UserCheck : Utensils, key: 'dineIn', color: 'text-amber-500' },
                                     { id: 'pickup', label: 'Pickup', icon: ShoppingBag, key: 'pickup', color: 'text-blue-500' },
                                     { id: 'delivery', label: 'Delivery', icon: Bike, key: 'delivery', color: 'text-green-500' }
                                 ].filter(type => {
@@ -378,7 +383,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                                 )}
                             </button>
 
-                            {stationConfig.showServeQueue && (
+                            {stationConfig.showServeQueue && (!plan?.businessType || plan?.businessType === 'restaurant') && (
                                 <button
                                     onClick={onShowServeQueue}
                                     className={`relative flex items-center justify-center size-10 lg:size-12 rounded-xl transition-all cursor-pointer group border ${readyOrdersCount > 0 ? 'bg-primary/20 text-primary border-primary animate-pulse shadow-lg shadow-primary/20' : 'bg-surface text-text-muted hover:text-text-main border-transparent hover:border-border-subtle'}`}
@@ -394,7 +399,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                             )}
 
                             {/* Wallet Button */}
-                            {canAssignStaff && stationConfig.showWallet && (
+                            {canAssignStaff && stationConfig.showWallet && plan?.allowedPermissions?.includes('staff') && (
                                 <button
                                     onClick={onShowWallet}
                                     className="relative flex items-center justify-center size-10 lg:size-12 bg-surface border border-transparent hover:border-border-subtle rounded-xl text-text-muted hover:text-primary transition-all cursor-pointer group"

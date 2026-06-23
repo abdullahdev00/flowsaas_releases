@@ -1,4 +1,6 @@
 import { useState, useEffect, memo, type FC } from 'react';
+import { useConfig } from '../../context/ConfigContext';
+import { usePlan } from '../../context/PlanContext';
 import {
     Edit,
     Trash2,
@@ -141,6 +143,8 @@ const CartSection: FC<CartSectionProps> = memo(({
     generalNote,
     onChangeGeneralNote
 }) => {
+    const { features } = useConfig();
+    const { plan } = usePlan();
     const [expandedBundles, setExpandedBundles] = useState<Record<string, boolean>>({});
     const [expandedBuildingSubs, setExpandedBuildingSubs] = useState<Record<string, boolean>>({});
     const [expandedCompletedSubs, setExpandedCompletedSubs] = useState<Record<string, boolean>>({});
@@ -348,6 +352,7 @@ const CartSection: FC<CartSectionProps> = memo(({
         { id: 'void', label: 'Void', color: 'bg-slate-700/20 text-slate-500 border-slate-700/30' },
         { id: 'refunded', label: 'Refunded', color: 'bg-pink-500/20 text-pink-500 border-pink-500/30' }
     ].filter(opt => {
+        if (features.scanCentricMode && opt.id === 'cooking') return false;
         if (allowedStatusUpdates.length === 0) return true; // Fallback if not loaded yet
         return allowedStatusUpdates.includes(opt.id);
     });
@@ -605,10 +610,17 @@ const CartSection: FC<CartSectionProps> = memo(({
                                             <div className="flex items-center gap-2 mt-0.5">
                                                 {(() => {
                                                     const unitPrice = item.price + (item.subItems?.reduce((acc, s) => acc + s.price, 0) || 0);
+                                                    const originalUnitPrice = (item.originalPrice !== undefined ? item.originalPrice : item.price) + (item.subItems?.reduce((acc, s) => acc + s.price, 0) || 0);
+                                                    const hasItemDiscount = item.originalPrice !== undefined && item.originalPrice > item.price;
                                                     const totalPrice = unitPrice * item.quantity;
                                                     return (
                                                         <>
-                                                            <p className="text-text-muted/60 font-black text-[8px] lg:text-[9px] font-mono">
+                                                            {hasItemDiscount && (
+                                                                <p className="text-text-muted/40 line-through text-[8px] lg:text-[9px] font-mono">
+                                                                    {originalUnitPrice.toFixed(0)}
+                                                                </p>
+                                                            )}
+                                                            <p className={`font-black text-[8px] lg:text-[9px] font-mono ${hasItemDiscount ? 'text-primary' : 'text-text-muted/60'}`}>
                                                                 {unitPrice.toFixed(0)}
                                                             </p>
                                                             {item.quantity > 1 && (
@@ -684,15 +696,17 @@ const CartSection: FC<CartSectionProps> = memo(({
                                     )}
 
                                     {/* Item Note Input */}
-                                    <div className="mt-2 ml-10">
-                                        <input
-                                            type="text"
-                                            placeholder="Add item note (e.g. no onion, extra sauce)..."
-                                            value={item.notes || item.instructions || ''}
-                                            onChange={(e) => updateCartItemNote?.(cartItemKey, e.target.value)}
-                                            className="w-full bg-surface-light border border-border-subtle/50 rounded-xl px-3 py-1.5 text-[10px] font-bold text-text-main outline-none focus:border-primary/50 transition-all placeholder:text-text-muted/30"
-                                        />
-                                    </div>
+                                    {(stationConfig?.showItemNotes !== undefined ? stationConfig.showItemNotes : (!plan?.businessType || plan?.businessType === 'restaurant')) && (
+                                        <div className="mt-2 ml-10">
+                                            <input
+                                                type="text"
+                                                placeholder="Add item note (e.g. no onion, extra sauce)..."
+                                                value={item.notes || item.instructions || ''}
+                                                onChange={(e) => updateCartItemNote?.(cartItemKey, e.target.value)}
+                                                className="w-full bg-surface-light border border-border-subtle/50 rounded-xl px-3 py-1.5 text-[10px] font-bold text-text-main outline-none focus:border-primary/50 transition-all placeholder:text-text-muted/30"
+                                            />
+                                        </div>
+                                    )}
                                 </div>
                             );
                         })}
@@ -702,16 +716,18 @@ const CartSection: FC<CartSectionProps> = memo(({
 
             <div className="p-3 lg:p-5 bg-surface-lighter border-t border-border-subtle space-y-1.5 lg:space-y-3">
                 {/* General Order Note */}
-                <div className="space-y-1 mb-2">
-                    <label className="text-[8px] lg:text-[9.5px] font-black text-text-muted uppercase tracking-wider block">General Order Note</label>
-                    <textarea
-                        rows={1}
-                        placeholder="Add note for the entire order..."
-                        value={generalNote}
-                        onChange={(e) => onChangeGeneralNote(e.target.value)}
-                        className="w-full bg-surface-light border border-border-subtle rounded-xl px-3 py-2 text-[10px] lg:text-xs font-medium text-text-main outline-none focus:border-primary/50 transition-all placeholder:text-text-muted/30 resize-none custom-scrollbar"
-                    />
-                </div>
+                {(stationConfig?.showItemNotes !== undefined ? stationConfig.showItemNotes : (!plan?.businessType || plan?.businessType === 'restaurant')) && (
+                    <div className="space-y-1 mb-2">
+                        <label className="text-[8px] lg:text-[9.5px] font-black text-text-muted uppercase tracking-wider block">General Order Note</label>
+                        <textarea
+                            rows={1}
+                            placeholder="Add note for the entire order..."
+                            value={generalNote}
+                            onChange={(e) => onChangeGeneralNote(e.target.value)}
+                            className="w-full bg-surface-light border border-border-subtle rounded-xl px-3 py-2 text-[10px] lg:text-xs font-medium text-text-main outline-none focus:border-primary/50 transition-all placeholder:text-text-muted/30 resize-none custom-scrollbar"
+                        />
+                    </div>
+                )}
 
                 <div className="space-y-0.5 lg:space-y-1.5">
                     <div className="flex justify-between text-[8px] lg:text-[11px] text-text-main/70 font-bold uppercase tracking-wider">
@@ -801,7 +817,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                             </button>
                         </div>
 
-                        {!stationConfig?.hideAssignToMe && (
+                        {plan?.allowedPermissions?.includes('staff') && !stationConfig?.hideAssignToMe && (
                             <div className="flex justify-between items-center py-2 px-3 bg-dark/20 rounded-xl border border-border-subtle/50">
                                 <div className="flex flex-col">
                                     <span className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-0.5">Order Assignment</span>

@@ -43,6 +43,7 @@ export const useOfflineSync = () => {
             'tables',
             'products',
             'categories',
+            'companies',
             'deals',
             'coupons',
             'suppliers',
@@ -69,6 +70,7 @@ export const useOfflineSync = () => {
         const catalogMappings = [
             { col: 'products', table: 'products' },
             { col: 'categories', table: 'categories' },
+            { col: 'companies', table: 'companies' },
             { col: 'deals', table: 'deals' },
             { col: 'users', table: 'customers' },
             { col: 'suppliers', table: 'suppliers' },
@@ -128,6 +130,7 @@ export const useOfflineSync = () => {
             { table: 'tables', col: 'tables' },
             { table: 'products', col: 'products' },
             { table: 'categories', col: 'categories' },
+            { table: 'companies', col: 'companies' },
             { table: 'deals', col: 'deals' },
             { table: 'coupons', col: 'coupons' },
             { table: 'suppliers', col: 'suppliers' },

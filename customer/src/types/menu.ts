@@ -36,6 +36,8 @@ export interface MenuItem {
     category: string; // Foreign key to Category.id
     tags?: string[];
     isAvailable: boolean;
+    discountType?: 'percentage' | 'fixed';
+    discountValue?: number;
     branchId?: string;
     branchIds?: string[];
     costPrice?: number;

@@ -65,6 +65,13 @@
           "pizzavenueadmin"
         ]
       }
+    },
+    "shop-flow-87219": {
+      "hosting": {
+        "admin-app": [
+          "flowsaas"
+        ]
+      }
     }
   },
   "etags": {}
