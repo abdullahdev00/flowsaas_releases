@@ -4,13 +4,15 @@ import { collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { useLocalServerStore } from '../store/useLocalServerStore';
-import { Loader2, Sparkles, ArrowRight, CheckCircle2, ShieldAlert, DatabaseBackup, Sun, Moon, LogOut } from 'lucide-react';
+import { Loader2, Sparkles, ArrowRight, CheckCircle2, ShieldAlert, DatabaseBackup, Sun, Moon, LogOut, SkipForward } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { useTheme } from '../context/ThemeContext';
 
 export default function Onboarding() {
-    const { businessId } = useAuth();
+    const { businessId, isDeveloper } = useAuth();
+    const navigate = useNavigate();
     const { isSqliteLocalEnabled, isMongoLocalEnabled, mongoIp } = useLocalServerStore();
     const { addNotification } = useNotificationStore();
     const { theme, toggleTheme } = useTheme();
@@ -528,15 +530,28 @@ export default function Onboarding() {
                                     )}
 
                                     {!error && (
-                                        <button
-                                            type="button"
-                                            onClick={handleOnboard}
-                                            style={{ backgroundColor: selectedColor }}
-                                            className="w-full text-black font-black py-4 rounded-2xl shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 active:scale-98 flex items-center justify-center gap-2 cursor-pointer text-xs uppercase tracking-widest mt-6"
-                                        >
-                                            Sync Cloud Settings to Local
-                                            <ArrowRight size={14} />
-                                        </button>
+                                        <div className="flex flex-col gap-3 mt-6">
+                                            <button
+                                                type="button"
+                                                onClick={handleOnboard}
+                                                style={{ backgroundColor: selectedColor }}
+                                                className="w-full text-black font-black py-4 rounded-2xl shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 active:scale-98 flex items-center justify-center gap-2 cursor-pointer text-xs uppercase tracking-widest"
+                                            >
+                                                Sync Cloud Settings to Local
+                                                <ArrowRight size={14} />
+                                            </button>
+
+                                            {isDeveloper && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => navigate('/', { replace: true })}
+                                                    className="w-full py-3.5 rounded-2xl border-2 border-dashed border-amber-500/40 bg-amber-500/5 hover:bg-amber-500/10 hover:border-amber-500/60 text-amber-600 dark:text-amber-400 font-black text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                                                >
+                                                    <SkipForward size={14} />
+                                                    Skip Onboarding (Developer)
+                                                </button>
+                                            )}
+                                        </div>
                                     )}
 
                                     <div className="relative flex py-2 items-center">

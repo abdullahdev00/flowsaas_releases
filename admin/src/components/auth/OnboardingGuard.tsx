@@ -4,8 +4,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useBranchStore } from '../../store/useBranchStore';
 
 export default function OnboardingGuard({ children }: { children: React.ReactNode }) {
-    const { user, role, loading: authLoading, businessId, isFirebaseLegacy } = useAuth();
-    const { branches, loading: branchesLoading, sync, unsync } = useBranchStore();
+    const { user, role, loading: authLoading, businessId, isFirebaseLegacy, isDeveloper } = useAuth();
+    const { branches, loading: branchesLoading, isSynced, sync, unsync } = useBranchStore();
     const location = useLocation();
 
     useEffect(() => {
@@ -17,7 +17,13 @@ export default function OnboardingGuard({ children }: { children: React.ReactNod
         }
     }, [authLoading, user, businessId, isFirebaseLegacy, sync, unsync]);
 
-    const isGlobalLoading = authLoading || (user && branchesLoading);
+    // Wait until auth is fully resolved (user + role) AND branches have completed their first sync.
+    // On first login, role may still be null even after authLoading is false because the
+    // Firestore onSnapshot for the admin doc hasn't fired yet. Without this check, the guard
+    // would fall through to rendering the dashboard since isSuperAdmin would be false.
+    const isRoleResolved = !user || role !== null;
+    const isBranchDataReady = !user || isSynced || !branchesLoading;
+    const isGlobalLoading = authLoading || !isRoleResolved || (user && !isBranchDataReady);
 
     if (isGlobalLoading) {
         return (
@@ -35,11 +41,12 @@ export default function OnboardingGuard({ children }: { children: React.ReactNod
     const isSuperAdmin = role?.toLowerCase() === 'superadmin';
     const hasNoBranches = branches.length === 0;
 
-    if (user && isSuperAdmin && hasNoBranches && location.pathname !== '/onboarding') {
+    // Developers can skip onboarding even if they have no branches
+    if (user && isSuperAdmin && hasNoBranches && !isDeveloper && location.pathname !== '/onboarding') {
         return <Navigate to="/onboarding" replace />;
     }
 
-    if (user && (!isSuperAdmin || !hasNoBranches) && location.pathname === '/onboarding') {
+    if (user && (!isSuperAdmin || !hasNoBranches || isDeveloper) && location.pathname === '/onboarding') {
         return <Navigate to="/" replace />;
     }
 

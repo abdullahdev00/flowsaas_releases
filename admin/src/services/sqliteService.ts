@@ -58,6 +58,7 @@ class SqliteService {
                 }
 
                 await this.dbInstance.open();
+                await this.ensureSchema();
                 this.isInitialized = true;
                 console.log(`SQLite initialized successfully on platform: ${platform}`);
             } catch (error) {
@@ -68,6 +69,50 @@ class SqliteService {
         })();
 
         return this.initPromise;
+    }
+
+    private async ensureSchema(): Promise<void> {
+        if (!this.dbInstance) return;
+        const tables = [
+            'admins',
+            'analyticsvaults',
+            'branches',
+            'categories',
+            'clientconfigs',
+            'companies',
+            'counters',
+            'coupons',
+            'customers',
+            'deals',
+            'expenses',
+            'financeaccounts',
+            'financetransactions',
+            'inventories',
+            'inventoryhistories',
+            'kitchensections',
+            'ledgersettlements',
+            'orders',
+            'products',
+            'receiptsettings',
+            'restaurantsettings',
+            'securityconfigs',
+            'staffattendances',
+            'suppliers',
+            'suppliertransactions',
+            'tables',
+        ];
+
+        const statements = tables.map(t =>
+            `CREATE TABLE IF NOT EXISTS ${t} (id TEXT PRIMARY KEY NOT NULL, data TEXT NOT NULL, updatedAt TEXT, syncStatus TEXT DEFAULT 'pending');`
+        ).join('\n');
+
+        try {
+            await this.dbInstance.execute(statements);
+            console.log('SQLite schema ensured: all tables verified/created.');
+        } catch (error) {
+            console.error('Failed to ensure SQLite schema:', error);
+            throw error;
+        }
     }
 
     getDb(): SQLiteDBConnection {

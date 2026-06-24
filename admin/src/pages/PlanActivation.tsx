@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { usePlan } from '../context/PlanContext';
 import { useAuth } from '../context/AuthContext';
 import { db, firebaseConfig } from '../firebase';
 import { initializeApp, deleteApp } from 'firebase/app';
@@ -9,6 +8,7 @@ import {
     setDoc,
     addDoc,
     getDoc,
+    deleteDoc,
     collection,
     serverTimestamp,
     Timestamp,
@@ -35,8 +35,10 @@ import {
     Search,
     Plus,
     Eye,
-    EyeOff
+    EyeOff,
+    Trash2
 } from 'lucide-react';
+import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { format } from 'date-fns';
 
 const AVAILABLE_PERMISSIONS = [
@@ -66,7 +68,6 @@ const AVAILABLE_PERMISSIONS = [
 ];
 
 export default function PlanActivation() {
-    const { refreshPlan } = usePlan();
     const { businessId: authBusinessId } = useAuth();
 
     // Tab State
@@ -191,6 +192,13 @@ export default function PlanActivation() {
         address: 'Main Branch Address'
     });
 
+    // 7. Delete Tenant State
+    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
+    const [deleteLoading, setDeleteLoading] = useState(false);
+    const [deleteLogs, setDeleteLogs] = useState<string[]>([]);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
+    const [deleteSuccess, setDeleteSuccess] = useState<string | null>(null);
 
 
 
@@ -493,7 +501,6 @@ export default function PlanActivation() {
             }
 
             setPlanSuccess('Subscription plan updated successfully!');
-            refreshPlan();
         } catch (err: any) {
             setPlanError('Failed to save subscription plan: ' + err.message);
         } finally {
@@ -687,6 +694,105 @@ export default function PlanActivation() {
 
     const logStep = (message: string) => {
         setCreationLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] ${message}`]);
+    };
+
+    const logDeleteStep = (message: string) => {
+        setDeleteLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] ${message}`]);
+    };
+
+    // Collections that store tenant data keyed by businessId field
+    const TENANT_COLLECTIONS = [
+        'clientPlans',
+        'clientConfigs',
+        'branches',
+        'restaurantSettings',
+        'receiptSettings',
+        'securityConfigs'
+    ] as const;
+
+    const handleDeleteTenant = async () => {
+        if (!searchBusinessId) return;
+        if (deleteConfirmInput !== searchBusinessId) return;
+
+        setDeleteLoading(true);
+        setDeleteError(null);
+        setDeleteSuccess(null);
+        setDeleteLogs([]);
+        setShowDeleteConfirm(false);
+
+        try {
+            let totalDeleted = 0;
+
+            // 1. Delete the business registry document
+            logDeleteStep(`Checking businesses/${searchBusinessId}...`);
+            const bizSnap = await getDoc(doc(db, 'businesses', searchBusinessId));
+            if (bizSnap.exists()) {
+                await deleteDoc(doc(db, 'businesses', searchBusinessId));
+                totalDeleted++;
+                logDeleteStep(`Deleted businesses/${searchBusinessId}`);
+            } else {
+                logDeleteStep(`businesses/${searchBusinessId} not found, skipping.`);
+            }
+
+            // 2. Delete all admin profiles tied to this businessId
+            logDeleteStep(`Querying admins with businessId == ${searchBusinessId}...`);
+            const adminsQ = query(collection(db, 'admins'), where('businessId', '==', searchBusinessId));
+            const adminsSnap = await getDocs(adminsQ);
+            if (!adminsSnap.empty) {
+                const adminBatch = writeBatch(db);
+                adminsSnap.docs.forEach(d => {
+                    adminBatch.delete(d.ref);
+                    totalDeleted++;
+                });
+                await adminBatch.commit();
+                logDeleteStep(`Deleted ${adminsSnap.size} admin document(s).`);
+            } else {
+                logDeleteStep(`No admin documents found for this tenant.`);
+            }
+
+            // 3. Delete all docs from each tenant collection
+            for (const colName of TENANT_COLLECTIONS) {
+                logDeleteStep(`Querying ${colName} with businessId == ${searchBusinessId}...`);
+                const q = query(collection(db, colName), where('businessId', '==', searchBusinessId));
+                const snap = await getDocs(q);
+
+                if (!snap.empty) {
+                    // Firestore batches have a 500-op limit, chunk if needed
+                    const chunks: typeof snap.docs[] = [];
+                    for (let i = 0; i < snap.docs.length; i += 450) {
+                        chunks.push(snap.docs.slice(i, i + 450));
+                    }
+
+                    for (const chunk of chunks) {
+                        const batch = writeBatch(db);
+                        chunk.forEach(d => {
+                            batch.delete(d.ref);
+                            totalDeleted++;
+                        });
+                        await batch.commit();
+                    }
+                    logDeleteStep(`Deleted ${snap.size} document(s) from ${colName}.`);
+                } else {
+                    logDeleteStep(`No documents found in ${colName}.`);
+                }
+            }
+
+            logDeleteStep(`Tenant deletion complete. ${totalDeleted} total document(s) removed.`);
+            setDeleteSuccess(`Tenant '${searchBusinessId}' has been fully deleted. ${totalDeleted} documents removed across all collections.`);
+
+            // Reset the manage tab form state
+            setBusinessExists(false);
+            setPlanDocId(null);
+            setConfigDocId(null);
+            setBranchesList([]);
+        } catch (err: any) {
+            console.error('Tenant deletion failed:', err);
+            logDeleteStep(`ERROR: ${err.message}`);
+            setDeleteError(err.message || 'Failed to delete tenant data.');
+        } finally {
+            setDeleteLoading(false);
+            setDeleteConfirmInput('');
+        }
     };
 
     const handleCreateClient = async (e: React.FormEvent) => {
@@ -1765,6 +1871,69 @@ export default function PlanActivation() {
                     </div>
                 )}
             </div>
+
+            {/* ═══════════════ DANGER ZONE: DELETE TENANT ═══════════════ */}
+            {searchBusinessId && businessExists && (
+                <div className="mt-10 bg-surface border-2 border-dashed border-red-500/30 rounded-3xl p-5 md:p-6 space-y-5 animate-in fade-in duration-300">
+                    <div className="flex items-center justify-between pb-3 border-b border-red-500/10">
+                        <div className="flex items-center gap-3">
+                            <div className="size-9 rounded-xl bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-500">
+                                <Trash2 size={18} />
+                            </div>
+                            <div>
+                                <h3 className="text-xs font-black text-red-500 uppercase tracking-wider">Danger Zone — Delete Tenant</h3>
+                                <span className="text-[8px] text-text-muted font-bold uppercase tracking-widest">
+                                    Permanently remove all data for: {searchBusinessId}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl bg-red-500/5 border border-red-500/15 text-[10px] font-bold uppercase text-red-400 leading-relaxed tracking-wider">
+                        ⚠️ This will permanently delete ALL Firestore documents for this tenant across collections: businesses, admins, clientPlans, clientConfigs, branches, restaurantSettings, receiptSettings, securityConfigs. This action CANNOT be undone.
+                    </div>
+
+                    {deleteSuccess && (
+                        <div className="p-3 rounded-xl bg-green-500/10 border border-green-500/20 text-green-500 text-xs font-bold flex items-center gap-2">
+                            <CheckCircle2 size={14} /> {deleteSuccess}
+                        </div>
+                    )}
+                    {deleteError && (
+                        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-bold flex items-center gap-2">
+                            <AlertCircle size={14} /> {deleteError}
+                        </div>
+                    )}
+
+                    {/* Delete Console Logs */}
+                    {deleteLogs.length > 0 && (
+                        <div className="space-y-2">
+                            <label className="text-[9px] font-black uppercase text-text-muted tracking-widest flex items-center gap-1.5 font-mono">
+                                <Terminal size={12} className="text-red-500 animate-pulse" /> Deletion Console Logs
+                            </label>
+                            <div className="bg-black/90 rounded-2xl p-4 border border-red-500/20 font-mono text-[10px] text-red-400 space-y-1.5 max-h-48 overflow-y-auto no-scrollbar">
+                                {deleteLogs.map((log, index) => (
+                                    <div key={index} className="leading-relaxed whitespace-pre-wrap">
+                                        {log}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    <button
+                        type="button"
+                        disabled={deleteLoading}
+                        onClick={() => {
+                            setDeleteConfirmInput('');
+                            setShowDeleteConfirm(true);
+                        }}
+                        className="flex items-center gap-2 px-6 py-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 font-black uppercase text-[10px] tracking-widest hover:bg-red-500/20 hover:border-red-500/50 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        {deleteLoading ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                        {deleteLoading ? 'Deleting Tenant...' : 'Delete This Tenant'}
+                    </button>
+                </div>
+            )}
         </>
     )}
 
@@ -2006,6 +2175,35 @@ export default function PlanActivation() {
             </form>
         </div>
     )}
+    {/* Delete Tenant Confirmation Modal */}
+    <ConfirmationModal
+        isOpen={showDeleteConfirm}
+        onClose={() => {
+            setShowDeleteConfirm(false);
+            setDeleteConfirmInput('');
+        }}
+        onConfirm={handleDeleteTenant}
+        title="Delete Tenant Permanently?"
+        message={`This will permanently delete ALL data for tenant "${searchBusinessId}" across all Firestore collections. This action cannot be undone.`}
+        confirmText={deleteConfirmInput === searchBusinessId ? 'Delete Forever' : 'Type ID to confirm'}
+        cancelText="Cancel"
+        variant="danger"
+        isLoading={deleteLoading}
+    >
+        <div className="space-y-2 text-left">
+            <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">
+                Type <span className="text-red-500 font-mono">{searchBusinessId}</span> to confirm
+            </label>
+            <input
+                type="text"
+                value={deleteConfirmInput}
+                onChange={e => setDeleteConfirmInput(e.target.value.toLowerCase())}
+                className="w-full h-10 px-3 bg-surface-light border border-red-500/30 rounded-xl text-xs font-mono font-bold text-red-500 focus:border-red-500/60 outline-none transition-all placeholder:text-text-muted/30"
+                placeholder={searchBusinessId}
+                autoComplete="off"
+            />
+        </div>
+    </ConfirmationModal>
 </div>
     );
 }
