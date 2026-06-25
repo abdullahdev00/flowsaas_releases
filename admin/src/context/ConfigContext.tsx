@@ -25,6 +25,7 @@ export interface Features {
     localServer: boolean;
     receiptQrPayment: boolean;
     cloudBackup: boolean;
+    cloudBackupStorage: boolean;
     scanCentricMode: boolean;
     defaultProtocol?: 'sqlite' | 'mongoose' | 'electron' | 'print_bridge' | 'cloud' | string;
     defaultSqlite?: boolean;
@@ -117,6 +118,7 @@ const DEFAULT_FEATURES: Features = {
     localServer: true,
     receiptQrPayment: false,
     cloudBackup: false,
+    cloudBackupStorage: false,
     scanCentricMode: false,
     sqliteProtocolAllowed: true,
     mongoProtocolAllowed: true,
@@ -651,6 +653,16 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
             return mergedFeatures;
         });
     }, [baseFeatures, plan?.features, branchFeatures]);
+
+    // Force SQLite Cloud Sync off if cloudBackup is disabled
+    useEffect(() => {
+        if (features && features.cloudBackup === false) {
+            const { isSqliteCloudSyncEnabled, setSqliteCloudSyncEnabled } = useLocalServerStore.getState();
+            if (isSqliteCloudSyncEnabled) {
+                setSqliteCloudSyncEnabled(false);
+            }
+        }
+    }, [features]);
 
     return (
         <ConfigContext.Provider value={{ features, branding, settings, receiptSettings, securityConfig, loading }}>

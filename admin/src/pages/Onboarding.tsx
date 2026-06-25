@@ -1,14 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { db, auth } from '../firebase';
 import { collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
+import { useConfig } from '../context/ConfigContext';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { useLocalServerStore } from '../store/useLocalServerStore';
-import { Loader2, Sparkles, ArrowRight, CheckCircle2, ShieldAlert, DatabaseBackup, Sun, Moon, LogOut, SkipForward } from 'lucide-react';
+import { Loader2, Sparkles, ArrowRight, CheckCircle2, ShieldAlert, DatabaseBackup, Sun, Moon, LogOut, SkipForward, X, HardDrive, Cloud, Lock, RefreshCcw, Crown, ChevronRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { useTheme } from '../context/ThemeContext';
+import { listCloudBackups, restoreFromCloudBackup, type BackupRecord } from '../services/cloudBackupService';
 
 export default function Onboarding() {
     const { businessId, isDeveloper } = useAuth();
@@ -16,6 +19,7 @@ export default function Onboarding() {
     const { isSqliteLocalEnabled, isMongoLocalEnabled, mongoIp } = useLocalServerStore();
     const { addNotification } = useNotificationStore();
     const { theme, toggleTheme } = useTheme();
+    const { features } = useConfig();
 
     // Setup Wizard Steps
     const [step, setStep] = useState<1 | 3>(1); // 1 = Review, 3 = Initializing progress
@@ -40,6 +44,13 @@ export default function Onboarding() {
     const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
     const [isRestoring, setIsRestoring] = useState(false);
     const restoreFileInputRef = useRef<HTMLInputElement | null>(null);
+
+    // Restore Source Modal states
+    const [showRestoreSourceModal, setShowRestoreSourceModal] = useState(false);
+    const [cloudBackups, setCloudBackups] = useState<BackupRecord[]>([]);
+    const [isLoadingCloudBackups, setIsLoadingCloudBackups] = useState(false);
+    const [cloudRestoreInProgress, setCloudRestoreInProgress] = useState<string | null>(null);
+    const [showCloudList, setShowCloudList] = useState(false);
 
     const handleRestoreFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files.length > 0) {
@@ -71,6 +82,47 @@ export default function Onboarding() {
             addNotification({
                 title: 'Restore Failed ❌',
                 message: err.message || 'Could not restore database file.',
+                type: 'error'
+            });
+        }
+    };
+
+    // Fetch cloud backups when the modal opens and feature is available
+    useEffect(() => {
+        if (showRestoreSourceModal && showCloudList && features?.cloudBackupStorage && businessId) {
+            const fetchBackups = async () => {
+                setIsLoadingCloudBackups(true);
+                try {
+                    const backups = await listCloudBackups(businessId);
+                    setCloudBackups(backups);
+                } catch (err) {
+                    console.error('Failed to fetch cloud backups:', err);
+                    setCloudBackups([]);
+                } finally {
+                    setIsLoadingCloudBackups(false);
+                }
+            };
+            fetchBackups();
+        }
+    }, [showRestoreSourceModal, showCloudList, features?.cloudBackupStorage, businessId]);
+
+    const handleCloudRestore = async (record: BackupRecord) => {
+        setCloudRestoreInProgress(record.id);
+        try {
+            await restoreFromCloudBackup(record);
+            addNotification({
+                title: 'Database Restored! 🎉',
+                message: 'Restored from cloud backup. Reloading...',
+                type: 'success'
+            });
+            setTimeout(() => {
+                window.location.reload();
+            }, 2000);
+        } catch (err: any) {
+            setCloudRestoreInProgress(null);
+            addNotification({
+                title: 'Cloud Restore Failed ❌',
+                message: err.message || 'Could not restore from cloud backup.',
                 type: 'error'
             });
         }
@@ -563,11 +615,14 @@ export default function Onboarding() {
                                     <div className="bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-neutral-800 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
                                         <div className="text-left space-y-1">
                                             <h4 className="text-[10px] font-bold text-slate-900 dark:text-white uppercase tracking-wider">Device Changed?</h4>
-                                            <p className="text-[9px] text-slate-500 dark:text-neutral-400">Restore your local database backup file (.db).</p>
+                                            <p className="text-[9px] text-slate-500 dark:text-neutral-400">Restore your database from local file or cloud backup.</p>
                                         </div>
                                         <button
                                             type="button"
-                                            onClick={() => restoreFileInputRef.current?.click()}
+                                            onClick={() => {
+                                                setShowRestoreSourceModal(true);
+                                                setShowCloudList(false);
+                                            }}
                                             className="px-4 py-2 bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-900 dark:text-white font-bold rounded-xl text-[10px] uppercase tracking-wider border border-slate-200 dark:border-neutral-800 transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer shrink-0"
                                         >
                                             <DatabaseBackup size={12} />
@@ -675,6 +730,215 @@ export default function Onboarding() {
                 confirmText={isRestoring ? "Restoring..." : "Yes, Restore"}
                 cancelText="Cancel"
             />
+
+            {/* ───── Restore Source Selection Modal ───── */}
+            {showRestoreSourceModal && createPortal(
+                <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
+                    {/* Backdrop */}
+                    <div
+                        className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+                        onClick={() => {
+                            if (!cloudRestoreInProgress && !isRestoring) {
+                                setShowRestoreSourceModal(false);
+                                setShowCloudList(false);
+                            }
+                        }}
+                    />
+
+                    {/* Modal Card */}
+                    <div className="relative w-full max-w-md bg-white dark:bg-[#121214] border border-slate-200 dark:border-neutral-800 rounded-3xl shadow-2xl animate-in zoom-in-95 fade-in duration-300 overflow-hidden">
+                        {/* Header */}
+                        <div className="flex items-center justify-between p-5 pb-0">
+                            <div className="flex items-center gap-3">
+                                <div
+                                    className="size-10 rounded-xl flex items-center justify-center border"
+                                    style={{
+                                        borderColor: `${selectedColor}40`,
+                                        backgroundColor: `${selectedColor}10`,
+                                    }}
+                                >
+                                    <DatabaseBackup size={18} style={{ color: selectedColor }} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">Restore Database</h3>
+                                    <p className="text-[9px] text-slate-500 dark:text-neutral-400 font-semibold mt-0.5">Choose where to restore from</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (!cloudRestoreInProgress && !isRestoring) {
+                                        setShowRestoreSourceModal(false);
+                                        setShowCloudList(false);
+                                    }
+                                }}
+                                className="size-8 rounded-xl flex items-center justify-center hover:bg-slate-100 dark:hover:bg-neutral-800 transition-all cursor-pointer text-slate-400 dark:text-neutral-500 hover:text-slate-900 dark:hover:text-white"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        {/* Body */}
+                        <div className="p-5 space-y-3">
+                            {/* Option 1: Local File */}
+                            <button
+                                type="button"
+                                disabled={isRestoring}
+                                onClick={() => {
+                                    setShowRestoreSourceModal(false);
+                                    setShowCloudList(false);
+                                    restoreFileInputRef.current?.click();
+                                }}
+                                className="w-full flex items-center justify-between p-4 rounded-2xl border border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900/60 hover:bg-slate-100 dark:hover:bg-neutral-800/80 hover:border-slate-300 dark:hover:border-neutral-700 transition-all text-left group cursor-pointer active:scale-[0.98]"
+                            >
+                                <div className="flex items-center gap-3">
+                                    <div className="size-10 rounded-xl bg-slate-200 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300 flex items-center justify-center shrink-0 group-hover:bg-slate-300 dark:group-hover:bg-neutral-700 transition-all">
+                                        <HardDrive size={16} />
+                                    </div>
+                                    <div>
+                                        <p className="text-[11px] font-black text-slate-900 dark:text-white uppercase tracking-wider leading-none">Local File</p>
+                                        <p className="text-[9px] text-slate-500 dark:text-neutral-400 font-medium mt-1">Select a .db backup file from your device</p>
+                                    </div>
+                                </div>
+                                <ChevronRight size={14} className="text-slate-400 dark:text-neutral-500 group-hover:text-slate-700 dark:group-hover:text-white transition-all group-hover:translate-x-0.5" />
+                            </button>
+
+                            {/* Option 2: Flowsaas Cloud Backup */}
+                            {features?.cloudBackupStorage ? (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowCloudList(!showCloudList)}
+                                        className="w-full flex items-center justify-between p-4 rounded-2xl border transition-all text-left group cursor-pointer active:scale-[0.98]"
+                                        style={{
+                                            borderColor: showCloudList ? `${selectedColor}40` : undefined,
+                                            backgroundColor: showCloudList ? `${selectedColor}08` : undefined,
+                                        }}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <div
+                                                className="size-10 rounded-xl flex items-center justify-center shrink-0 transition-all"
+                                                style={{
+                                                    backgroundColor: `${selectedColor}15`,
+                                                    color: selectedColor,
+                                                }}
+                                            >
+                                                <Cloud size={16} />
+                                            </div>
+                                            <div>
+                                                <p className="text-[11px] font-black text-slate-900 dark:text-white uppercase tracking-wider leading-none">Flowsaas Cloud Backup</p>
+                                                <p className="text-[9px] text-slate-500 dark:text-neutral-400 font-medium mt-1">Restore from your cloud backups</p>
+                                            </div>
+                                        </div>
+                                        <ChevronRight
+                                            size={14}
+                                            className={`transition-all ${showCloudList ? 'rotate-90' : ''}`}
+                                            style={{ color: showCloudList ? selectedColor : undefined }}
+                                        />
+                                    </button>
+
+                                    {/* Cloud Backups List (expandable) */}
+                                    {showCloudList && (
+                                        <div className="animate-in slide-in-from-top-2 fade-in duration-200 ml-2 pl-4 border-l-2 space-y-2" style={{ borderColor: `${selectedColor}30` }}>
+                                            {isLoadingCloudBackups ? (
+                                                <div className="py-6 flex flex-col items-center justify-center gap-2">
+                                                    <RefreshCcw size={16} className="animate-spin" style={{ color: selectedColor }} />
+                                                    <span className="text-[9px] font-black text-slate-500 dark:text-neutral-400 uppercase tracking-wider">Loading cloud backups...</span>
+                                                </div>
+                                            ) : cloudBackups.length === 0 ? (
+                                                <div className="py-6 text-center">
+                                                    <Cloud size={20} className="mx-auto mb-2 text-slate-300 dark:text-neutral-600" />
+                                                    <span className="text-[9px] font-black text-slate-500 dark:text-neutral-400 uppercase tracking-wider block">No cloud backups found</span>
+                                                    <p className="text-[8px] text-slate-400 dark:text-neutral-500 mt-1">Create a backup from the settings panel first.</p>
+                                                </div>
+                                            ) : (
+                                                <div className="space-y-1.5 max-h-[200px] overflow-y-auto pr-1">
+                                                    {cloudBackups.map((rec) => {
+                                                        const sizeKB = (rec.fileSize / 1024).toFixed(1);
+                                                        let formattedDate = 'Pending...';
+                                                        if (rec.createdAt) {
+                                                            const d = rec.createdAt.toDate();
+                                                            const pad = (n: number) => String(n).padStart(2, '0');
+                                                            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                                                            formattedDate = `${pad(d.getDate())} ${months[d.getMonth()]} ${d.getFullYear()} - ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                                                        }
+                                                        const isRestoringThis = cloudRestoreInProgress === rec.id;
+                                                        return (
+                                                            <div key={rec.id} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-neutral-900/60 border border-slate-200/70 dark:border-neutral-800/50 hover:border-slate-300 dark:hover:border-neutral-700 transition-all">
+                                                                <div className="space-y-0.5 max-w-[60%]">
+                                                                    <p className="text-[10px] font-bold text-slate-900 dark:text-white truncate uppercase tracking-tight">{rec.fileName}</p>
+                                                                    <div className="flex items-center gap-1.5 text-[8px] text-slate-500 dark:text-neutral-400 font-medium">
+                                                                        <span>{formattedDate}</span>
+                                                                        <span className="size-1 rounded-full bg-slate-300 dark:bg-neutral-600" />
+                                                                        <span>{sizeKB} KB</span>
+                                                                    </div>
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={!!cloudRestoreInProgress}
+                                                                    onClick={() => handleCloudRestore(rec)}
+                                                                    className="px-3 py-1.5 text-[8px] font-black uppercase rounded-lg transition-all cursor-pointer hover:scale-105 active:scale-95 shrink-0 flex items-center gap-1.5 disabled:opacity-50"
+                                                                    style={{
+                                                                        backgroundColor: `${selectedColor}15`,
+                                                                        color: selectedColor,
+                                                                        borderWidth: '1px',
+                                                                        borderColor: `${selectedColor}30`,
+                                                                    }}
+                                                                >
+                                                                    {isRestoringThis ? (
+                                                                        <><RefreshCcw size={10} className="animate-spin" /> Restoring...</>
+                                                                    ) : (
+                                                                        'Restore'
+                                                                    )}
+                                                                </button>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </>
+                            ) : (
+                                /* Locked: Plan upgrade required */
+                                <div className="w-full p-4 rounded-2xl border border-slate-200 dark:border-neutral-800 bg-slate-50/60 dark:bg-neutral-900/30 text-left select-none">
+                                    <div className="flex items-center gap-3">
+                                        <div className="size-10 rounded-xl bg-slate-200/60 dark:bg-neutral-800/60 text-slate-400 dark:text-neutral-500 flex items-center justify-center shrink-0">
+                                            <Lock size={16} />
+                                        </div>
+                                        <div className="flex-1">
+                                            <p className="text-[11px] font-black text-slate-400 dark:text-neutral-500 uppercase tracking-wider leading-none">Flowsaas Cloud Backup</p>
+                                            <p className="text-[9px] text-slate-400 dark:text-neutral-500 font-medium mt-1">Not available in your current plan</p>
+                                        </div>
+                                    </div>
+                                    <div className="mt-3 p-3 rounded-xl bg-gradient-to-r from-amber-500/10 via-yellow-500/10 to-amber-500/10 border border-amber-500/20 flex items-center gap-2.5">
+                                        <Crown size={14} className="text-amber-500 shrink-0" />
+                                        <p className="text-[9px] text-amber-700 dark:text-amber-400 font-bold leading-relaxed">
+                                            Upgrade your plan to <span className="font-black uppercase">Premium</span> to unlock Flowsaas Cloud Backups for seamless cloud restore.
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Footer */}
+                        <div className="px-5 pb-5">
+                            <button
+                                type="button"
+                                disabled={!!cloudRestoreInProgress || isRestoring}
+                                onClick={() => {
+                                    setShowRestoreSourceModal(false);
+                                    setShowCloudList(false);
+                                }}
+                                className="w-full py-3 rounded-xl border border-slate-200 dark:border-neutral-800 bg-slate-100 dark:bg-neutral-900 hover:bg-slate-200 dark:hover:bg-neutral-800 text-slate-700 dark:text-neutral-300 font-black text-[10px] uppercase tracking-widest transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
         </div>
     );
 }

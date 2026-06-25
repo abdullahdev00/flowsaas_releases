@@ -229,7 +229,7 @@ await debugSqlite("DELETE FROM orders")
 
 ## 💾 How to Download / Export the .db Database File
 
-Depending on which environment you are using the app in, you can download the local SQLite database file (`hafizsons_pos_db.db`) using the following methods:
+Depending on which environment you are using the app in, you can download the local SQLite database file (`flowsaas_pos_db.db`) using the following methods:
 
 ### 1. Directly from the UI (Web / PWA / Electron)
 1. Open the **Server Configuration** modal (click the database gear/icon).
@@ -245,7 +245,7 @@ If you prefer using the browser console:
    ```javascript
    await downloadDatabase()
    ```
-4. The file `hafizsons_pos_db.db` will download immediately.
+4. The file `flowsaas_pos_db.db` will download immediately.
 
 ### 3. On Android (APK / Device / Emulator)
 Since Android stores native SQLite databases inside the application's private sandbox, you can extract it via ADB/Android Studio:
@@ -254,7 +254,7 @@ Since Android stores native SQLite databases inside the application's private sa
 3. Open the **Device File Explorer** panel (located in the bottom-right sidebar, or go to `View -> Tool Windows -> Device File Explorer`).
 4. Navigate to the following directory:
    `/data/data/com.techdine.pos/databases/`  *(or matching package name, e.g. `com.techdine.flowsaas`)*
-5. Find the file named **`hafizsons_pos_db`** (and companion files `-wal`/`-journal` if they exist).
+5. Find the file named **`flowsaas_pos_db`** (and companion files `-wal`/`-journal` if they exist).
 6. Right-click the file, select **Save As...**, and save it to your computer.
 7. Open the saved file using any SQLite browser (e.g. **DB Browser for SQLite**).
 

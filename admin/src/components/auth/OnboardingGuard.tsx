@@ -41,12 +41,14 @@ export default function OnboardingGuard({ children }: { children: React.ReactNod
     const isSuperAdmin = role?.toLowerCase() === 'superadmin';
     const hasNoBranches = branches.length === 0;
 
-    // Developers can skip onboarding even if they have no branches
+    const isLocalhost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
     if (user && isSuperAdmin && hasNoBranches && !isDeveloper && location.pathname !== '/onboarding') {
         return <Navigate to="/onboarding" replace />;
     }
 
-    if (user && (!isSuperAdmin || !hasNoBranches || isDeveloper) && location.pathname === '/onboarding') {
+    // On localhost, allow superadmins to manually navigate to onboarding (for dev/testing)
+    if (user && (!isSuperAdmin || !hasNoBranches || isDeveloper) && location.pathname === '/onboarding' && !isLocalhost) {
         return <Navigate to="/" replace />;
     }
 

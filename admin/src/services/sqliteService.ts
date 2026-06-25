@@ -38,7 +38,7 @@ class SqliteService {
                     await this.sqliteConnection.initWebStore();
                 }
 
-                const dbName = 'hafizsons_pos_db';
+                const dbName = 'flowsaas_pos_db';
                 const encrypted = false;
                 const mode = 'no-encryption';
                 const version = 1;
@@ -138,7 +138,7 @@ class SqliteService {
     async saveToStore(): Promise<void> {
         if (Capacitor.getPlatform() === 'web' && this.sqliteConnection) {
             try {
-                await this.sqliteConnection.saveToStore('hafizsons_pos_db');
+                await this.sqliteConnection.saveToStore('flowsaas_pos_db');
                 console.log('SQLite database saved to Web Store (IndexedDB) successfully.');
             } catch (error) {
                 console.error('Failed to save SQLite database to Web Store:', error);
@@ -186,9 +186,33 @@ class SqliteService {
         });
     }
 
+    async clearAllTables(): Promise<void> {
+        return this.enqueue(async () => {
+            const db = this.getDb();
+            const tables = [
+                'admins', 'analyticsvaults', 'branches', 'categories',
+                'clientconfigs', 'companies', 'counters', 'coupons',
+                'customers', 'deals', 'expenses', 'financeaccounts',
+                'financetransactions', 'inventories', 'inventoryhistories',
+                'kitchensections', 'ledgersettlements', 'orders', 'products',
+                'receiptsettings', 'restaurantsettings', 'securityconfigs',
+                'staffattendances', 'suppliers', 'suppliertransactions', 'tables',
+            ];
+            const statements = tables.map(t => `DELETE FROM ${t};`).join('\n');
+            try {
+                await db.execute(statements);
+                await this.saveToStore();
+                console.log('SQLite: All tables cleared successfully.');
+            } catch (error) {
+                console.error('Failed to clear all SQLite tables:', error);
+                throw error;
+            }
+        });
+    }
+
     async close(): Promise<void> {
         try {
-            const dbName = 'hafizsons_pos_db';
+            const dbName = 'flowsaas_pos_db';
             const readOnly = false;
             if (this.dbInstance) {
                 try {
@@ -244,7 +268,7 @@ class SqliteService {
                         const base64Data = window.btoa(binary);
 
                         // 3. Write base64 to DB path
-                        const dbPath = '/data/data/com.techdine./databases/hafizsons_pos_dbSQLite.db';
+                        const dbPath = '/data/data/com.techdine.flowsaas/databases/flowsaas_pos_dbSQLite.db';
                         await Filesystem.writeFile({
                             path: dbPath,
                             data: base64Data
@@ -285,11 +309,11 @@ class SqliteService {
                                     const tx = db.transaction(['databases'], 'readwrite');
                                     const store = tx.objectStore('databases');
 
-                                    // Get keys to find correct key matching 'hafizsons_pos_db'
+                                    // Get keys to find correct key matching 'flowsaas_pos_db'
                                     const getKeysReq = store.getAllKeys();
                                     getKeysReq.onsuccess = (keyEv: any) => {
                                         const keys = keyEv.target.result || [];
-                                        const matchingKey = keys.find((k: string) => k.includes('hafizsons_pos_db')) || 'hafizsons_pos_db';
+                                        const matchingKey = keys.find((k: string) => k.includes('flowsaas_pos_db')) || 'flowsaas_pos_db';
 
                                         const uint8Array = new Uint8Array(arrayBuffer);
                                         const putReq = store.put(uint8Array, matchingKey);
@@ -331,6 +355,199 @@ class SqliteService {
             reader.readAsArrayBuffer(file);
         });
     }
+
+    async getDatabaseBlob(): Promise<Blob> {
+        const platform = Capacitor.getPlatform();
+
+        if (platform !== 'web') {
+            try {
+                const dbPath = '/data/data/com.techdine.flowsaas/databases/flowsaas_pos_dbSQLite.db';
+                const readResult = await Filesystem.readFile({
+                    path: dbPath
+                });
+                const base64Data = readResult.data;
+                const response = await fetch(`data:application/x-sqlite3;base64,${base64Data}`);
+                return await response.blob();
+            } catch (err: any) {
+                console.error("Error reading native database for cloud upload:", err);
+                throw err;
+            }
+        }
+
+        return new Promise((resolve, reject) => {
+            const dbNames = ['sqlite_db', 'jeepSqliteStore'];
+            let currentIndex = 0;
+
+            const tryOpen = () => {
+                if (currentIndex >= dbNames.length) {
+                    reject(new Error("Database store not found"));
+                    return;
+                }
+                const name = dbNames[currentIndex];
+                const request = indexedDB.open(name);
+
+                request.onerror = () => {
+                    currentIndex++;
+                    tryOpen();
+                };
+
+                request.onsuccess = (e: any) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains('databases')) {
+                        db.close();
+                        currentIndex++;
+                        tryOpen();
+                        return;
+                    }
+
+                    try {
+                        const tx = db.transaction(['databases'], 'readonly');
+                        const store = tx.objectStore('databases');
+                        const getKeysReq = store.getAllKeys();
+
+                        getKeysReq.onsuccess = (ev: any) => {
+                            const keys = ev.target.result || [];
+                            const matchingKey = keys.find((k: string) => k.includes('flowsaas_pos_db'));
+
+                            if (!matchingKey) {
+                                db.close();
+                                currentIndex++;
+                                tryOpen();
+                                return;
+                            }
+
+                            const getDataReq = store.get(matchingKey);
+                            getDataReq.onsuccess = (dataEv: any) => {
+                                const data = dataEv.target.result;
+                                db.close();
+                                if (data) {
+                                    const bytes = data.buffer || data;
+                                    resolve(new Blob([bytes], { type: 'application/x-sqlite3' }));
+                                } else {
+                                    reject(new Error("Database content is empty"));
+                                }
+                            };
+
+                            getDataReq.onerror = () => {
+                                db.close();
+                                reject(new Error("Failed to get database data"));
+                            };
+                        };
+
+                        getKeysReq.onerror = () => {
+                            db.close();
+                            currentIndex++;
+                            tryOpen();
+                        };
+                    } catch (err) {
+                        db.close();
+                        currentIndex++;
+                        tryOpen();
+                    }
+                };
+            };
+
+            tryOpen();
+        });
+    }
+
+    async downloadDatabaseOnly(): Promise<void> {
+        const platform = Capacitor.getPlatform();
+
+        if (platform !== 'web') {
+            try {
+                const dbPath = '/data/data/com.techdine.flowsaas/databases/flowsaas_pos_dbSQLite.db';
+                const readResult = await Filesystem.readFile({
+                    path: dbPath
+                });
+
+                const tempFileName = 'flowsaas_pos_db.db';
+                await Filesystem.writeFile({
+                    path: tempFileName,
+                    data: readResult.data,
+                    directory: Directory.Documents
+                });
+                console.log("Database file saved to Documents successfully!");
+            } catch (err: any) {
+                console.error("Native Database Download Error:", err);
+                throw err;
+            }
+            return;
+        }
+
+        try {
+            const blob = await this.getDatabaseBlob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'flowsaas_pos_db.db';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        } catch (err) {
+            console.error("Web Database Download Error:", err);
+            throw err;
+        }
+    }
+
+    async shareDatabaseOnly(): Promise<void> {
+        const platform = Capacitor.getPlatform();
+
+        if (platform !== 'web') {
+            try {
+                const dbPath = '/data/data/com.techdine.flowsaas/databases/flowsaas_pos_dbSQLite.db';
+                const readResult = await Filesystem.readFile({
+                    path: dbPath
+                });
+
+                const tempFileName = 'flowsaas_pos_db.db';
+                const writeResult = await Filesystem.writeFile({
+                    path: tempFileName,
+                    data: readResult.data,
+                    directory: Directory.Cache
+                });
+
+                await Share.share({
+                    title: 'Flowsaas Database Backup',
+                    url: writeResult.uri,
+                    dialogTitle: 'Save or Share Database Backup'
+                });
+
+                setTimeout(async () => {
+                    await Filesystem.deleteFile({
+                        path: tempFileName,
+                        directory: Directory.Cache
+                    }).catch(e => console.warn("Failed to delete temp file:", e));
+                }, 10000);
+            } catch (err: any) {
+                console.error("Native Database Share Error:", err);
+                throw err;
+            }
+            return;
+        }
+
+        try {
+            const blob = await this.getDatabaseBlob();
+            const dbFile = new File([blob], 'flowsaas_pos_db.txt', { type: 'text/plain' });
+
+            if (navigator.share && navigator.canShare && navigator.canShare({ files: [dbFile] })) {
+                await navigator.share({
+                    title: 'Flowsaas Database Backup',
+                    text: 'Here is the SQLite database backup file.',
+                    files: [dbFile]
+                });
+            } else {
+                throw new Error("Web sharing is not supported on this browser or file type.");
+            }
+        } catch (err: any) {
+            console.warn("Web Share Error:", err);
+            if (err.name === 'AbortError' || err.message?.includes('share operation was aborted') || err.message?.includes('cancelled')) {
+                throw new Error("Share operation was cancelled.");
+            }
+            throw err;
+        }
+    }
 }
 
 export const sqliteService = new SqliteService();
@@ -362,12 +579,19 @@ if (typeof window !== 'undefined') {
         }
     };
 
+    (window as any).downloadDatabaseOnly = async () => {
+        return sqliteService.downloadDatabaseOnly();
+    };
+    (window as any).shareDatabaseOnly = async () => {
+        return sqliteService.shareDatabaseOnly();
+    };
+
     (window as any).downloadDatabase = async () => {
         const platform = Capacitor.getPlatform();
 
         if (platform !== 'web') {
             try {
-                const dbPath = '/data/data/com.techdine.flowsaas/databases/hafizsons_pos_dbSQLite.db';
+                const dbPath = '/data/data/com.techdine.flowsaas/databases/flowsaas_pos_dbSQLite.db';
 
                 // 1. Read the native database file as base64
                 const readResult = await Filesystem.readFile({
@@ -375,7 +599,7 @@ if (typeof window !== 'undefined') {
                 });
 
                 // 2. Write it to a temporary file in the app's cache
-                const tempFileName = 'hafizsons_pos_db.db';
+                const tempFileName = 'flowsaas_pos_db.db';
                 const writeResult = await Filesystem.writeFile({
                     path: tempFileName,
                     data: readResult.data,
@@ -384,7 +608,7 @@ if (typeof window !== 'undefined') {
 
                 // 3. Open the native Share dialog to let user save/share it
                 await Share.share({
-                    title: 'Hafizsons Database Backup',
+                    title: 'Flowsaas Database Backup',
                     url: writeResult.uri,
                     dialogTitle: 'Save or Share Database Backup'
                 });
@@ -406,97 +630,22 @@ if (typeof window !== 'undefined') {
             }
         }
 
-        return new Promise((resolve, reject) => {
-            const dbNames = ['sqlite_db', 'jeepSqliteStore'];
-            let currentIndex = 0;
-
-            const tryOpen = () => {
-                if (currentIndex >= dbNames.length) {
-                    console.error("Could not find SQLite IndexedDB store.");
-                    reject(new Error("Database store not found"));
-                    return;
-                }
-                const name = dbNames[currentIndex];
-                const request = indexedDB.open(name);
-
-                request.onerror = () => {
-                    currentIndex++;
-                    tryOpen();
-                };
-
-                request.onsuccess = (e: any) => {
-                    const db = e.target.result;
-                    if (!db.objectStoreNames.contains('databases')) {
-                        db.close();
-                        currentIndex++;
-                        tryOpen();
-                        return;
-                    }
-
-                    try {
-                        const tx = db.transaction(['databases'], 'readonly');
-                        const store = tx.objectStore('databases');
-                        const getKeysReq = store.getAllKeys();
-
-                        getKeysReq.onsuccess = (ev: any) => {
-                            const keys = ev.target.result || [];
-                            console.log("Found IndexedDB database keys:", keys);
-                            const matchingKey = keys.find((k: string) => k.includes('hafizsons_pos_db'));
-
-                            if (!matchingKey) {
-                                console.error("No key matching 'hafizsons_pos_db' found. Keys:", keys);
-                                db.close();
-                                currentIndex++;
-                                tryOpen();
-                                return;
-                            }
-
-                            console.log("Attempting to get data for key:", matchingKey);
-                            const getDataReq = store.get(matchingKey);
-
-                            getDataReq.onsuccess = (dataEv: any) => {
-                                const data = dataEv.target.result;
-                                db.close();
-                                if (data) {
-                                    const bytes = data.buffer || data;
-                                    const blob = new Blob([bytes], { type: 'application/x-sqlite3' });
-                                    const url = URL.createObjectURL(blob);
-                                    const a = document.createElement('a');
-                                    a.href = url;
-                                    a.download = 'hafizsons_pos_db.db';
-                                    document.body.appendChild(a);
-                                    a.click();
-                                    document.body.removeChild(a);
-                                    URL.revokeObjectURL(url);
-                                    console.log("Database file (hafizsons_pos_db.db) downloaded successfully!");
-                                    resolve(true);
-                                } else {
-                                    console.error(`Database data for key '${matchingKey}' is empty.`);
-                                    reject(new Error("Database content is empty"));
-                                }
-                            };
-
-                            getDataReq.onerror = () => {
-                                db.close();
-                                reject(new Error("Failed to get data for key: " + matchingKey));
-                            };
-                        };
-
-                        getKeysReq.onerror = () => {
-                            db.close();
-                            currentIndex++;
-                            tryOpen();
-                        };
-                    } catch (err) {
-                        db.close();
-                        currentIndex++;
-                        tryOpen();
-                    }
-                };
-            };
-
-            tryOpen();
-        });
+        try {
+            const blob = await sqliteService.getDatabaseBlob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'flowsaas_pos_db.db';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            console.log("Database file (flowsaas_pos_db.db) downloaded successfully!");
+            return true;
+        } catch (err) {
+            console.error("Web Database Download Error:", err);
+            throw err;
+        }
     };
 }
 

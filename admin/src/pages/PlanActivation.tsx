@@ -64,7 +64,9 @@ const AVAILABLE_PERMISSIONS = [
     'staff',
     'suppliers',
     'tables',
-    'tax-management'
+    'tax-management',
+    'cloud-backup',
+    'cloud-backup-storage'
 ];
 
 export default function PlanActivation() {
@@ -141,6 +143,7 @@ export default function PlanActivation() {
         businessType: 'restaurant',
         features: {
             cloudBackup: false,
+            cloudBackupStorage: false,
             defaultProtocol: '',
             sqliteProtocolAllowed: true,
             mongoProtocolAllowed: true,
@@ -269,6 +272,7 @@ export default function PlanActivation() {
                     businessType: planData.businessType || 'restaurant',
                     features: {
                         cloudBackup: false,
+                        cloudBackupStorage: false,
                         defaultProtocol: '',
                         sqliteProtocolAllowed: true,
                         mongoProtocolAllowed: true,
@@ -292,6 +296,7 @@ export default function PlanActivation() {
                     businessType: 'restaurant',
                     features: {
                         cloudBackup: false,
+                        cloudBackupStorage: false,
                         defaultProtocol: '',
                         sqliteProtocolAllowed: true,
                         mongoProtocolAllowed: true,
@@ -917,6 +922,7 @@ export default function PlanActivation() {
                 businessType: 'restaurant',
                 features: {
                     cloudBackup: planType === 'premium' ? true : false,
+                    cloudBackupStorage: planType === 'premium' ? true : false,
                     defaultProtocol: defaultProtocol || undefined
                 },
                 createdAt: serverTimestamp(),
@@ -1415,6 +1421,26 @@ export default function PlanActivation() {
                                     </div>
                                     <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.cloudBackup ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
                                         {planForm.features?.cloudBackup && <Check size={8} strokeWidth={4} />}
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setPlanForm(prev => ({
+                                        ...prev,
+                                        features: {
+                                            ...prev.features,
+                                            cloudBackupStorage: !prev.features?.cloudBackupStorage
+                                        }
+                                    }))}
+                                    className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${planForm.features?.cloudBackupStorage ? 'bg-primary/10 border-primary/30 text-primary shadow-[inset_0_0_15px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
+                                >
+                                    <div className="max-w-[85%]">
+                                        <p className="text-[9px] font-black uppercase tracking-tight">Firebase Storage Backup</p>
+                                        <p className="text-[7px] font-medium opacity-50 truncate">Upload SQLite .db files manually</p>
+                                    </div>
+                                    <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.cloudBackupStorage ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
+                                        {planForm.features?.cloudBackupStorage && <Check size={8} strokeWidth={4} />}
                                     </div>
                                 </button>
 
