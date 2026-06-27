@@ -95,8 +95,6 @@ const PosHeader: FC<PosHeaderProps> = memo(({
     activeOrdersCount,
     isFullScreen,
     setIsFullScreen,
-    isDetailsHidden,
-    setIsDetailsHidden,
     stationConfig,
     onOpenSettings,
     restaurantSettings,

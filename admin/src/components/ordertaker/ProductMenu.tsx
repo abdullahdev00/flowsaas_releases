@@ -10,7 +10,7 @@ interface ProductMenuProps {
     selectedCategory: string;
     setSelectedCategory: (id: string) => void;
     filteredItems: MenuItem[];
-    addToCart: (item: MenuItem) => void;
+    addToCart: (item: MenuItem, variant?: any, flavor?: any, quantity?: number, clearSearch?: boolean) => void;
     hideCategories?: boolean;
     itemCardDesign?: 'classic' | 'modern' | 'compact' | 'text';
     gridColumns?: number;

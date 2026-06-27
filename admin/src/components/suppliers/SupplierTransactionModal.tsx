@@ -7,6 +7,7 @@ import { uploadToFirebase } from '../../utils/firebaseStorage';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import axios from 'axios';
 import { useAuth } from '../../context/AuthContext';
+import { usePlan } from '../../context/PlanContext';
 
 interface Supplier {
     id: string;
@@ -41,6 +42,7 @@ export default function SupplierTransactionModal({
     editingTransaction 
 }: SupplierTransactionModalProps) {
     const { businessId, isFirebaseLegacy } = useAuth();
+    const { plan } = usePlan();
     const [amount, setAmount] = useState(editingTransaction?.amount.toString() || '');
     const [description, setDescription] = useState(editingTransaction?.description || '');
     const [txnDate, setTxnDate] = useState(
@@ -74,7 +76,8 @@ export default function SupplierTransactionModal({
     // Check if firebase storage is configured (has a valid bucket name)
     const isStorageEnabled = !!storage.app.options.storageBucket && 
                             storage.app.options.storageBucket !== '' && 
-                            !storage.app.options.storageBucket.includes('techdine-app');
+                            !storage.app.options.storageBucket.includes('techdine-app') &&
+                            !!plan?.features?.cloudBackupStorage;
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();

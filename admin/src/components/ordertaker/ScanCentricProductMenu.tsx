@@ -6,7 +6,7 @@ import type { MenuItem } from './types';
 
 interface ScanCentricProductMenuProps {
     filteredItems: MenuItem[];
-    addToCart: (item: MenuItem) => void;
+    addToCart: (item: MenuItem, variant?: any, flavor?: any, quantity?: number, clearSearch?: boolean) => void;
     selectedPartner?: any | null;
     cart?: any[];
     updateQuantity?: (key: string, delta: number) => void;
@@ -121,11 +121,7 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                     if (matchingCartItem && updateQuantity) {
                         updateQuantity(getCartItemKey(matchingCartItem), 1);
                     } else {
-                        // Preserve search query — addToCart clears it in scanCentricMode,
-                        // but Ctrl+Arrow shortcuts should keep the search active
-                        const savedQuery = searchQuery;
-                        addToCart(item);
-                        setTimeout(() => setSearchQuery(savedQuery), 0);
+                        addToCart(item, undefined, undefined, 1, false);
                     }
                 }
             } else if (e.ctrlKey && e.key === 'ArrowLeft') {

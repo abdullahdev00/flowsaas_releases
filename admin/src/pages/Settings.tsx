@@ -1844,9 +1844,8 @@ export default function Settings() {
                             type="text"
                             value={settings.restaurantName || ''}
                             onChange={(e) => setSettings({ ...settings, restaurantName: e.target.value })}
-                            className={`w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm ${selectedBranch ? 'opacity-50 cursor-not-allowed' : ''}`}
+                            className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             placeholder="e.g. Hafiz Sons"
-                            disabled={!!selectedBranch}
                         />
                     </div>
 

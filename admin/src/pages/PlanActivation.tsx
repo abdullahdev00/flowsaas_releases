@@ -1094,7 +1094,9 @@ export default function PlanActivation() {
                 defaultProtocol: '',
                 branchName: 'Main Branch',
                 branchAddress: 'Main Branch Address',
-                branchPhone: '+92 300 0000000'
+                branchPhone: '+92 300 0000000',
+                businessType: 'restaurant',
+                defaultOrderStatus: 'pending'
             });
         } catch (err: any) {
             console.error("Client registration error:", err);
@@ -1476,8 +1478,8 @@ export default function PlanActivation() {
                                     className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${planForm.features?.cloudBackupStorage ? 'bg-primary/10 border-primary/30 text-primary shadow-[inset_0_0_15px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
                                 >
                                     <div className="max-w-[85%]">
-                                        <p className="text-[9px] font-black uppercase tracking-tight">Firebase Storage Backup</p>
-                                        <p className="text-[7px] font-medium opacity-50 truncate">Upload SQLite .db files manually</p>
+                                        <p className="text-[9px] font-black uppercase tracking-tight">Firebase Cloud Storage</p>
+                                        <p className="text-[7px] font-medium opacity-50 truncate">Upload product images & supplier documents/PDFs</p>
                                     </div>
                                     <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.cloudBackupStorage ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
                                         {planForm.features?.cloudBackupStorage && <Check size={8} strokeWidth={4} />}

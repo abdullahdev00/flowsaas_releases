@@ -1699,7 +1699,7 @@ export default function OrderTaker() {
         setConfiguringDeal(null);
     }, [configuringDeal, getCartItemKey, addNotification, selectedPartner]);
 
-    const addToCart = useCallback((item: MenuItem, variant?: Variant, flavor?: Flavor, quantity: number = 1) => {
+    const addToCart = useCallback((item: MenuItem, variant?: Variant, flavor?: Flavor, quantity: number = 1, clearSearch: boolean = true) => {
         // Enforce branch selection: Cannot add items if "All" branch is selected
         if (!activeBranchId || activeBranchId === 'all') {
             setAlertModal({
@@ -1841,7 +1841,7 @@ export default function OrderTaker() {
             return [...prev, newItem];
         });
 
-        if (features.scanCentricMode) {
+        if (features.scanCentricMode && clearSearch) {
             setSearchQuery('');
         }
     }, [role, variantSelectionItem, customizingItem, configuringDeal, isDynamicDeal, getCartItemKey, addNotification, selectedPartner, activeBranchId, stationConfig, features.scanCentricMode, setSearchQuery]);

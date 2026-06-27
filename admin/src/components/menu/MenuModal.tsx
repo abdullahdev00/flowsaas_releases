@@ -4,6 +4,7 @@ import { collection, addDoc, updateDoc, doc, serverTimestamp, query, getDocs, or
 import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, ScrollText, Link } from 'lucide-react';
 import { uploadToFirebase } from '../../utils/firebaseStorage';
 import { useAuth } from '../../context/AuthContext';
+import { usePlan } from '../../context/PlanContext';
 import { useMenuStore } from '../../store/useMenuStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import axios from 'axios';
@@ -45,6 +46,7 @@ interface MenuModalProps {
 
 export default function MenuModal({ onClose, editingItem, categories, menuItems, onEditItem }: MenuModalProps) {
     const { activeBranchId, role, branchAccess, businessId } = useAuth();
+    const { plan } = usePlan();
     const isSuperAdmin = role === 'superadmin';
 
     const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -257,7 +259,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Auto-detect if storage is available
-    const isStorageAvailable = !!dynamicEnv.storageBucket && dynamicEnv.storageBucket.trim() !== '';
+    const isStorageAvailable = !!dynamicEnv.storageBucket && dynamicEnv.storageBucket.trim() !== '' && !!plan?.features?.cloudBackupStorage;
 
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (!isStorageAvailable) return;
