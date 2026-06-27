@@ -6,6 +6,8 @@ import {
     updateDoc
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
+import { usePlan } from '../context/PlanContext';
+import { getPageOverrides } from '../config/sidebarConfig';
 import { Plus, Tag } from 'lucide-react';
 
 import DealCard from '../components/deals/DealCard';
@@ -45,6 +47,8 @@ interface DealItem {
 }
 
 export default function Deals() {
+    const { plan } = usePlan();
+    const pageOverrides = getPageOverrides(plan?.businessType);
     const { searchQuery } = useSearch();
     const {
         deals,
@@ -296,8 +300,8 @@ export default function Deals() {
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-2">
                 <div>
-                    <h1 className="text-3xl md:text-4xl font-bold text-text-main mb-2 tracking-tight">Deals & Offers</h1>
-                    <p className="text-text-muted">Create bundle offers and discounted deals for your customers.</p>
+                    <h1 className="text-3xl md:text-4xl font-bold text-text-main mb-2 tracking-tight">{pageOverrides.deals.title}</h1>
+                    <p className="text-text-muted">{pageOverrides.deals.description}</p>
                 </div>
                 <button
                     onClick={() => {
@@ -307,7 +311,7 @@ export default function Deals() {
                     className="flex items-center gap-2 bg-primary text-black px-6 py-3 rounded-xl font-black text-sm uppercase tracking-widest shadow-lg shadow-primary/20 hover:scale-105 transition-all cursor-pointer"
                 >
                     <Plus className="mr-2" size={18} strokeWidth={3} />
-                    Create New Deal
+                    {pageOverrides.deals.buttonText || 'Create New Deal'}
                 </button>
             </div>
 
@@ -323,8 +327,8 @@ export default function Deals() {
                         <Tag className="w-10 h-10 text-text-muted" />
                     </div>
                     <div className="text-center">
-                        <h3 className="text-xl font-bold text-text-main">No deals found</h3>
-                        <p className="text-text-muted max-w-xs mx-auto">Start by creating your first promotional bundle.</p>
+                        <h3 className="text-xl font-bold text-text-main">{pageOverrides.deals.emptyTitle || 'No deals found'}</h3>
+                        <p className="text-text-muted max-w-xs mx-auto">{pageOverrides.deals.emptyDesc || 'Start by creating your first promotional bundle.'}</p>
                     </div>
                 </div>
             ) : (

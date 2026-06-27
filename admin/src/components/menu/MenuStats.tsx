@@ -1,5 +1,7 @@
 
 import { Utensils, Layers, CircleOff } from 'lucide-react';
+import { usePlan } from '../../context/PlanContext';
+import { getPageOverrides } from '../../config/sidebarConfig';
 
 interface MenuStatsProps {
     total: number;
@@ -12,12 +14,15 @@ interface MenuStatsProps {
 }
 
 export default function MenuStats({ total, categories, soldOut, isAnalyticsMode, onAnalyticsToggle, layout, onLayoutChange }: MenuStatsProps) {
+    const { plan } = usePlan();
+    const pageOverrides = getPageOverrides(plan?.businessType);
+
     return (
         <div className="flex flex-col gap-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
-                    <h1 className="text-xl md:text-2xl lg:text-4xl font-black text-text-main uppercase tracking-tight leading-none">Menu Management</h1>
-                    <p className="text-text-muted text-[10px] md:text-sm">Organize and manage your restaurant's culinary offerings.</p>
+                    <h1 className="text-xl md:text-2xl lg:text-4xl font-black text-text-main uppercase tracking-tight leading-none">{pageOverrides.menu.title}</h1>
+                    <p className="text-text-muted text-[10px] md:text-sm">{pageOverrides.menu.description}</p>
                 </div>
 
                 <div className="flex items-center gap-2">

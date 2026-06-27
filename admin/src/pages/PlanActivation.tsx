@@ -87,7 +87,9 @@ export default function PlanActivation() {
         defaultProtocol: '',
         branchName: 'Main Branch',
         branchAddress: 'Main Branch Address',
-        branchPhone: '+92 300 0000000'
+        branchPhone: '+92 300 0000000',
+        businessType: 'restaurant',
+        defaultOrderStatus: 'pending'
     });
     const [createLoading, setCreateLoading] = useState(false);
     const [createSuccess, setCreateSuccess] = useState<string | null>(null);
@@ -103,6 +105,7 @@ export default function PlanActivation() {
     // Document IDs / Existence Trackers
     const [planDocId, setPlanDocId] = useState<string | null>(null);
     const [configDocId, setConfigDocId] = useState<string | null>(null);
+    const [restDocId, setRestDocId] = useState<string | null>(null);
     const [businessExists, setBusinessExists] = useState(false);
 
     // Independent loading states
@@ -177,7 +180,8 @@ export default function PlanActivation() {
         vipProtocol: true,
         orderCutoff: true,
         localServer: true,
-        scanCentricMode: false
+        scanCentricMode: false,
+        defaultOrderStatus: 'pending'
     });
 
     // 5. Branch Plugins State
@@ -306,6 +310,21 @@ export default function PlanActivation() {
                 });
             }
 
+            // Fetch restaurantSettings defaultOrderStatus
+            const restQ = query(
+                collection(db, 'restaurantSettings'),
+                where('businessId', '==', cleanId),
+                limit(1)
+            );
+            const restSnap = await getDocs(restQ);
+            let defaultStatus = 'pending';
+            if (!restSnap.empty) {
+                setRestDocId(restSnap.docs[0].id);
+                defaultStatus = restSnap.docs[0].data().defaultOrderStatus || 'pending';
+            } else {
+                setRestDocId(null);
+            }
+
             // C. Fetch Configuration from clientConfigs
             const configQ = query(
                 collection(db, 'clientConfigs'),
@@ -340,7 +359,8 @@ export default function PlanActivation() {
                     vipProtocol: configData.features?.vipProtocol ?? true,
                     orderCutoff: configData.features?.orderCutoff ?? true,
                     localServer: configData.features?.localServer ?? true,
-                    scanCentricMode: configData.features?.scanCentricMode || false
+                    scanCentricMode: configData.features?.scanCentricMode || false,
+                    defaultOrderStatus: defaultStatus
                 });
             } else {
                 setConfigDocId(null);
@@ -368,7 +388,8 @@ export default function PlanActivation() {
                     vipProtocol: true,
                     orderCutoff: true,
                     localServer: true,
-                    scanCentricMode: false
+                    scanCentricMode: false,
+                    defaultOrderStatus: defaultStatus
                 });
             }
 
@@ -566,6 +587,25 @@ export default function PlanActivation() {
                     createdAt: serverTimestamp()
                 });
                 setConfigDocId(newDocRef.id);
+            }
+
+            // F. Save restaurantSettings defaultOrderStatus
+            const restSettingsData = {
+                defaultOrderStatus: configForm.defaultOrderStatus || 'pending',
+                updatedAt: serverTimestamp()
+            };
+
+            if (restDocId) {
+                await setDoc(doc(db, 'restaurantSettings', restDocId), restSettingsData, { merge: true });
+            } else {
+                const newRestRef = await addDoc(collection(db, 'restaurantSettings'), {
+                    ...restSettingsData,
+                    businessId: searchBusinessId,
+                    restaurantName: configForm.restaurantName,
+                    isOpen: true,
+                    createdAt: serverTimestamp()
+                });
+                setRestDocId(newRestRef.id);
             }
 
             setConfigSuccess('Client configurations updated successfully!');
@@ -919,11 +959,11 @@ export default function PlanActivation() {
                 maxBranches: planType === 'premium' ? 10 : planType === 'standard' ? 3 : 1,
                 allowedPermissions: AVAILABLE_PERMISSIONS,
                 devNumber: '+92 300 0000000',
-                businessType: 'restaurant',
+                businessType: createForm.businessType || 'restaurant',
                 features: {
                     cloudBackup: planType === 'premium' ? true : false,
                     cloudBackupStorage: planType === 'premium' ? true : false,
-                    defaultProtocol: defaultProtocol || undefined
+                    defaultProtocol: defaultProtocol || null
                 },
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
@@ -1004,7 +1044,7 @@ export default function PlanActivation() {
                 businessDate: new Date().toISOString().split('T')[0],
                 maintenancePin: '0000',
                 isOpen: true,
-                defaultOrderStatus: 'pending',
+                defaultOrderStatus: createForm.defaultOrderStatus || 'pending',
                 orderVerification: {
                     staff: false,
                     customer: false
@@ -1649,6 +1689,24 @@ export default function PlanActivation() {
                                         />
                                     </div>
                                 </div>
+
+                                <div className="space-y-1.5">
+                                    <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Default New Order Status</label>
+                                    <select
+                                        value={configForm.defaultOrderStatus || 'pending'}
+                                        onChange={e => setConfigForm({ ...configForm, defaultOrderStatus: e.target.value })}
+                                        className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all cursor-pointer"
+                                    >
+                                        <option value="pending">Pending</option>
+                                        <option value="verifying">Verifying</option>
+                                        <option value="cooking">Cooking</option>
+                                        <option value="ready">Ready</option>
+                                        <option value="out_for_delivery">Out for Delivery</option>
+                                        <option value="on_hold">On Hold</option>
+                                        <option value="waiting_payment">Waiting Payment</option>
+                                        <option value="completed">Completed</option>
+                                    </select>
+                                </div>
                             </div>
 
                             {/* Feature Toggles */}
@@ -2108,6 +2166,52 @@ export default function PlanActivation() {
                                         placeholder="#D4AF37"
                                     />
                                 </div>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Business Type</label>
+                                <select
+                                    value={createForm.businessType}
+                                    onChange={e => {
+                                        const val = e.target.value;
+                                        let defStatus = 'pending';
+                                        if (val === 'mart' || val === 'retail' || val === 'pharmacy') {
+                                            defStatus = 'completed';
+                                        }
+                                        setCreateForm({ 
+                                            ...createForm, 
+                                            businessType: val,
+                                            defaultOrderStatus: defStatus
+                                        });
+                                    }}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all cursor-pointer"
+                                >
+                                    <option value="restaurant">Restaurant</option>
+                                    <option value="mart">Mart</option>
+                                    <option value="pharmacy">Pharmacy</option>
+                                    <option value="retail">Retail</option>
+                                    <option value="other">Other</option>
+                                </select>
+                            </div>
+
+                            <div className="space-y-1">
+                                <label className="text-[9px] font-black uppercase text-text-muted tracking-widest">Default New Order Status</label>
+                                <select
+                                    value={createForm.defaultOrderStatus}
+                                    onChange={e => setCreateForm({ ...createForm, defaultOrderStatus: e.target.value })}
+                                    className="w-full h-11 px-4 bg-surface-light border border-border-subtle rounded-xl text-xs font-semibold text-text-main focus:border-primary/50 outline-none transition-all cursor-pointer"
+                                >
+                                    <option value="pending">Pending</option>
+                                    <option value="verifying">Verifying</option>
+                                    <option value="cooking">Cooking</option>
+                                    <option value="ready">Ready</option>
+                                    <option value="out_for_delivery">Out for Delivery</option>
+                                    <option value="on_hold">On Hold</option>
+                                    <option value="waiting_payment">Waiting Payment</option>
+                                    <option value="completed">Completed</option>
+                                </select>
                             </div>
                         </div>
 

@@ -9,6 +9,7 @@ import {
     UserCog, LineChart, Settings, Tv, ShieldCheck,
     X, Download, ChevronRight, BookUser, Receipt, Landmark, Building2, Terminal
 } from 'lucide-react';
+import { getSidebarOverrides } from '../../config/sidebarConfig';
 
 
 interface SidebarProps {
@@ -114,36 +115,43 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
             {/* Nav Items */}
             <nav className="flex-1 py-6 px-3 flex flex-col gap-2 overflow-y-auto no-scrollbar overflow-x-hidden">
-                {filteredNavItems.map((item) => {
-                    const isActive = location.pathname === item.path;
-                    return (
-                        <Link
-                            key={item.path}
-                            to={item.path}
-                            target={(item as any).isExternal ? "_blank" : undefined}
-                            rel={(item as any).isExternal ? "noopener noreferrer" : undefined}
-                            onClick={() => setIsMobileOpen(false)}
-                            className={`relative flex items-center gap-4 p-3 rounded-xl transition-all group overflow-hidden shrink-0 ${isActive
-                                ? 'bg-primary text-white shadow-lg shadow-primary/20'
-                                : 'text-text-muted hover:text-text-main hover:bg-surface-light'
-                                }`}
-                            title={!isExpanded ? item.label : ''}
-                        >
-                            <span className={`text-2xl transition-colors ${isActive ? 'font-bold' : 'group-hover:text-primary'
-                                }`}>
-                                {item.icon}
-                            </span>
-                            {isExpanded && (
-                                <span className="font-bold text-sm tracking-wide whitespace-nowrap transition-opacity duration-300">
-                                    {item.label}
+                {(() => {
+                    const overrides = getSidebarOverrides(plan?.businessType);
+                    return filteredNavItems.map((item) => {
+                        const isActive = location.pathname === item.path;
+                        const override = overrides[item.id];
+                        const label = override?.label || item.label;
+                        const icon = override?.icon || item.icon;
+                        
+                        return (
+                            <Link
+                                key={item.path}
+                                to={item.path}
+                                target={(item as any).isExternal ? "_blank" : undefined}
+                                rel={(item as any).isExternal ? "noopener noreferrer" : undefined}
+                                onClick={() => setIsMobileOpen(false)}
+                                className={`relative flex items-center gap-4 p-3 rounded-xl transition-all group overflow-hidden shrink-0 ${isActive
+                                    ? 'bg-primary text-white shadow-lg shadow-primary/20'
+                                    : 'text-text-muted hover:text-text-main hover:bg-surface-light'
+                                    }`}
+                                title={!isExpanded ? label : ''}
+                            >
+                                <span className={`text-2xl transition-colors ${isActive ? 'font-bold' : 'group-hover:text-primary'
+                                    }`}>
+                                    {icon}
                                 </span>
-                            )}
-                            {isActive && !isExpanded && (
-                                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-white rounded-r-full"></div>
-                            )}
-                        </Link>
-                    );
-                })}
+                                {isExpanded && (
+                                    <span className="font-bold text-sm tracking-wide whitespace-nowrap transition-opacity duration-300">
+                                        {label}
+                                    </span>
+                                )}
+                                {isActive && !isExpanded && (
+                                    <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-white rounded-r-full"></div>
+                                )}
+                            </Link>
+                        );
+                    });
+                })()}
             </nav>
 
             {/* PWA Install Button */}

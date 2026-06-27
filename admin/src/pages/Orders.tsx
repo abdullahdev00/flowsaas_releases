@@ -24,6 +24,8 @@ import {
 import { ClipboardList, Printer, ChartPie, List, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical, ChevronUp, HandCoins, Check, Server } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
+import { usePlan } from '../context/PlanContext';
+import { getPageOverrides } from '../config/sidebarConfig';
 import { useLocalServerStore } from '../store/useLocalServerStore';
 import { isPrinterActive } from '../utils/printer';
 import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
@@ -156,6 +158,8 @@ const OrderActionMenu = ({
 };
 
 export default function Orders() {
+    const { plan } = usePlan();
+    const pageOverrides = getPageOverrides(plan?.businessType);
     const { addNotification } = useNotificationStore();
     const [isPageMounted, setIsPageMounted] = useState(false);
     const [orders, setOrders] = useState<any[]>([]);
@@ -1308,8 +1312,8 @@ export default function Orders() {
             <div className="px-1 flex flex-col sm:flex-row sm:items-end justify-between gap-4 sm:gap-4">
                 <div className="flex items-start sm:items-center justify-between sm:justify-start gap-3 w-full sm:w-auto">
                     <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-text-main uppercase tracking-tight">Order Log</h1>
-                        <p className="text-text-muted text-xs md:text-sm">Real-time Transaction Matrix</p>
+                        <h1 className="text-2xl md:text-3xl font-black text-text-main uppercase tracking-tight">{pageOverrides.orders.title}</h1>
+                        <p className="text-text-muted text-xs md:text-sm">{pageOverrides.orders.description}</p>
                     </div>
                     <div className={`mt-1 px-2 py-0.5 rounded-md border text-[8px] font-black uppercase tracking-widest flex items-center gap-1.5 shrink-0 ${isOnline ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500 animate-pulse'}`}>
                         <div className={`size-1.5 rounded-full ${isOnline ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]'}`}></div>

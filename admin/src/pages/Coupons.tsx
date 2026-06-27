@@ -15,6 +15,8 @@ import {
     setDoc
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
+import { usePlan } from '../context/PlanContext';
+import { getPageOverrides } from '../config/sidebarConfig';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { Plus, Ticket, RotateCcw, Edit2, Trash2, CheckCircle2, PauseCircle, X, Zap, Globe, Store, Server } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -47,6 +49,8 @@ interface Coupon {
 }
 
 export default function Coupons() {
+    const { plan } = usePlan();
+    const pageOverrides = getPageOverrides(plan?.businessType);
     const { searchQuery } = useSearch();
     const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
     const [coupons, setCoupons] = useState<Coupon[]>([]);
@@ -402,8 +406,8 @@ export default function Coupons() {
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-2">
                 <div className="space-y-0.5">
-                    <h1 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Promo & Coupons</h1>
-                    <p className="text-text-muted text-[10px] md:text-xs font-bold uppercase tracking-widest opacity-60">Manage offers and promo codes</p>
+                    <h1 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">{pageOverrides.coupons.title}</h1>
+                    <p className="text-text-muted text-[10px] md:text-xs font-bold uppercase tracking-widest opacity-60">{pageOverrides.coupons.description}</p>
                 </div>
                 <button
                     onClick={() => {
