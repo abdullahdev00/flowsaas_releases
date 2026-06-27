@@ -100,6 +100,7 @@ export default function Menu() {
     const [layout, setLayout] = useState<'grid' | 'table'>('grid');
     const loading = storeLoading;
     const [selectedCategory, setSelectedCategory] = useState('all');
+    const [advancedFilter, setAdvancedFilter] = useState<'all' | 'low_stock' | 'near_expiry' | 'expired'>('all');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
     const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
@@ -109,10 +110,10 @@ export default function Menu() {
     const [selectedStockItem, setSelectedStockItem] = useState<MenuItem | null>(null);
     const [displayLimit, setDisplayLimit] = useState(50);
 
-    // Reset display limit when category or search changes to keep rendering lightweight
+    // Reset display limit when category, advanced filter, or search changes to keep rendering lightweight
     useEffect(() => {
         setDisplayLimit(50);
-    }, [searchQuery, selectedCategory]);
+    }, [searchQuery, selectedCategory, advancedFilter]);
 
     // Confirmation Modal States
     const [confirmModal, setConfirmModal] = useState<{
@@ -168,6 +169,69 @@ export default function Menu() {
         }
     });
 
+    const getInventoryStatus = (item: MenuItem) => {
+        let isLowStock = false;
+        let isExpired = false;
+        let isNearExpiry = false;
+
+        const checkConfig = (config: any) => {
+            if (!config || (config.mode !== 'stock' && config.mode !== 'ready')) return;
+            
+            // Check Low Stock
+            const currentStock = config.currentStock ?? 0;
+            const lowStockThreshold = config.lowStockThreshold ?? 5;
+            if (currentStock <= lowStockThreshold) {
+                isLowStock = true;
+            }
+
+            // Check Expiry
+            if (config.expiryDate) {
+                const expiry = new Date(config.expiryDate);
+                expiry.setHours(0,0,0,0);
+                const today = new Date();
+                today.setHours(0,0,0,0);
+
+                if (expiry < today) {
+                    isExpired = true;
+                } else {
+                    const diffTime = expiry.getTime() - today.getTime();
+                    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                    const nearExpiryDaysThreshold = config.nearExpiryDaysThreshold ?? 7;
+                    if (diffDays >= 0 && diffDays <= nearExpiryDaysThreshold) {
+                        isNearExpiry = true;
+                    }
+                }
+            }
+        };
+
+        // Check main item config
+        checkConfig(item.inventoryConfig);
+
+        // Check variants configs
+        if (item.variants && Array.isArray(item.variants)) {
+            item.variants.forEach((v: any) => {
+                checkConfig(v.inventoryConfig);
+            });
+        }
+
+        return { isLowStock, isExpired, isNearExpiry };
+    };
+
+    const warningCounts = useMemo(() => {
+        let lowStock = 0;
+        let nearExpiry = 0;
+        let expired = 0;
+
+        menuItems.forEach(item => {
+            const status = getInventoryStatus(item);
+            if (status.isLowStock) lowStock++;
+            if (status.isNearExpiry) nearExpiry++;
+            if (status.isExpired) expired++;
+        });
+
+        return { lowStock, nearExpiry, expired };
+    }, [menuItems]);
+
     const filteredItems = useMemo(() => {
         return menuItems.filter(item => {
             const matchesCategory = selectedCategory === 'all' || item.category === selectedCategory;
@@ -176,9 +240,19 @@ export default function Menu() {
             const matchesSearch = title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 description.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 (item.barcode && String(item.barcode).toLowerCase().includes(searchQuery.toLowerCase()));
-            return matchesCategory && matchesSearch;
+            
+            if (!matchesCategory || !matchesSearch) return false;
+
+            if (advancedFilter === 'all') return true;
+
+            const status = getInventoryStatus(item);
+            if (advancedFilter === 'low_stock') return status.isLowStock;
+            if (advancedFilter === 'near_expiry') return status.isNearExpiry;
+            if (advancedFilter === 'expired') return status.isExpired;
+
+            return true;
         }).sort((a, b) => (a.order || 0) - (b.order || 0));
-    }, [menuItems, selectedCategory, searchQuery]);
+    }, [menuItems, selectedCategory, searchQuery, advancedFilter]);
 
     const stats = useMemo(() => ({
         total: menuItems.length,
@@ -517,6 +591,9 @@ export default function Menu() {
                             setIsCategoryModalOpen(true);
                         }}
                         onDeleteCategory={handleDeleteCategory}
+                        advancedFilter={advancedFilter}
+                        onAdvancedFilterChange={setAdvancedFilter}
+                        counts={warningCounts}
                     />
 
                     {loading ? (
@@ -579,6 +656,7 @@ export default function Menu() {
                     categories={categories}
                     menuItems={menuItems}
                     onClose={() => setIsModalOpen(false)}
+                    onEditItem={(item) => setEditingItem(item)}
                 />
             )}
 

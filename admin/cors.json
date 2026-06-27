@@ -1,6 +1,17 @@
 [
   {
-    "origin": ["*"],
+    "origin": [
+      "https://flowsaas.web.app",
+      "https://flowsaas.firebaseapp.com",
+      "http://localhost:5173",
+      "http://localhost:4173",
+      "http://127.0.0.1:5173",
+      "http://127.0.0.1:4173",
+      "https://localhost:5173",
+      "capacitor://localhost",
+      "http://localhost",
+      "app://localhost"
+    ],
     "method": ["GET", "POST", "PUT", "DELETE", "HEAD"],
     "responseHeader": ["Content-Type", "Authorization", "x-goog-meta-x-ca-err-code"],
     "maxAgeSeconds": 3600

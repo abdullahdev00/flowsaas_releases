@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useConfig } from '../context/ConfigContext';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { useLocalServerStore } from '../store/useLocalServerStore';
-import { Loader2, Sparkles, ArrowRight, CheckCircle2, ShieldAlert, DatabaseBackup, Sun, Moon, LogOut, SkipForward, X, HardDrive, Cloud, Lock, RefreshCcw, Crown, ChevronRight } from 'lucide-react';
+import { Loader2, Sparkles, ArrowRight, CheckCircle2, ShieldAlert, DatabaseBackup, Sun, Moon, LogOut, SkipForward, X, HardDrive, Cloud, Lock, RefreshCcw, Crown, ChevronRight, Download, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
@@ -52,6 +52,13 @@ export default function Onboarding() {
     const [cloudRestoreInProgress, setCloudRestoreInProgress] = useState<string | null>(null);
     const [showCloudList, setShowCloudList] = useState(false);
 
+    // Download (export) state
+    const [isDownloading, setIsDownloading] = useState(false);
+
+    // Clear database state
+    const [showClearConfirm, setShowClearConfirm] = useState(false);
+    const [isClearing, setIsClearing] = useState(false);
+
     const handleRestoreFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files.length > 0) {
             setRestoreFile(e.target.files[0]);
@@ -84,6 +91,52 @@ export default function Onboarding() {
                 message: err.message || 'Could not restore database file.',
                 type: 'error'
             });
+        }
+    };
+
+    const handleDownloadDatabase = async () => {
+        setIsDownloading(true);
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.downloadDatabaseOnly();
+            addNotification({
+                title: 'Backup Downloaded! 📥',
+                message: 'Your database file has been downloaded successfully.',
+                type: 'success'
+            });
+        } catch (err: any) {
+            addNotification({
+                title: 'Download Failed ❌',
+                message: err.message || 'Could not download database file.',
+                type: 'error'
+            });
+        } finally {
+            setIsDownloading(false);
+        }
+    };
+
+    const handleConfirmClearDatabase = async () => {
+        setIsClearing(true);
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.clearAllTables();
+            addNotification({
+                title: 'Database Cleared! 🧹',
+                message: 'All local data has been removed. Reloading...',
+                type: 'success'
+            });
+            setTimeout(() => {
+                window.location.reload();
+            }, 1500);
+        } catch (err: any) {
+            addNotification({
+                title: 'Clear Failed ❌',
+                message: err.message || 'Could not clear the local database.',
+                type: 'error'
+            });
+        } finally {
+            setIsClearing(false);
+            setShowClearConfirm(false);
         }
     };
 
@@ -614,20 +667,46 @@ export default function Onboarding() {
 
                                     <div className="bg-slate-50 dark:bg-[#121214] border border-slate-200 dark:border-neutral-800 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
                                         <div className="text-left space-y-1">
-                                            <h4 className="text-[10px] font-bold text-slate-900 dark:text-white uppercase tracking-wider">Device Changed?</h4>
-                                            <p className="text-[9px] text-slate-500 dark:text-neutral-400">Restore your database from local file or cloud backup.</p>
+                                            <h4 className="text-[10px] font-bold text-slate-900 dark:text-white uppercase tracking-wider">Backup & Restore</h4>
+                                            <p className="text-[9px] text-slate-500 dark:text-neutral-400">Download your local database or restore from a backup.</p>
                                         </div>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setShowRestoreSourceModal(true);
-                                                setShowCloudList(false);
-                                            }}
-                                            className="px-4 py-2 bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-900 dark:text-white font-bold rounded-xl text-[10px] uppercase tracking-wider border border-slate-200 dark:border-neutral-800 transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer shrink-0"
-                                        >
-                                            <DatabaseBackup size={12} />
-                                            Restore Backup
-                                        </button>
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            <button
+                                                type="button"
+                                                disabled={isDownloading}
+                                                onClick={handleDownloadDatabase}
+                                                className="px-4 py-2 bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-900 dark:text-white font-bold rounded-xl text-[10px] uppercase tracking-wider border border-slate-200 dark:border-neutral-800 transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer disabled:opacity-50"
+                                            >
+                                                {isDownloading ? (
+                                                    <><Loader2 size={12} className="animate-spin" /> Downloading...</>
+                                                ) : (
+                                                    <><Download size={12} /> Download</>
+                                                )}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setShowRestoreSourceModal(true);
+                                                    setShowCloudList(false);
+                                                }}
+                                                className="px-4 py-2 bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-900 dark:text-white font-bold rounded-xl text-[10px] uppercase tracking-wider border border-slate-200 dark:border-neutral-800 transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
+                                            >
+                                                <DatabaseBackup size={12} />
+                                                Restore
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={isClearing}
+                                                onClick={() => setShowClearConfirm(true)}
+                                                className="px-4 py-2 bg-red-50 dark:bg-red-950/20 hover:bg-red-100 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 font-bold rounded-xl text-[10px] uppercase tracking-wider border border-red-200 dark:border-red-900/50 transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer disabled:opacity-50"
+                                            >
+                                                {isClearing ? (
+                                                    <><Loader2 size={12} className="animate-spin" /> Clearing...</>
+                                                ) : (
+                                                    <><Trash2 size={12} /> Clear</>
+                                                )}
+                                            </button>
+                                        </div>
                                         <input
                                             type="file"
                                             ref={restoreFileInputRef}
@@ -728,6 +807,16 @@ export default function Onboarding() {
                 title="Restore Database?"
                 message={`Are you sure you want to restore the database from "${restoreFile?.name}"? This will overwrite your current local database.`}
                 confirmText={isRestoring ? "Restoring..." : "Yes, Restore"}
+                cancelText="Cancel"
+            />
+
+            <ConfirmationModal
+                isOpen={showClearConfirm}
+                onClose={() => setShowClearConfirm(false)}
+                onConfirm={handleConfirmClearDatabase}
+                title="Clear Local Database?"
+                message="This will permanently delete ALL local data (products, orders, settings, etc.) from this device. Make sure you have downloaded a backup first. This cannot be undone."
+                confirmText={isClearing ? "Clearing..." : "Yes, Clear All Data"}
                 cancelText="Cancel"
             />
 

@@ -2,6 +2,24 @@ import { SQLiteConnection, SQLiteDBConnection, CapacitorSQLite } from '@capacito
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import localforage from 'localforage';
+
+/**
+ * Returns the jeep-sqlite localforage instance used for web SQLite storage.
+ * - IndexedDB database name: 'jeepSqliteStore'
+ * - Object store name: 'databases'
+ * - Key: DB filename (e.g. 'flowsaas_pos_dbSQLite.db')
+ * - Value: Uint8Array (raw SQLite database bytes)
+ */
+function getWebStore(): LocalForage {
+    return localforage.createInstance({
+        name: 'jeepSqliteStore',
+        storeName: 'databases',
+        driver: localforage.INDEXEDDB,
+    });
+}
+
+const DB_KEY = 'flowsaas_pos_dbSQLite.db';
 
 class SqliteService {
     private sqliteConnection: SQLiteConnection | null = null;
@@ -279,71 +297,12 @@ class SqliteService {
                         console.log("Native database restored successfully!");
                         resolve();
                     } else {
-                        // Web restore
-                        const dbNames = ['sqlite_db', 'jeepSqliteStore'];
-                        let currentIndex = 0;
-
-                        const tryOpenAndWrite = () => {
-                            if (currentIndex >= dbNames.length) {
-                                reject(new Error("Could not find SQLite IndexedDB store."));
-                                return;
-                            }
-                            const name = dbNames[currentIndex];
-                            const request = indexedDB.open(name);
-
-                            request.onerror = () => {
-                                currentIndex++;
-                                tryOpenAndWrite();
-                            };
-
-                            request.onsuccess = (ev: any) => {
-                                const db = ev.target.result;
-                                if (!db.objectStoreNames.contains('databases')) {
-                                    db.close();
-                                    currentIndex++;
-                                    tryOpenAndWrite();
-                                    return;
-                                }
-
-                                try {
-                                    const tx = db.transaction(['databases'], 'readwrite');
-                                    const store = tx.objectStore('databases');
-
-                                    // Get keys to find correct key matching 'flowsaas_pos_db'
-                                    const getKeysReq = store.getAllKeys();
-                                    getKeysReq.onsuccess = (keyEv: any) => {
-                                        const keys = keyEv.target.result || [];
-                                        const matchingKey = keys.find((k: string) => k.includes('flowsaas_pos_db')) || 'flowsaas_pos_db';
-
-                                        const uint8Array = new Uint8Array(arrayBuffer);
-                                        const putReq = store.put(uint8Array, matchingKey);
-
-                                        putReq.onsuccess = () => {
-                                            db.close();
-                                            console.log(`Web database restored successfully for key: ${matchingKey}`);
-                                            resolve();
-                                        };
-
-                                        putReq.onerror = (putErr: any) => {
-                                            db.close();
-                                            reject(new Error("Failed to write database to IndexedDB: " + putErr));
-                                        };
-                                    };
-
-                                    getKeysReq.onerror = () => {
-                                        db.close();
-                                        currentIndex++;
-                                        tryOpenAndWrite();
-                                    };
-                                } catch (err) {
-                                    db.close();
-                                    currentIndex++;
-                                    tryOpenAndWrite();
-                                }
-                            };
-                        };
-
-                        tryOpenAndWrite();
+                        // Web restore: Write directly to jeep-sqlite's localforage store
+                        const store = getWebStore();
+                        const uint8Array = new Uint8Array(arrayBuffer);
+                        await store.setItem(DB_KEY, uint8Array);
+                        console.log("Web database restored successfully to localforage store.");
+                        resolve();
                     }
                 } catch (err) {
                     reject(err);
@@ -374,81 +333,13 @@ class SqliteService {
             }
         }
 
-        return new Promise((resolve, reject) => {
-            const dbNames = ['sqlite_db', 'jeepSqliteStore'];
-            let currentIndex = 0;
-
-            const tryOpen = () => {
-                if (currentIndex >= dbNames.length) {
-                    reject(new Error("Database store not found"));
-                    return;
-                }
-                const name = dbNames[currentIndex];
-                const request = indexedDB.open(name);
-
-                request.onerror = () => {
-                    currentIndex++;
-                    tryOpen();
-                };
-
-                request.onsuccess = (e: any) => {
-                    const db = e.target.result;
-                    if (!db.objectStoreNames.contains('databases')) {
-                        db.close();
-                        currentIndex++;
-                        tryOpen();
-                        return;
-                    }
-
-                    try {
-                        const tx = db.transaction(['databases'], 'readonly');
-                        const store = tx.objectStore('databases');
-                        const getKeysReq = store.getAllKeys();
-
-                        getKeysReq.onsuccess = (ev: any) => {
-                            const keys = ev.target.result || [];
-                            const matchingKey = keys.find((k: string) => k.includes('flowsaas_pos_db'));
-
-                            if (!matchingKey) {
-                                db.close();
-                                currentIndex++;
-                                tryOpen();
-                                return;
-                            }
-
-                            const getDataReq = store.get(matchingKey);
-                            getDataReq.onsuccess = (dataEv: any) => {
-                                const data = dataEv.target.result;
-                                db.close();
-                                if (data) {
-                                    const bytes = data.buffer || data;
-                                    resolve(new Blob([bytes], { type: 'application/x-sqlite3' }));
-                                } else {
-                                    reject(new Error("Database content is empty"));
-                                }
-                            };
-
-                            getDataReq.onerror = () => {
-                                db.close();
-                                reject(new Error("Failed to get database data"));
-                            };
-                        };
-
-                        getKeysReq.onerror = () => {
-                            db.close();
-                            currentIndex++;
-                            tryOpen();
-                        };
-                    } catch (err) {
-                        db.close();
-                        currentIndex++;
-                        tryOpen();
-                    }
-                };
-            };
-
-            tryOpen();
-        });
+        // Web: Read directly from jeep-sqlite's localforage store
+        const store = getWebStore();
+        const data = await store.getItem(DB_KEY) as Uint8Array | null;
+        if (data && data.length > 0) {
+            return new Blob([data.buffer as ArrayBuffer], { type: 'application/x-sqlite3' });
+        }
+        throw new Error("Database store not found or is empty");
     }
 
     async downloadDatabaseOnly(): Promise<void> {

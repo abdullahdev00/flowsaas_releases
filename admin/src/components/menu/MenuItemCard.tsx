@@ -26,6 +26,71 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
 
     const priceColor = 'text-primary';
 
+    const getAlertStatus = (config: any) => {
+        if (!config || (config.mode !== 'stock' && config.mode !== 'ready')) return null;
+
+        const currentStock = config.currentStock ?? 0;
+        const lowStockThreshold = config.lowStockThreshold ?? 5;
+        const isLowStock = currentStock <= lowStockThreshold;
+
+        let isExpired = false;
+        let isNearExpiry = false;
+        let diffDays = 0;
+
+        if (config.expiryDate) {
+            const expiry = new Date(config.expiryDate);
+            expiry.setHours(0,0,0,0);
+            const today = new Date();
+            today.setHours(0,0,0,0);
+
+            if (expiry < today) {
+                isExpired = true;
+            } else {
+                const diffTime = expiry.getTime() - today.getTime();
+                diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                const nearExpiryDaysThreshold = config.nearExpiryDaysThreshold ?? 7;
+                if (diffDays >= 0 && diffDays <= nearExpiryDaysThreshold) {
+                    isNearExpiry = true;
+                }
+            }
+        }
+
+        return { isLowStock, isExpired, isNearExpiry, diffDays, currentStock, expiryDate: config.expiryDate };
+    };
+
+    const getWarnings = () => {
+        const warnings: { type: 'low_stock' | 'near_expiry' | 'expired'; message: string }[] = [];
+
+        const addWarnings = (config: any, label?: string) => {
+            const status = getAlertStatus(config);
+            if (!status) return;
+
+            const prefix = label ? `${label}: ` : '';
+
+            if (status.isExpired) {
+                warnings.push({ type: 'expired', message: `${prefix}Expired (${status.expiryDate})` });
+            } else if (status.isNearExpiry) {
+                warnings.push({ type: 'near_expiry', message: `${prefix}Expires in ${status.diffDays}d` });
+            }
+
+            if (status.isLowStock) {
+                warnings.push({ type: 'low_stock', message: `${prefix}Low Stock (${status.currentStock} left)` });
+            }
+        };
+
+        if (!variants || variants.length === 0) {
+            addWarnings(inventoryConfig);
+        } else {
+            variants.forEach((v: any) => {
+                addWarnings(v.inventoryConfig, v.label);
+            });
+        }
+
+        return warnings;
+    };
+
+    const warningsList = getWarnings();
+
     const getStockDisplay = (config: any) => {
         if (!config || config.mode === 'none') {
             return { label: 'Unlimited', color: 'text-green-500', isLimited: false };
@@ -114,6 +179,22 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
                                 <div className={`size-1.5 rounded-full ${mainStock.isLimited ? (mainStock.qty && mainStock.qty > 0 ? 'bg-orange-500' : 'bg-red-500') : 'bg-green-500'}`} />
                                 {mainStock.label}
                             </div>
+                            {warningsList.length > 0 && (
+                                <div className="flex flex-col gap-1 mt-1">
+                                    {warningsList.map((warn, wIdx) => {
+                                        const textColor = warn.type === 'expired' 
+                                            ? 'text-red-500' 
+                                            : warn.type === 'near_expiry'
+                                                ? 'text-yellow-500'
+                                                : 'text-amber-500';
+                                        return (
+                                            <span key={wIdx} className={`text-[8px] font-black uppercase tracking-tight ${textColor}`}>
+                                                ⚠️ {warn.message}
+                                            </span>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
 
                         <div className="flex flex-col">
@@ -250,6 +331,25 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
                                         {profit.toFixed(0)}
                                     </div>
                                 </div>
+                                {warningsList.length > 0 && (
+                                    <div className="space-y-1 col-span-2">
+                                        <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Alerts</span>
+                                        <div className="flex flex-wrap gap-1">
+                                            {warningsList.map((warn, wIdx) => {
+                                                const badgeColor = warn.type === 'expired' 
+                                                    ? 'bg-red-500/10 text-red-500 border-red-500/20' 
+                                                    : warn.type === 'near_expiry'
+                                                        ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20'
+                                                        : 'bg-amber-500/10 text-amber-500 border-amber-500/20';
+                                                return (
+                                                    <span key={wIdx} className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-tight border ${badgeColor}`}>
+                                                        {warn.message}
+                                                    </span>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
                                 {description && (
                                     <div className="space-y-1 col-span-2">
                                         <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Description</span>
@@ -387,6 +487,22 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
                         })
                     )}
                 </div>
+                {warningsList.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mb-2">
+                        {warningsList.map((warn, wIdx) => {
+                            const badgeColor = warn.type === 'expired' 
+                                ? 'bg-red-500/10 text-red-500 border-red-500/20' 
+                                : warn.type === 'near_expiry'
+                                    ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20'
+                                    : 'bg-amber-500/10 text-amber-500 border-amber-500/20';
+                            return (
+                                <span key={wIdx} className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-tight border ${badgeColor}`}>
+                                    {warn.message}
+                                </span>
+                            );
+                        })}
+                    </div>
+                )}
 
                 <p className="text-text-muted text-[9px] md:text-sm line-clamp-2 md:line-clamp-3 mb-4 md:mb-6 font-medium leading-relaxed mt-2 md:mt-4">
                     {description}

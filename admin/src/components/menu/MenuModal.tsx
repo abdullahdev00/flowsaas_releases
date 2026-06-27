@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useMenuStore } from '../../store/useMenuStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import axios from 'axios';
+import SearchableSelect from '../ui/SearchableSelect';
 
 interface Variant {
     id: string;
@@ -19,6 +20,9 @@ interface Variant {
         currentStock?: number;
         totalStock?: number;
         recipe: { ingredientId: string, quantity: number }[];
+        lowStockThreshold?: number;
+        expiryDate?: string;
+        nearExpiryDaysThreshold?: number;
     };
     branchOverrides?: Record<string, { price?: number, costPrice?: number, isAvailable?: boolean }>;
     showOverrides?: boolean;
@@ -36,9 +40,10 @@ interface MenuModalProps {
     editingItem: any;
     categories: any[];
     menuItems: any[];
+    onEditItem?: (item: any) => void;
 }
 
-export default function MenuModal({ onClose, editingItem, categories, menuItems }: MenuModalProps) {
+export default function MenuModal({ onClose, editingItem, categories, menuItems, onEditItem }: MenuModalProps) {
     const { activeBranchId, role, branchAccess, businessId } = useAuth();
     const isSuperAdmin = role === 'superadmin';
 
@@ -78,11 +83,14 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
         tags: (editingItem?.tags || []) as string[],
         variants: (editingItem?.variants || []) as Variant[],
         flavors: (editingItem?.flavors || []) as Flavor[],
-        inventoryConfig: editingItem?.inventoryConfig || {
-            mode: 'none', // 'none' | 'stock' | 'recipe' | 'ready'
-            currentStock: 0,
-            totalStock: 0,
-            recipe: [] as { ingredientId: string, quantity: number }[]
+        inventoryConfig: {
+            mode: editingItem?.inventoryConfig?.mode || 'none', // 'none' | 'stock' | 'recipe' | 'ready'
+            currentStock: editingItem?.inventoryConfig?.currentStock || 0,
+            totalStock: editingItem?.inventoryConfig?.totalStock || 0,
+            recipe: (editingItem?.inventoryConfig?.recipe || []) as { ingredientId: string, quantity: number }[],
+            lowStockThreshold: editingItem?.inventoryConfig?.lowStockThreshold ?? 5,
+            expiryDate: editingItem?.inventoryConfig?.expiryDate || '',
+            nearExpiryDaysThreshold: editingItem?.inventoryConfig?.nearExpiryDaysThreshold ?? 7
         },
         order: editingItem?.order || (menuItems.length > 0 ? Math.max(...menuItems.map(i => i.order || 0)) + 1 : 1),
         branchIds: (editingItem?.branchIds || (editingItem?.branchId ? [editingItem.branchId] : [])) as string[],
@@ -102,7 +110,60 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
     const { branches: allBranches, companies } = useMenuStore();
     const branches = isSuperAdmin ? allBranches : allBranches.filter(b => branchAccess.includes(b.id));
     const [orderError, setOrderError] = useState('');
+    const [barcodeError, setBarcodeError] = useState('');
+    const [qrcodeError, setQrcodeError] = useState('');
+    const [orderDuplicateItem, setOrderDuplicateItem] = useState<any | null>(null);
+    const [barcodeDuplicateItem, setBarcodeDuplicateItem] = useState<any | null>(null);
+    const [qrcodeDuplicateItem, setQrcodeDuplicateItem] = useState<any | null>(null);
     const [inventoryItems, setInventoryItems] = useState<any[]>([]);
+
+    useEffect(() => {
+        if (editingItem) {
+            setFormData({
+                title: editingItem.title || '',
+                price: editingItem.price || 0,
+                costPrice: editingItem.costPrice || 0,
+                category: editingItem.category || (categories.length > 0 ? categories[0].id : ''),
+                company: editingItem.company || '',
+                description: editingItem.description || '',
+                imageUrl: editingItem.imageUrl || '',
+                isAvailable: editingItem.id ? editingItem.isAvailable : true,
+                tags: (editingItem.tags || []) as string[],
+                variants: (editingItem.variants || []) as Variant[],
+                flavors: (editingItem.flavors || []) as Flavor[],
+                inventoryConfig: {
+                    mode: editingItem.inventoryConfig?.mode || 'none',
+                    currentStock: editingItem.inventoryConfig?.currentStock || 0,
+                    totalStock: editingItem.inventoryConfig?.totalStock || 0,
+                    recipe: (editingItem.inventoryConfig?.recipe || []) as { ingredientId: string, quantity: number }[],
+                    lowStockThreshold: editingItem.inventoryConfig?.lowStockThreshold ?? 5,
+                    expiryDate: editingItem.inventoryConfig?.expiryDate || '',
+                    nearExpiryDaysThreshold: editingItem.inventoryConfig?.nearExpiryDaysThreshold ?? 7
+                },
+                order: editingItem.order || (menuItems.length > 0 ? Math.max(...menuItems.map(i => i.order || 0)) + 1 : 1),
+                branchIds: (editingItem.branchIds || (editingItem.branchId ? [editingItem.branchId] : [])) as string[],
+                showOnAllBranches: editingItem.id
+                    ? ((editingItem.branchIds || []).includes('all') || (!editingItem.branchIds?.length && editingItem.branchId === 'all'))
+                    : true,
+                isCustomizable: editingItem.isCustomizable || false,
+                maxItems: editingItem.maxItems || 0,
+                branchOverrides: (editingItem.branchOverrides || {}) as Record<string, { price?: number, costPrice?: number, isAvailable?: boolean }>,
+                platformPrices: (editingItem.platformPrices || {}) as Record<string, number>,
+                barcode: editingItem.barcode || '',
+                qrcode: editingItem.qrcode || '',
+                discountType: editingItem.discountType || 'percentage',
+                discountValue: editingItem.discountValue || 0,
+                businessId: editingItem.businessId || businessId || ''
+            });
+            setOrderError('');
+            setBarcodeError('');
+            setQrcodeError('');
+            setOrderDuplicateItem(null);
+            setBarcodeDuplicateItem(null);
+            setQrcodeDuplicateItem(null);
+        }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [editingItem?.id]);
 
     useEffect(() => {
         const fetchInventory = async () => {
@@ -140,7 +201,10 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                 mode: 'none',
                 currentStock: 0,
                 totalStock: 0,
-                recipe: []
+                recipe: [],
+                lowStockThreshold: 5,
+                expiryDate: '',
+                nearExpiryDaysThreshold: 7
             }
         };
         setFormData(prev => ({
@@ -218,17 +282,70 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
         e.preventDefault();
         setLoading(true);
 
-        const isDuplicate = menuItems.some(item => item.id !== editingItem?.id && item.order === formData.order && formData.order > 0);
-        if (isDuplicate) {
-            setOrderError(`Order #${formData.order} is already assigned to another item.`);
+        const duplicateItem = menuItems.find(item => item.id !== editingItem?.id && item.order === formData.order && formData.order > 0);
+        if (duplicateItem) {
+            setOrderError(`Order #${formData.order} is already assigned to `);
+            setOrderDuplicateItem(duplicateItem);
             setLoading(false);
+            setTimeout(() => {
+                const el = document.getElementById('order-input');
+                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el?.focus();
+            }, 50);
             return;
         }
 
         if (formData.order < 1) {
             setOrderError(`Order number must be 1 or greater.`);
             setLoading(false);
+            setTimeout(() => {
+                const el = document.getElementById('order-input');
+                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el?.focus();
+            }, 50);
             return;
+        }
+
+        // Validate barcode uniqueness
+        const barcodeVal = formData.barcode?.trim() || '';
+        if (barcodeVal) {
+            const duplicateBarcodeItem = menuItems.find(item => 
+                item.id !== editingItem?.id && 
+                item.barcode && 
+                item.barcode.trim().toLowerCase() === barcodeVal.toLowerCase()
+            );
+            if (duplicateBarcodeItem) {
+                setBarcodeError(`Barcode is already assigned to `);
+                setBarcodeDuplicateItem(duplicateBarcodeItem);
+                setLoading(false);
+                setTimeout(() => {
+                    const el = document.getElementById('barcode-input');
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el?.focus();
+                }, 50);
+                return;
+            }
+        }
+
+        // Validate qrcode uniqueness
+        const qrcodeVal = formData.qrcode?.trim() || '';
+        if (qrcodeVal) {
+            const duplicateQrcodeItem = menuItems.find(item => 
+                item.id !== editingItem?.id && 
+                item.qrcode && 
+                item.qrcode.trim().toLowerCase() === qrcodeVal.toLowerCase()
+            );
+            if (duplicateQrcodeItem) {
+                setQrcodeError(`QR Code is already assigned to `);
+                setQrcodeDuplicateItem(duplicateQrcodeItem);
+                setLoading(false);
+                setTimeout(() => {
+                    const el = document.getElementById('qrcode-input');
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el?.focus();
+                }, 50);
+                return;
+            }
         }
 
         try {
@@ -548,9 +665,27 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                             <div className="space-y-2">
                                 <div className="flex justify-between items-center">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1 text-primary">Display Order (No.)</label>
-                                    {orderError && <span className="text-[8px] font-black text-red-500 uppercase animate-pulse">{orderError}</span>}
+                                    {orderError && (
+                                        <span className="text-[8px] font-black text-red-500 uppercase animate-pulse">
+                                            {orderError}
+                                            {orderDuplicateItem && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (onEditItem) {
+                                                            onEditItem(orderDuplicateItem);
+                                                        }
+                                                    }}
+                                                    className="underline hover:text-white cursor-pointer ml-1 font-black transition-colors"
+                                                >
+                                                    &ldquo;{orderDuplicateItem.title}&rdquo;
+                                                </button>
+                                            )}
+                                        </span>
+                                    )}
                                 </div>
                                 <input
+                                    id="order-input"
                                     type="number"
                                     min="1"
                                     className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono transition-colors ${orderError ? 'border-red-500' : 'border-border-subtle'} `}
@@ -559,6 +694,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                         const val = parseInt(e.target.value) || 0;
                                         setFormData({ ...formData, order: val });
                                         if (orderError) setOrderError('');
+                                        if (orderDuplicateItem) setOrderDuplicateItem(null);
                                     }}
                                     placeholder="e.g. 1"
                                 />
@@ -569,22 +705,68 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                 <div className="space-y-2">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Barcode</label>
                                     <input
-                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
+                                        id="barcode-input"
+                                        className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono transition-colors ${barcodeError ? 'border-red-500' : 'border-border-subtle'}`}
                                         value={formData.barcode || ''}
-                                        onChange={e => setFormData({ ...formData, barcode: e.target.value })}
+                                        onChange={e => {
+                                            setFormData({ ...formData, barcode: e.target.value });
+                                            if (barcodeError) setBarcodeError('');
+                                            if (barcodeDuplicateItem) setBarcodeDuplicateItem(null);
+                                        }}
                                         placeholder="Scan/Enter Barcode"
                                         onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
                                     />
+                                    {barcodeError && (
+                                        <p className="text-[9px] font-extrabold text-red-500 uppercase tracking-wide ml-1 mt-1 animate-pulse">
+                                            {barcodeError}
+                                            {barcodeDuplicateItem && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (onEditItem) {
+                                                            onEditItem(barcodeDuplicateItem);
+                                                        }
+                                                    }}
+                                                    className="underline hover:text-white cursor-pointer ml-1 font-black transition-colors"
+                                                >
+                                                    &ldquo;{barcodeDuplicateItem.title}&rdquo;
+                                                </button>
+                                            )}
+                                        </p>
+                                    )}
                                 </div>
                                 <div className="space-y-2">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">QR Code</label>
                                     <input
-                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
+                                        id="qrcode-input"
+                                        className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono transition-colors ${qrcodeError ? 'border-red-500' : 'border-border-subtle'}`}
                                         value={formData.qrcode || ''}
-                                        onChange={e => setFormData({ ...formData, qrcode: e.target.value })}
+                                        onChange={e => {
+                                            setFormData({ ...formData, qrcode: e.target.value });
+                                            if (qrcodeError) setQrcodeError('');
+                                            if (qrcodeDuplicateItem) setQrcodeDuplicateItem(null);
+                                        }}
                                         placeholder="Scan/Enter QR Code"
                                         onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
                                     />
+                                    {qrcodeError && (
+                                        <p className="text-[9px] font-extrabold text-red-500 uppercase tracking-wide ml-1 mt-1 animate-pulse">
+                                            {qrcodeError}
+                                            {qrcodeDuplicateItem && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (onEditItem) {
+                                                            onEditItem(qrcodeDuplicateItem);
+                                                        }
+                                                    }}
+                                                    className="underline hover:text-white cursor-pointer ml-1 font-black transition-colors"
+                                                >
+                                                    &ldquo;{qrcodeDuplicateItem.title}&rdquo;
+                                                </button>
+                                            )}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
 
@@ -772,34 +954,28 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
 
                                 <div className="space-y-2">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Category</label>
-                                    <select
-                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none"
+                                    <SearchableSelect
+                                        options={[
+                                            ...categories.map(cat => ({ value: cat.id, label: cat.label })),
+                                            { value: 'uncategorized', label: 'Uncategorized' }
+                                        ]}
                                         value={formData.category}
-                                        onChange={e => setFormData({ ...formData, category: e.target.value })}
-                                    >
-                                        {categories.map(cat => (
-                                            <option key={cat.id} value={cat.id} className="bg-surface text-text-main">
-                                                {cat.label}
-                                            </option>
-                                        ))}
-                                        <option value="uncategorized" className="bg-surface text-text-main">Uncategorized</option>
-                                    </select>
+                                        onChange={val => setFormData({ ...formData, category: val })}
+                                        placeholder="Select Category..."
+                                    />
                                 </div>
 
                                 <div className="space-y-2">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Company</label>
-                                    <select
-                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none"
+                                    <SearchableSelect
+                                        options={[
+                                            { value: '', label: 'Select Company...' },
+                                            ...companies.map(comp => ({ value: comp.id, label: comp.name }))
+                                        ]}
                                         value={formData.company || ''}
-                                        onChange={e => setFormData({ ...formData, company: e.target.value })}
-                                    >
-                                        <option value="" className="bg-surface text-text-muted">Select Company...</option>
-                                        {companies.map(comp => (
-                                            <option key={comp.id} value={comp.id} className="bg-surface text-text-main">
-                                                {comp.name}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        onChange={val => setFormData({ ...formData, company: val })}
+                                        placeholder="Select Company..."
+                                    />
                                 </div>
 
                                 <div className="space-y-2">
@@ -1003,6 +1179,63 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                             </div>
                                         </div>
                                     </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-border-subtle/30 pt-4">
+                                        <div className="space-y-2">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Low Stock Limit</label>
+                                            <input
+                                                type="number"
+                                                placeholder="Alert limit..."
+                                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                value={formData.inventoryConfig.lowStockThreshold ?? 5}
+                                                onChange={e => {
+                                                    const val = Math.max(0, Number(e.target.value));
+                                                    setFormData({
+                                                        ...formData,
+                                                        inventoryConfig: {
+                                                            ...formData.inventoryConfig,
+                                                            lowStockThreshold: val
+                                                        }
+                                                    });
+                                                }}
+                                            />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Expiry Date</label>
+                                            <input
+                                                type="date"
+                                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                value={formData.inventoryConfig.expiryDate || ''}
+                                                onChange={e => {
+                                                    setFormData({
+                                                        ...formData,
+                                                        inventoryConfig: {
+                                                            ...formData.inventoryConfig,
+                                                            expiryDate: e.target.value
+                                                        }
+                                                    });
+                                                }}
+                                            />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Near Expiry Alert (Days)</label>
+                                            <input
+                                                type="number"
+                                                placeholder="Days threshold..."
+                                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                value={formData.inventoryConfig.nearExpiryDaysThreshold ?? 7}
+                                                onChange={e => {
+                                                    const val = Math.max(0, Number(e.target.value));
+                                                    setFormData({
+                                                        ...formData,
+                                                        inventoryConfig: {
+                                                            ...formData.inventoryConfig,
+                                                            nearExpiryDaysThreshold: val
+                                                        }
+                                                    });
+                                                }}
+                                            />
+                                        </div>
+                                    </div>
                                     <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest ml-1 opacity-60">The item will automatically become <span className="text-red-500">unavailable</span> when current stock reaches 0.</p>
                                 </div>
                             )}
@@ -1036,21 +1269,20 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                         {formData.inventoryConfig.recipe.map((ing: any, idx: number) => (
                                             <div key={idx} className="grid grid-cols-12 gap-3 items-center">
                                                 <div className="col-span-7">
-                                                    <select
-                                                        required
-                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none"
+                                                    <SearchableSelect
+                                                        options={inventoryItems.map(item => ({
+                                                            value: item.id,
+                                                            label: `${item.name} (${item.unit})`
+                                                        }))}
                                                         value={ing.ingredientId}
-                                                        onChange={e => {
+                                                        onChange={val => {
                                                             const newRecipe = [...formData.inventoryConfig.recipe];
-                                                            newRecipe[idx].ingredientId = e.target.value;
+                                                            newRecipe[idx].ingredientId = val;
                                                             setFormData({ ...formData, inventoryConfig: { ...formData.inventoryConfig, recipe: newRecipe } });
                                                         }}
-                                                    >
-                                                        <option value="">Select Ingredient...</option>
-                                                        {inventoryItems.map(item => (
-                                                            <option key={item.id} value={item.id}>{item.name} ({item.unit})</option>
-                                                        ))}
-                                                    </select>
+                                                        placeholder="Select Ingredient..."
+                                                        size="sm"
+                                                    />
                                                 </div>
                                                 <div className="col-span-4">
                                                     <input
@@ -1118,7 +1350,15 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                 costPrice: isChecked ? 0 : formData.costPrice,
                                                 variants: isChecked ? [] : formData.variants,
                                                 flavors: isChecked ? [] : formData.flavors,
-                                                inventoryConfig: isChecked ? { mode: 'none', currentStock: 0, totalStock: 0, recipe: [] } : formData.inventoryConfig
+                                                inventoryConfig: isChecked ? {
+                                                    mode: 'none',
+                                                    currentStock: 0,
+                                                    totalStock: 0,
+                                                    recipe: [],
+                                                    lowStockThreshold: 5,
+                                                    expiryDate: '',
+                                                    nearExpiryDaysThreshold: 7
+                                                } : formData.inventoryConfig
                                             });
                                         }}
                                     />
@@ -1343,39 +1583,89 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                             {v.inventoryConfig && v.inventoryConfig.mode !== 'none' && (
                                                 <div className="p-4 bg-surface-light/30 border-t border-border-subtle space-y-4">
                                                     {(v.inventoryConfig.mode === 'stock' || v.inventoryConfig.mode === 'ready') && (
-                                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                                            <div className="space-y-2">
-                                                                <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1 text-primary">Current Stock</label>
-                                                                <div className="flex items-center gap-2">
+                                                        <div className="space-y-4">
+                                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                                <div className="space-y-2">
+                                                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1 text-primary">Current Stock</label>
+                                                                    <div className="flex items-center gap-2">
+                                                                        <input
+                                                                            type="number"
+                                                                            placeholder="Units left..."
+                                                                            className="flex-1 bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                                            value={v.inventoryConfig.currentStock ?? 0}
+                                                                            onChange={e => {
+                                                                                const val = Math.max(0, Number(e.target.value));
+                                                                                updateVariant(v.id, 'isAvailable', val > 0);
+                                                                                updateVariant(v.id, 'inventoryConfig', {
+                                                                                    ...v.inventoryConfig!,
+                                                                                    currentStock: val
+                                                                                });
+                                                                            }}
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                                <div className="space-y-2">
+                                                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1">Total Stock</label>
+                                                                    <div className="flex items-center gap-2">
+                                                                        <input
+                                                                            type="number"
+                                                                            placeholder="Total..."
+                                                                            className="flex-1 bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono opacity-70"
+                                                                            value={v.inventoryConfig.totalStock ?? 0}
+                                                                            onChange={e => {
+                                                                                const val = Math.max(0, Number(e.target.value));
+                                                                                updateVariant(v.id, 'inventoryConfig', {
+                                                                                    ...v.inventoryConfig!,
+                                                                                    totalStock: val
+                                                                                });
+                                                                            }}
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-border-subtle/20 pt-3">
+                                                                <div className="space-y-2">
+                                                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1">Low Stock Limit</label>
                                                                     <input
                                                                         type="number"
-                                                                        placeholder="Units left..."
-                                                                        className="flex-1 bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
-                                                                        value={v.inventoryConfig.currentStock ?? 0}
+                                                                        placeholder="Limit..."
+                                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                                        value={v.inventoryConfig.lowStockThreshold ?? 5}
                                                                         onChange={e => {
                                                                             const val = Math.max(0, Number(e.target.value));
-                                                                            updateVariant(v.id, 'isAvailable', val > 0);
                                                                             updateVariant(v.id, 'inventoryConfig', {
                                                                                 ...v.inventoryConfig!,
-                                                                                currentStock: val
+                                                                                lowStockThreshold: val
                                                                             });
                                                                         }}
                                                                     />
                                                                 </div>
-                                                            </div>
-                                                            <div className="space-y-2">
-                                                                <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1">Total Stock</label>
-                                                                <div className="flex items-center gap-2">
+                                                                <div className="space-y-2">
+                                                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1">Expiry Date</label>
+                                                                    <input
+                                                                        type="date"
+                                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                                        value={v.inventoryConfig.expiryDate || ''}
+                                                                        onChange={e => {
+                                                                            updateVariant(v.id, 'inventoryConfig', {
+                                                                                ...v.inventoryConfig!,
+                                                                                expiryDate: e.target.value
+                                                                            });
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                                <div className="space-y-2">
+                                                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1">Near Expiry Alert (Days)</label>
                                                                     <input
                                                                         type="number"
-                                                                        placeholder="Total..."
-                                                                        className="flex-1 bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono opacity-70"
-                                                                        value={v.inventoryConfig.totalStock ?? 0}
+                                                                        placeholder="Days..."
+                                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                                        value={v.inventoryConfig.nearExpiryDaysThreshold ?? 7}
                                                                         onChange={e => {
                                                                             const val = Math.max(0, Number(e.target.value));
                                                                             updateVariant(v.id, 'inventoryConfig', {
                                                                                 ...v.inventoryConfig!,
-                                                                                totalStock: val
+                                                                                nearExpiryDaysThreshold: val
                                                                             });
                                                                         }}
                                                                     />
@@ -1402,21 +1692,20 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                                                             {v.inventoryConfig.recipe.map((ing, ingIdx) => (
                                                                 <div key={ingIdx} className="grid grid-cols-12 gap-2 items-center">
                                                                     <div className="col-span-7">
-                                                                        <select
-                                                                            required
-                                                                            className="w-full bg-surface border border-border-subtle rounded-lg py-1.5 px-3 text-text-main text-[10px] focus:outline-none"
+                                                                        <SearchableSelect
+                                                                            options={inventoryItems.map(item => ({
+                                                                                value: item.id,
+                                                                                label: `${item.name} (${item.unit})`
+                                                                            }))}
                                                                             value={ing.ingredientId}
-                                                                            onChange={e => {
+                                                                            onChange={val => {
                                                                                 const newRecipe = [...(v.inventoryConfig?.recipe || [])];
-                                                                                newRecipe[ingIdx] = { ...newRecipe[ingIdx], ingredientId: e.target.value };
+                                                                                newRecipe[ingIdx] = { ...newRecipe[ingIdx], ingredientId: val };
                                                                                 updateVariant(v.id, 'inventoryConfig', { ...v.inventoryConfig!, recipe: newRecipe });
                                                                             }}
-                                                                        >
-                                                                            <option value="">Ing...</option>
-                                                                            {inventoryItems.map(item => (
-                                                                                <option key={item.id} value={item.id}>{item.name}</option>
-                                                                            ))}
-                                                                        </select>
+                                                                            placeholder="Ing..."
+                                                                            size="sm"
+                                                                        />
                                                                     </div>
                                                                     <div className="col-span-4">
                                                                         <input
@@ -1531,10 +1820,20 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems 
                         <button
                             type="submit"
                             disabled={loading || (activeBranchId === 'all' && !formData.showOnAllBranches && formData.branchIds.length === 0)}
-                            className="flex-1 py-3 bg-primary text-black rounded-xl font-black uppercase tracking-widest text-[10px] hover:scale-[1.02] transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+                            className={`flex-1 py-3 rounded-xl font-black uppercase tracking-widest text-[10px] hover:scale-[1.02] transition-all cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2 ${
+                                (orderError || barcodeError || qrcodeError)
+                                    ? 'bg-red-500 text-white hover:bg-red-600 border border-red-500 shadow-lg shadow-red-500/10'
+                                    : 'bg-primary text-black'
+                            }`}
                         >
-                            {loading && <div className="size-4 border-2 border-black/30 border-t-black rounded-full animate-spin"></div>}
-                            {(activeBranchId === 'all' && !formData.showOnAllBranches && formData.branchIds.length === 0) ? 'Select Branch to Save' : (editingItem?.id ? 'Update Item' : 'Create Item')}
+                            {loading && <div className={`size-4 border-2 rounded-full animate-spin ${ (orderError || barcodeError || qrcodeError) ? 'border-white/30 border-t-white' : 'border-black/30 border-t-black'}`}></div>}
+                            {(orderError || barcodeError || qrcodeError) ? (
+                                <span>Fix Validation Errors ⚠️</span>
+                            ) : (activeBranchId === 'all' && !formData.showOnAllBranches && formData.branchIds.length === 0) ? (
+                                'Select Branch to Save'
+                            ) : (
+                                editingItem?.id ? 'Update Item' : 'Create Item'
+                            )}
                         </button>
                     </div>
                 </form>

@@ -1,7 +1,7 @@
 {
   "name": "admin",
   "private": true,
-  "version": "6.0.0",
+  "version": "6.1.0",
   "description": "Tech Dine - Powered by FlowSaas",
   "author": "FlowSaas",
   "type": "module",
@@ -46,6 +46,7 @@
     "jeep-sqlite": "^2.8.0",
     "jspdf": "^4.0.0",
     "jspdf-autotable": "^5.0.7",
+    "localforage": "^1.10.0",
     "lucide-react": "^0.575.0",
     "pouchdb": "^9.0.0",
     "pouchdb-find": "^9.0.0",

@@ -47,6 +47,47 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
         setTimeout(() => setIsAdded(false), 1000);
     };
 
+    // Compute inventory warnings for POS visibility
+    const getAlertFlags = () => {
+        let isLowStock = false;
+        let isExpired = false;
+        let isNearExpiry = false;
+
+        const checkConfig = (config: any) => {
+            if (!config || (config.mode !== 'stock' && config.mode !== 'ready')) return;
+            const currentStock = config.currentStock ?? 0;
+            const lowStockThreshold = config.lowStockThreshold ?? 5;
+            if (currentStock <= lowStockThreshold) isLowStock = true;
+
+            if (config.expiryDate) {
+                const expiry = new Date(config.expiryDate);
+                expiry.setHours(0,0,0,0);
+                const today = new Date();
+                today.setHours(0,0,0,0);
+                if (expiry < today) {
+                    isExpired = true;
+                } else {
+                    const diffTime = expiry.getTime() - today.getTime();
+                    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                    const nearExpiryDaysThreshold = config.nearExpiryDaysThreshold ?? 7;
+                    if (diffDays >= 0 && diffDays <= nearExpiryDaysThreshold) isNearExpiry = true;
+                }
+            }
+        };
+
+        checkConfig((item as any).inventoryConfig);
+        if ((item as any).variants && Array.isArray((item as any).variants)) {
+            (item as any).variants.forEach((v: any) => checkConfig(v.inventoryConfig));
+        }
+
+        return { isLowStock, isExpired, isNearExpiry };
+    };
+
+    const alertFlags = getAlertFlags();
+    const hasWarning = alertFlags.isLowStock || alertFlags.isExpired || alertFlags.isNearExpiry;
+    const warningColor = alertFlags.isExpired ? 'bg-red-500' : alertFlags.isNearExpiry ? 'bg-yellow-500' : 'bg-amber-500';
+    const warningLabel = alertFlags.isExpired ? 'Expired' : alertFlags.isNearExpiry ? 'Expiring' : 'Low';
+
     if (viewMode === 'list') {
         return (
             <button
@@ -253,6 +294,14 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                     <div className="bg-red-500 text-white text-[8px] lg:text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest -rotate-12 border-2 border-white/20 shadow-2xl">
                         Out of Stock
                     </div>
+                </div>
+            )}
+
+            {hasWarning && item.isAvailable !== false && (
+                <div className="absolute bottom-1 left-1 lg:bottom-1.5 lg:left-1.5 z-20">
+                    <span className={`px-1.5 py-0.5 rounded text-[6px] lg:text-[7px] font-black uppercase tracking-widest text-white shadow-lg ${warningColor}`}>
+                        ⚠ {warningLabel}
+                    </span>
                 </div>
             )}
 

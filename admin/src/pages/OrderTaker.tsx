@@ -3090,56 +3090,7 @@ export default function OrderTaker() {
                     return null;
                 };
 
-                const deductInventorySqlite = async () => {
-                    try {
-                        const { sqliteService } = await import('../services/sqliteService');
-                        await sqliteService.initialize();
 
-                        for (const item of localOrderData.items) {
-                            const invRows = await sqliteService.query('SELECT data FROM inventories WHERE id = ?', [item.id]);
-                            if (invRows.length > 0) {
-                                const invData = JSON.parse(invRows[0].data);
-                                const currentQty = invData.quantity || 0;
-                                const deductQty = item.quantity || 0;
-                                const newQty = Math.max(0, currentQty - deductQty);
-                                
-                                const updatedInv = {
-                                    ...invData,
-                                    quantity: newQty,
-                                    updatedAt: new Date().toISOString()
-                                };
-                                
-                                await sqliteService.run(
-                                    'UPDATE inventories SET data = ?, updatedAt = ?, syncStatus = ? WHERE id = ?',
-                                    [JSON.stringify(updatedInv), new Date().toISOString(), 'pending', item.id]
-                                );
-
-                                const historyId = `inv_hist_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
-                                const historyData = {
-                                    id: historyId,
-                                    itemId: item.id,
-                                    itemName: item.title,
-                                    quantityChanged: -deductQty,
-                                    previousQuantity: currentQty,
-                                    newQuantity: newQty,
-                                    type: 'sale',
-                                    referenceId: localOrderData.id,
-                                    referenceType: 'order',
-                                    timestamp: new Date().toISOString(),
-                                    branchId: activeBranchId,
-                                    user: staff.name
-                                };
-
-                                await sqliteService.run(
-                                    'INSERT INTO inventoryhistories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
-                                    [historyId, JSON.stringify(historyData), new Date().toISOString(), 'pending']
-                                );
-                            }
-                        }
-                    } catch (err) {
-                        console.error('Failed to deduct SQLite inventory:', err);
-                    }
-                };
 
                 const processFinanceSqlite = async () => {
                     try {
@@ -3385,8 +3336,17 @@ export default function OrderTaker() {
                 
                 if (saved) {
                     if (serverSaveResult === 'sqlite') {
-                        // Deduct inventory in SQLite locally
-                        deductInventorySqlite();
+                        const runSqliteInventory = async () => {
+                            try {
+                                if (editingOrderId && originalOrder) {
+                                    await revertOrderInventory(originalOrder);
+                                }
+                                await processOrderInventory(localOrderData);
+                            } catch (err) {
+                                console.error('SQLite inventory processing failed:', err);
+                            }
+                        };
+                        runSqliteInventory();
                         // Process finance transaction in SQLite locally
                         processFinanceSqlite();
                     } else if (savedViaIp && !usedFallback) {
@@ -4029,8 +3989,25 @@ export default function OrderTaker() {
                         }
 
                         await updateDoc(orderSnapshot, { ...finalOrderData, updatedAt: serverTimestamp(), timeline: arrayUnion(...timelineEntries) });
+                        
+                        // Immediately update inventory for cloud edited order
+                        try {
+                            const cloudOrderData = { ...finalOrderData, id: finalId };
+                            await revertOrderInventory(originalOrder);
+                            await processOrderInventory(cloudOrderData);
+                        } catch (invErr) {
+                            console.error('Failed to update cloud inventory on edit:', invErr);
+                        }
                     } else {
                         await setDoc(orderSnapshot, { ...finalOrderData, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), timeline: initialTimeline });
+                        
+                        // Immediately deduct inventory for cloud new order
+                        try {
+                            const cloudOrderData = { ...finalOrderData, id: finalId };
+                            await processOrderInventory(cloudOrderData);
+                        } catch (invErr) {
+                            console.error('Failed to deduct cloud inventory on order punch:', invErr);
+                        }
                     }
 
                     // FINANCE INTEGRATION: Re-evaluate and Create Pending Voucher for Online Payments

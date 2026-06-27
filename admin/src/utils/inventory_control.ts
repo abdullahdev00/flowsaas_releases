@@ -118,6 +118,11 @@ export async function processOrderInventory(order: any) {
     const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
     const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
 
+    const terminalStatuses = ['cancelled', 'void', 'refunded'];
+    if (order && order.status && terminalStatuses.includes(order.status)) {
+        return { success: true, skipped: true, message: "Skipping inventory for terminal status" };
+    }
+
     const isLocalOrder = order?._source === 'mongo_local' || order?._source === 'local_server';
 
     // --- SQLITE MODE ---

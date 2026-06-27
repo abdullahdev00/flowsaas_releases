@@ -1,5 +1,4 @@
-
-import { LayoutGrid, PlusSquare, PlusCircle, Edit2, Trash2, Server, Building2 } from 'lucide-react';
+import { LayoutGrid, PlusSquare, PlusCircle, Edit2, Trash2, Server, Building2, AlertTriangle, Clock, CalendarX } from 'lucide-react';
 
 interface MenuFiltersProps {
     categories: any[];
@@ -10,6 +9,9 @@ interface MenuFiltersProps {
     onManageCompanies?: () => void;
     onEditCategory: (cat: any) => void;
     onDeleteCategory: (cat: any) => void;
+    advancedFilter: 'all' | 'low_stock' | 'near_expiry' | 'expired';
+    onAdvancedFilterChange: (filter: 'all' | 'low_stock' | 'near_expiry' | 'expired') => void;
+    counts: { lowStock: number; nearExpiry: number; expired: number };
 }
 
 export default function MenuFilters({
@@ -20,7 +22,10 @@ export default function MenuFilters({
     onAddCategory,
     onManageCompanies,
     onEditCategory,
-    onDeleteCategory
+    onDeleteCategory,
+    advancedFilter,
+    onAdvancedFilterChange,
+    counts
 }: MenuFiltersProps) {
     return (
         <div className="w-full space-y-4 px-2 sm:px-0 overflow-hidden">
@@ -53,6 +58,78 @@ export default function MenuFilters({
                         ))}
                     </div>
                 </div>
+            </div>
+
+            {/* Advanced Filters */}
+            <div className="flex flex-wrap items-center gap-2 bg-surface/40 p-1.5 rounded-2xl border border-border-subtle/50 w-full">
+                <button
+                    onClick={() => onAdvancedFilterChange('all')}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${
+                        advancedFilter === 'all'
+                            ? 'bg-primary text-black shadow-lg shadow-primary/20'
+                            : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'
+                    }`}
+                >
+                    <LayoutGrid className="w-4 h-4" />
+                    <span>All Items</span>
+                </button>
+
+                <button
+                    onClick={() => onAdvancedFilterChange('low_stock')}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${
+                        advancedFilter === 'low_stock'
+                            ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20'
+                            : 'text-text-muted hover:text-amber-500 hover:bg-amber-500/10'
+                    }`}
+                >
+                    <AlertTriangle className="w-4 h-4" />
+                    <span>Low Stock</span>
+                    {counts.lowStock > 0 && (
+                        <span className={`px-1.5 py-0.5 rounded-full text-[8px] font-black ${
+                            advancedFilter === 'low_stock' ? 'bg-black text-amber-500' : 'bg-amber-500/20 text-amber-500'
+                        }`}>
+                            {counts.lowStock}
+                        </span>
+                    )}
+                </button>
+
+                <button
+                    onClick={() => onAdvancedFilterChange('near_expiry')}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${
+                        advancedFilter === 'near_expiry'
+                            ? 'bg-yellow-500 text-black shadow-lg shadow-yellow-500/20'
+                            : 'text-text-muted hover:text-yellow-500 hover:bg-yellow-500/10'
+                    }`}
+                >
+                    <Clock className="w-4 h-4" />
+                    <span>Near Expiry</span>
+                    {counts.nearExpiry > 0 && (
+                        <span className={`px-1.5 py-0.5 rounded-full text-[8px] font-black ${
+                            advancedFilter === 'near_expiry' ? 'bg-black text-yellow-500' : 'bg-yellow-500/20 text-yellow-500'
+                        }`}>
+                            {counts.nearExpiry}
+                        </span>
+                    )}
+                </button>
+
+                <button
+                    onClick={() => onAdvancedFilterChange('expired')}
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${
+                        advancedFilter === 'expired'
+                            ? 'bg-red-500 text-white shadow-lg shadow-red-500/20'
+                            : 'text-text-muted hover:text-red-500 hover:bg-red-500/10'
+                    }`}
+                >
+                    <CalendarX className="w-4 h-4" />
+                    <span>Expired</span>
+                    {counts.expired > 0 && (
+                        <span className={`px-1.5 py-0.5 rounded-full text-[8px] font-black ${
+                            advancedFilter === 'expired' ? 'bg-white text-red-500' : 'bg-red-500/20 text-red-500'
+                        }`}>
+                            {counts.expired}
+                        </span>
+                    )}
+                </button>
             </div>
 
             {/* 2. Management Action Row */}

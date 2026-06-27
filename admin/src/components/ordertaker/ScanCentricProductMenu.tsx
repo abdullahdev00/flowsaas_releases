@@ -26,6 +26,41 @@ const getCartItemKey = (i: any) => {
     return base;
 };
 
+const getItemAlertFlags = (item: any) => {
+    let isLowStock = false;
+    let isExpired = false;
+    let isNearExpiry = false;
+
+    const checkConfig = (config: any) => {
+        if (!config || (config.mode !== 'stock' && config.mode !== 'ready')) return;
+        const currentStock = config.currentStock ?? 0;
+        const lowStockThreshold = config.lowStockThreshold ?? 5;
+        if (currentStock <= lowStockThreshold) isLowStock = true;
+
+        if (config.expiryDate) {
+            const expiry = new Date(config.expiryDate);
+            expiry.setHours(0,0,0,0);
+            const today = new Date();
+            today.setHours(0,0,0,0);
+            if (expiry < today) {
+                isExpired = true;
+            } else {
+                const diffTime = expiry.getTime() - today.getTime();
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                const nearExpiryDaysThreshold = config.nearExpiryDaysThreshold ?? 7;
+                if (diffDays >= 0 && diffDays <= nearExpiryDaysThreshold) isNearExpiry = true;
+            }
+        }
+    };
+
+    checkConfig(item.inventoryConfig);
+    if (item.variants && Array.isArray(item.variants)) {
+        item.variants.forEach((v: any) => checkConfig(v.inventoryConfig));
+    }
+
+    return { isLowStock, isExpired, isNearExpiry };
+};
+
 const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
     filteredItems,
     addToCart,
@@ -228,10 +263,22 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                         </div>
 
                                         {/* Title & Customize Badge */}
-                                        <div className="flex items-center gap-2 min-w-0">
+                                        <div className="flex items-center gap-2 min-w-0 flex-wrap">
                                             <span className="font-semibold text-sm truncate block">
                                                 {item.title}
                                             </span>
+                                            {(() => {
+                                                const alerts = getItemAlertFlags(item);
+                                                const hasWarning = alerts.isLowStock || alerts.isExpired || alerts.isNearExpiry;
+                                                if (!hasWarning) return null;
+                                                const color = alerts.isExpired ? 'text-red-500 border-red-500/20 bg-red-500/5' : alerts.isNearExpiry ? 'text-yellow-500 border-yellow-500/20 bg-yellow-500/5' : 'text-amber-500 border-amber-500/20 bg-amber-500/5';
+                                                const label = alerts.isExpired ? 'Expired' : alerts.isNearExpiry ? 'Expiring' : 'Low Stock';
+                                                return (
+                                                    <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[8px] font-extrabold rounded border ${color}`}>
+                                                        <AlertTriangle size={8} className="stroke-[2.5]" /> {label}
+                                                    </span>
+                                                );
+                                            })()}
                                             {item.isCustomizable && (
                                                 <span className="px-1.5 py-0.5 text-[9px] font-bold bg-purple-500/10 text-purple-400 border border-purple-500/20 rounded">
                                                     Customizable
@@ -400,6 +447,18 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                             <span className="font-bold text-sm text-text-main truncate block uppercase">
                                                 {item.title}
                                             </span>
+                                            {(() => {
+                                                const alerts = getItemAlertFlags(item);
+                                                const hasWarning = alerts.isLowStock || alerts.isExpired || alerts.isNearExpiry;
+                                                if (!hasWarning) return null;
+                                                const color = alerts.isExpired ? 'text-red-500 border-red-500/20 bg-red-500/5' : alerts.isNearExpiry ? 'text-yellow-500 border-yellow-500/20 bg-yellow-500/5' : 'text-amber-500 border-amber-500/20 bg-amber-500/5';
+                                                const label = alerts.isExpired ? 'Expired' : alerts.isNearExpiry ? 'Expiring' : 'Low Stock';
+                                                return (
+                                                    <span className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[8px] font-extrabold rounded border ${color}`}>
+                                                        <AlertTriangle size={8} className="stroke-[2.5]" /> {label}
+                                                    </span>
+                                                );
+                                            })()}
                                             {item.selectedVariant && (
                                                 <span className="px-1.5 py-0.5 text-[9px] font-extrabold bg-primary/10 border border-primary/20 text-primary rounded-md">
                                                     {item.selectedVariant.label}
