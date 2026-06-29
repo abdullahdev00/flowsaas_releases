@@ -14,7 +14,9 @@ interface ScanCentricProductMenuProps {
 
 const getCartItemKey = (i: any) => {
     const baseId = i.id || i.productId;
-    const base = `${baseId}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
+    const isOpenPriceItem = i.isOpenPrice || i.selectedVariant?.isOpenPrice;
+    const priceSuffix = isOpenPriceItem ? `-price-${i.price}` : '';
+    const base = `${baseId}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}${priceSuffix}`;
     if (i.subItems && i.subItems.length > 0) {
         const subKey = i.subItems.map((si: any) => si.id).sort().join(',');
         return `${base}-bundle-[${subKey}]`;
@@ -289,14 +291,20 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
 
                                         {/* Price */}
                                         <div className="font-black text-sm text-right flex flex-col items-end shrink-0 justify-center">
-                                            {item.discountValue && item.discountValue > 0 && (
-                                                <span className="text-[10px] text-text-muted line-through font-mono leading-none mb-0.5">
-                                                    {formatPrice(selectedPartner && item.platformPrices && item.platformPrices[selectedPartner.name] ? Number(item.platformPrices[selectedPartner.name]) : item.price)}
-                                                </span>
+                                            {item.isOpenPrice ? (
+                                                <span className="text-primary font-extrabold">Open Price</span>
+                                            ) : (
+                                                <>
+                                                    {item.discountValue && item.discountValue > 0 && (
+                                                        <span className="text-[10px] text-text-muted line-through font-mono leading-none mb-0.5">
+                                                            {formatPrice(selectedPartner && item.platformPrices && item.platformPrices[selectedPartner.name] ? Number(item.platformPrices[selectedPartner.name]) : item.price)}
+                                                        </span>
+                                                    )}
+                                                    <span className={item.discountValue && item.discountValue > 0 ? 'text-primary font-extrabold' : ''}>
+                                                        {formatPrice(price)}
+                                                    </span>
+                                                </>
                                             )}
-                                            <span className={item.discountValue && item.discountValue > 0 ? 'text-primary font-extrabold' : ''}>
-                                                {formatPrice(price)}
-                                            </span>
                                         </div>
 
                                         {/* Action Badge */}

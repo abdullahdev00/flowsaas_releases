@@ -3,6 +3,7 @@ export interface Variant {
     label: string;
     price: number;
     isAvailable: boolean;
+    isOpenPrice?: boolean;
     costPrice?: number;
     inventoryConfig?: {
         mode: 'none' | 'stock' | 'recipe' | 'ready';
@@ -30,6 +31,7 @@ export interface MenuItem {
     imageUrl: string;
     category: string;
     isAvailable: boolean;
+    isOpenPrice?: boolean;
     isCustomizable?: boolean;
     maxItems?: number;
     costPrice?: number;

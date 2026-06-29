@@ -90,7 +90,7 @@ export default function StaffManagement() {
                 return (!isDev || isSelf);
             });
             list.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
-            setStaffList(list);
+            setStaffList(prev => JSON.stringify(prev) === JSON.stringify(list) ? prev : list);
 
             // 2. Fetch Categories
             const catRows = await sqliteService.query('SELECT data FROM categories');
@@ -101,57 +101,27 @@ export default function StaffManagement() {
                 return !data.businessId || data.businessId === businessId;
             });
             filteredCats.sort((a: any, b: any) => (a.order || 0) - (b.order || 0));
-            setCategories(filteredCats);
+            setCategories(prev => JSON.stringify(prev) === JSON.stringify(filteredCats) ? prev : filteredCats);
 
-            // 3. Fetch Finance Accounts (from Firestore if online)
-            try {
-                if (navigator.onLine) {
-                    const accountsSnap = await getDocs(collection(db, 'finance_accounts'));
-                    const accountsList = accountsSnap.docs.map(doc => ({
-                        id: doc.id,
-                        ...doc.data()
-                    })).filter((data: any) => {
-                        if (isFirebaseLegacy) return true;
-                        if (!businessId) return true;
-                        return !data.businessId || data.businessId === businessId;
-                    });
-                    accountsList.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
-                    setFinanceAccounts(accountsList);
-                    localStorage.setItem('cached_finance_accounts', JSON.stringify(accountsList));
-                } else {
-                    const cached = localStorage.getItem('cached_finance_accounts');
-                    if (cached) setFinanceAccounts(JSON.parse(cached));
-                }
-            } catch (err) {
-                console.warn("Failed to fetch finance accounts online, using cache:", err);
-                const cached = localStorage.getItem('cached_finance_accounts');
-                if (cached) setFinanceAccounts(JSON.parse(cached));
-            }
+            // 3. Fetch Finance Accounts from SQLite
+            const accountsRows = await sqliteService.query('SELECT data FROM financeaccounts');
+            const accountsList = accountsRows.map(r => JSON.parse(r.data)).filter((data: any) => {
+                if (isFirebaseLegacy) return true;
+                if (!businessId) return true;
+                return !data.businessId || data.businessId === businessId;
+            });
+            accountsList.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
+            setFinanceAccounts(prev => JSON.stringify(prev) === JSON.stringify(accountsList) ? prev : accountsList);
 
-            // 4. Fetch Shifts (from Firestore if online)
-            try {
-                if (navigator.onLine) {
-                    const shiftsSnap = await getDocs(collection(db, 'shifts'));
-                    const shiftsList = shiftsSnap.docs.map(doc => ({
-                        id: doc.id,
-                        ...doc.data()
-                    })).filter((data: any) => {
-                        if (isFirebaseLegacy) return true;
-                        if (!businessId) return true;
-                        return !data.businessId || data.businessId === businessId;
-                    }) as Shift[];
-                    shiftsList.sort((a: any, b: any) => (a.startTime || '').localeCompare(b.startTime || ''));
-                    setShifts(shiftsList);
-                    localStorage.setItem('cached_shifts', JSON.stringify(shiftsList));
-                } else {
-                    const cached = localStorage.getItem('cached_shifts');
-                    if (cached) setShifts(JSON.parse(cached));
-                }
-            } catch (err) {
-                console.warn("Failed to fetch shifts online, using cache:", err);
-                const cached = localStorage.getItem('cached_shifts');
-                if (cached) setShifts(JSON.parse(cached));
-            }
+            // 4. Fetch Shifts from SQLite
+            const shiftsRows = await sqliteService.query('SELECT data FROM shifts');
+            const shiftsList = shiftsRows.map(r => JSON.parse(r.data)).filter((data: any) => {
+                if (isFirebaseLegacy) return true;
+                if (!businessId) return true;
+                return !data.businessId || data.businessId === businessId;
+            }) as Shift[];
+            shiftsList.sort((a: any, b: any) => (a.startTime || '').localeCompare(b.startTime || ''));
+            setShifts(prev => JSON.stringify(prev) === JSON.stringify(shiftsList) ? prev : shiftsList);
 
             setLoading(false);
         } catch (error) {
@@ -189,8 +159,8 @@ export default function StaffManagement() {
                 if (data.status === 'leave') stats.leave++;
             });
 
-            setAttendanceRecords(records);
-            setAttendanceStats({ ...stats, total: businessFiltered.length });
+            setAttendanceRecords(prev => JSON.stringify(prev) === JSON.stringify(records) ? prev : records);
+            setAttendanceStats(prev => JSON.stringify(prev) === JSON.stringify({ ...stats, total: businessFiltered.length }) ? prev : { ...stats, total: businessFiltered.length });
         } catch (error) {
             console.error('Error fetching SQLite attendance:', error);
         }
@@ -252,7 +222,7 @@ export default function StaffManagement() {
                     return (!isDev || isSelf);
                 }) as Staff[];
                 list.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
-                setStaffList(list);
+                setStaffList(prev => JSON.stringify(prev) === JSON.stringify(list) ? prev : list);
             }
 
             // Fetch Categories
@@ -261,7 +231,7 @@ export default function StaffManagement() {
                 const result = await catsRes.json();
                 const list = result.data || [];
                 list.sort((a: any, b: any) => (a.order || 0) - (b.order || 0));
-                setCategories(list);
+                setCategories(prev => JSON.stringify(prev) === JSON.stringify(list) ? prev : list);
             }
 
             // Fetch Finance Accounts
@@ -270,7 +240,7 @@ export default function StaffManagement() {
                 const result = await accountsRes.json();
                 const list = result.data || [];
                 list.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
-                setFinanceAccounts(list);
+                setFinanceAccounts(prev => JSON.stringify(prev) === JSON.stringify(list) ? prev : list);
             }
 
             // Fetch Shifts
@@ -279,7 +249,7 @@ export default function StaffManagement() {
                 const result = await shiftsRes.json();
                 const list = result.data || [];
                 list.sort((a: any, b: any) => (a.startTime || '').localeCompare(b.startTime || ''));
-                setShifts(list);
+                setShifts(prev => JSON.stringify(prev) === JSON.stringify(list) ? prev : list);
             }
 
             setLoading(false);
@@ -310,8 +280,8 @@ export default function StaffManagement() {
                     if (data.status === 'leave') stats.leave++;
                 });
 
-                setAttendanceRecords(records);
-                setAttendanceStats({ ...stats, total: data.length });
+                setAttendanceRecords(prev => JSON.stringify(prev) === JSON.stringify(records) ? prev : records);
+                setAttendanceStats(prev => JSON.stringify(prev) === JSON.stringify({ ...stats, total: data.length }) ? prev : { ...stats, total: data.length });
             }
         } catch (error) {
             console.error('Error fetching local attendance:', error);

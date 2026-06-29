@@ -55,9 +55,37 @@ export default function StaffWalletHistory({ staff, onClose }: StaffWalletHistor
     const [hasMore, setHasMore] = useState(true);
     const [isFetchingMore, setIsFetchingMore] = useState(false);
 
-    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore();
 
     useEffect(() => {
+        if (isSqliteLocalEnabled) {
+            const fetchSqliteLogs = async () => {
+                setLoading(true);
+                try {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+                    
+                    const rows = await sqliteService.query('SELECT data FROM walletlogs');
+                    let list = rows.map(r => JSON.parse(r.data)) as WalletLog[];
+                    
+                    // Filter logs for this staff member
+                    list = list.filter(log => log.staffId?.toLowerCase() === staff.id.toLowerCase());
+                    
+                    // Sort descending by timestamp/date
+                    list.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+                    
+                    setLogs(list);
+                    setHasMore(false); // All fetched locally
+                } catch (err) {
+                    console.error('Failed to fetch SQLite wallet logs:', err);
+                } finally {
+                    setLoading(false);
+                }
+            };
+            fetchSqliteLogs();
+            return;
+        }
+
         if (isMongoLocalEnabled) {
             const fetchLocalLogs = async () => {
                 setLoading(true);
@@ -98,10 +126,10 @@ export default function StaffWalletHistory({ staff, onClose }: StaffWalletHistor
         });
 
         return () => unsubscribe();
-    }, [staff.id, isMongoLocalEnabled, mongoIp]);
+    }, [staff.id, isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled]);
 
     const handleLoadMore = async () => {
-        if (isMongoLocalEnabled || !lastDoc || isFetchingMore) return;
+        if (isSqliteLocalEnabled || isMongoLocalEnabled || !lastDoc || isFetchingMore) return;
         setIsFetchingMore(true);
 
         const q = query(

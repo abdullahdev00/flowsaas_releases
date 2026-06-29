@@ -186,9 +186,13 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                                             <div className="flex flex-col items-start transition-transform group-active:scale-95">
                                                 <span className="font-black uppercase tracking-widest text-[11px] group-hover:text-text-main transition-colors">{v.label}</span>
                                                 <span className="font-mono font-bold text-[10px] mt-0.5">
-                                                    Rs. {selectedPartner && v.platformPrices && v.platformPrices[selectedPartner.name] 
-                                                        ? Number(v.platformPrices[selectedPartner.name]) 
-                                                        : v.price}
+                                                    {v.isOpenPrice ? (
+                                                        'Open Price'
+                                                    ) : (
+                                                        `Rs. ${selectedPartner && v.platformPrices && v.platformPrices[selectedPartner.name] 
+                                                            ? Number(v.platformPrices[selectedPartner.name]) 
+                                                            : v.price}`
+                                                    )}
                                                 </span>
                                             </div>
                                             {selectedVariant?.id === v.id && (

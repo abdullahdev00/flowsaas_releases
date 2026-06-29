@@ -528,7 +528,9 @@ const CartSection: FC<CartSectionProps> = memo(({
                         {cart.map(item => {
                             const getCartItemKey = (i: any) => {
                                 const baseId = i.id || i.productId;
-                                const base = `${baseId}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
+                                const isOpenPriceItem = i.isOpenPrice || i.selectedVariant?.isOpenPrice;
+                                const priceSuffix = isOpenPriceItem ? `-price-${i.price}` : '';
+                                const base = `${baseId}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}${priceSuffix}`;
                                 if (i.subItems && i.subItems.length > 0) {
                                     const subKey = i.subItems.map((si: any) => si.id).sort().join(',');
                                     return `${base}-bundle-[${subKey}]`;

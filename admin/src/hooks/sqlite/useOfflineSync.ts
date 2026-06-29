@@ -47,7 +47,10 @@ export const useOfflineSync = () => {
             'deals',
             'coupons',
             'suppliers',
-            'admins'
+            'admins',
+            'cashsettlements',
+            'walletlogs',
+            'shifts'
         ];
 
         let total = 0;
@@ -85,7 +88,8 @@ export const useOfflineSync = () => {
             { col: 'branch_counters', table: 'counters' },
             { col: 'kitchensections', table: 'kitchensections' },
             { col: 'tables', table: 'tables' },
-            { col: 'coupons', table: 'coupons' }
+            { col: 'coupons', table: 'coupons' },
+            { col: 'shifts', table: 'shifts' }
         ];
 
         for (const map of catalogMappings) {
@@ -134,7 +138,10 @@ export const useOfflineSync = () => {
             { table: 'deals', col: 'deals' },
             { table: 'coupons', col: 'coupons' },
             { table: 'suppliers', col: 'suppliers' },
-            { table: 'admins', col: 'admins' }
+            { table: 'admins', col: 'admins' },
+            { table: 'cashsettlements', col: 'cash_settlements' },
+            { table: 'walletlogs', col: 'wallet_logs' },
+            { table: 'shifts', col: 'shifts' }
         ];
 
         for (const map of transactionalMappings) {

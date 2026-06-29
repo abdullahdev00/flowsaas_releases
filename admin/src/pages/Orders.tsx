@@ -792,7 +792,67 @@ export default function Orders() {
                 if (user?.email) {
                     try {
                         const staffId = user.email.toLowerCase();
-                        if (isLocalMode) {
+                        if (isSqliteLocalEnabled) {
+                            const { sqliteService } = await import('../services/sqliteService');
+                            await sqliteService.initialize();
+
+                            const walletLogId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                            const walletLogData = {
+                                id: walletLogId,
+                                staffId: staffId,
+                                type: 'order_collection',
+                                amount: currentOrder.total || 0,
+                                orderId: orderId,
+                                orderNumber: currentOrder.orderNumber,
+                                timestamp: new Date().toISOString(),
+                                note: `Quick pay collection for order #${currentOrder.orderNumber}`,
+                                performedBy: {
+                                    uid: user?.uid || 'unknown',
+                                    name: name || user?.displayName || user?.email || 'Admin'
+                                }
+                            };
+
+                            const initialSyncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+
+                            await sqliteService.transaction(async (dbInstance) => {
+                                const staffRes = await dbInstance.query('SELECT data FROM admins WHERE id = ?', [staffId]);
+                                const staffRows = staffRes.values || [];
+                                if (staffRows.length > 0) {
+                                    const staffData = JSON.parse(staffRows[0].data);
+                                    staffData.walletBalance = (Number(staffData.walletBalance) || 0) + (currentOrder.total || 0);
+                                    staffData.updatedAt = new Date().toISOString();
+
+                                    await dbInstance.run(
+                                        'UPDATE admins SET data = ?, updatedAt = ? WHERE id = ?',
+                                        [JSON.stringify(staffData), new Date().toISOString(), staffId]
+                                    );
+
+                                    await dbInstance.run(
+                                        'INSERT INTO walletlogs (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                                        [walletLogId, JSON.stringify(walletLogData), new Date().toISOString(), initialSyncStatus]
+                                    );
+                                }
+                            });
+
+                            if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                                try {
+                                    const { doc, updateDoc, setDoc, serverTimestamp } = await import('firebase/firestore');
+                                    await updateDoc(doc(db, 'admins', staffId), {
+                                        walletBalance: increment(currentOrder.total || 0),
+                                        updatedAt: serverTimestamp()
+                                    });
+                                    await setDoc(doc(db, 'wallet_logs', walletLogId), {
+                                        ...walletLogData,
+                                        timestamp: serverTimestamp()
+                                    });
+
+                                    await sqliteService.run('UPDATE admins SET syncStatus = ? WHERE id = ?', ['synced', staffId]);
+                                    await sqliteService.run('UPDATE walletlogs SET syncStatus = ? WHERE id = ?', ['synced', walletLogId]);
+                                } catch (syncErr) {
+                                    console.error('[Orders SQLite QuickPay Sync failed]', syncErr);
+                                }
+                            }
+                        } else if (isLocalMode) {
                             // Update local staff wallet balance
                             await fetch(`http://${effectiveIp}:3001/api/admins/${staffId}`, {
                                 method: 'PATCH',
@@ -839,7 +899,67 @@ export default function Orders() {
                 const isRestore = deductInfo.isRestore;
 
                 try {
-                    if (isLocalMode) {
+                    if (isSqliteLocalEnabled) {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        const walletLogId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                        const walletLogData = {
+                            id: walletLogId,
+                            staffId: targetEmail,
+                            type: isRestore ? 'order_collection' : 'reversal',
+                            amount: isRestore ? amount : -amount,
+                            orderId: orderId,
+                            orderNumber: currentOrder.orderNumber,
+                            timestamp: new Date().toISOString(),
+                            note: isRestore ? `Refund added back for restored order #${currentOrder.orderNumber}` : `Deduction for ${newStatus} order #${currentOrder.orderNumber}`,
+                            performedBy: {
+                                uid: user?.uid || 'unknown',
+                                name: name || user?.displayName || user?.email || 'Admin'
+                            }
+                        };
+
+                        const initialSyncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+
+                        await sqliteService.transaction(async (dbInstance) => {
+                            const staffRes = await dbInstance.query('SELECT data FROM admins WHERE id = ?', [targetEmail]);
+                            const staffRows = staffRes.values || [];
+                            if (staffRows.length > 0) {
+                                const staffData = JSON.parse(staffRows[0].data);
+                                staffData.walletBalance = (Number(staffData.walletBalance) || 0) + (isRestore ? amount : -amount);
+                                staffData.updatedAt = new Date().toISOString();
+
+                                await dbInstance.run(
+                                    'UPDATE admins SET data = ?, updatedAt = ? WHERE id = ?',
+                                    [JSON.stringify(staffData), new Date().toISOString(), targetEmail]
+                                );
+
+                                await dbInstance.run(
+                                    'INSERT INTO walletlogs (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                                    [walletLogId, JSON.stringify(walletLogData), new Date().toISOString(), initialSyncStatus]
+                                );
+                            }
+                        });
+
+                        if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                            try {
+                                const { doc, updateDoc, serverTimestamp, setDoc } = await import('firebase/firestore');
+                                await updateDoc(doc(db, 'admins', targetEmail), {
+                                    walletBalance: increment(isRestore ? amount : -amount),
+                                    updatedAt: serverTimestamp()
+                                });
+                                await setDoc(doc(db, 'wallet_logs', walletLogId), {
+                                    ...walletLogData,
+                                    timestamp: serverTimestamp()
+                                });
+
+                                await sqliteService.run('UPDATE admins SET syncStatus = ? WHERE id = ?', ['synced', targetEmail]);
+                                await sqliteService.run('UPDATE walletlogs SET syncStatus = ? WHERE id = ?', ['synced', walletLogId]);
+                            } catch (syncErr) {
+                                console.error('[Orders SQLite Reversal Sync failed]', syncErr);
+                            }
+                        }
+                    } else if (isLocalMode) {
                         // Update local staff wallet balance
                         await fetch(`http://${effectiveIp}:3001/api/admins/${targetEmail}`, {
                             method: 'PATCH',

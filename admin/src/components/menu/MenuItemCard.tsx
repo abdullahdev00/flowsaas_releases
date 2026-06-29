@@ -19,9 +19,9 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
     const navigate = useNavigate();
     const { features } = useConfig();
     const [isExpanded, setIsExpanded] = useState(false);
-    const { title, price, description, imageUrl, isAvailable, inventoryConfig, variants, costPrice, discountType, discountValue } = item;
+    const { title, price, description, imageUrl, isAvailable, inventoryConfig, variants, costPrice, discountType, discountValue, isOpenPrice } = item;
 
-    const hasDiscount = discountValue && discountValue > 0;
+    const hasDiscount = !isOpenPrice && discountValue && discountValue > 0;
     const discountedPrice = hasDiscount
         ? (discountType === 'percentage'
             ? price - (price * (discountValue / 100))
@@ -204,15 +204,15 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
                         <div className="flex flex-col">
                             <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-0.5">Selling Price</span>
                             <div className="flex items-center gap-2 flex-wrap">
-                                <span className={`text-[12px] font-black ${priceColor}`}>{discountedPrice}</span>
-                                {hasDiscount ? (
+                                <span className={`text-[12px] font-black ${priceColor}`}>{isOpenPrice ? 'Open Price' : discountedPrice}</span>
+                                {!isOpenPrice && hasDiscount ? (
                                     <span className="text-[9px] text-text-muted line-through opacity-40">{price}</span>
                                 ) : (
-                                    costPrice > 0 && (
+                                    !isOpenPrice && costPrice > 0 && (
                                         <span className="text-[9px] text-text-muted line-through opacity-40">{costPrice}</span>
                                     )
                                 )}
-                                {hasDiscount && (
+                                {!isOpenPrice && hasDiscount && (
                                     <span className="text-[8px] bg-red-500/10 text-red-500 px-1 py-0.2 rounded font-black uppercase">
                                         {discountType === 'percentage' ? `-${discountValue}%` : `-${discountValue} Off`}
                                     </span>
@@ -222,9 +222,9 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
 
                         <div className="flex flex-col">
                             <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-0.5">Profit Est.</span>
-                            <div className={`flex items-center gap-1 text-[11px] font-black ${profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                <TrendingUp size={10} className={profit < 0 ? 'rotate-180' : ''} />
-                                {profit.toFixed(0)}
+                            <div className={`flex items-center gap-1 text-[11px] font-black ${isOpenPrice ? 'text-text-muted' : (profit >= 0 ? 'text-green-500' : 'text-red-500')}`}>
+                                {!isOpenPrice && <TrendingUp size={10} className={profit < 0 ? 'rotate-180' : ''} />}
+                                {isOpenPrice ? '-' : profit.toFixed(0)}
                             </div>
                         </div>
 
@@ -283,7 +283,7 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
                             <div className="min-w-0 flex-1">
                                 <h3 className="text-[13px] font-black text-text-main leading-tight uppercase tracking-tight break-words">{title}</h3>
                                 <div className="flex items-center gap-2 mt-0.5">
-                                    <span className={`text-[12px] font-black ${priceColor}`}>{price}</span>
+                                    <span className={`text-[12px] font-black ${priceColor}`}>{isOpenPrice ? 'Open Price' : price}</span>
                                     {(() => {
                                         const isSynced = (item as any).isSynced !== false && (item as any).sync !== false && (item as any).synced !== false;
                                         return (
@@ -339,9 +339,9 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
                                 )}
                                 <div className="space-y-1">
                                     <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Profit Est.</span>
-                                    <div className={`flex items-center gap-1 text-[10px] font-black ${profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                        <TrendingUp size={10} className={profit < 0 ? 'rotate-180' : ''} />
-                                        {profit.toFixed(0)}
+                                    <div className={`flex items-center gap-1 text-[10px] font-black ${isOpenPrice ? 'text-text-muted' : (profit >= 0 ? 'text-green-500' : 'text-red-500')}`}>
+                                        {!isOpenPrice && <TrendingUp size={10} className={profit < 0 ? 'rotate-180' : ''} />}
+                                        {isOpenPrice ? '-' : profit.toFixed(0)}
                                     </div>
                                 </div>
                                 {warningsList.length > 0 && (
@@ -459,19 +459,19 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
                         ) : (
                             <div className="flex flex-col items-end">
                                 <span className="text-xs md:text-lg lg:text-xl font-black text-primary drop-shadow-sm leading-none whitespace-nowrap">
-                                    {discountedPrice}
+                                    {isOpenPrice ? 'Open Price' : discountedPrice}
                                 </span>
-                                {hasDiscount && (
+                                {!isOpenPrice && hasDiscount && (
                                     <span className="text-[9px] text-text-muted line-through opacity-40 leading-none mt-1">
                                         {price}
                                     </span>
                                 )}
-                                {hasDiscount && (
+                                {!isOpenPrice && hasDiscount && (
                                     <span className="text-[7.5px] bg-red-500/10 text-red-500 px-1 py-0.2 rounded font-black uppercase mt-1 leading-none">
                                         {discountType === 'percentage' ? `-${discountValue}%` : `-${discountValue} Off`}
                                     </span>
                                 )}
-                                {item.costPrice > 0 && (
+                                {!isOpenPrice && item.costPrice > 0 && (
                                     <span className={`text-[7px] md:text-[10px] font-black mt-1 ${(discountedPrice - item.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
                                         {(discountedPrice - item.costPrice).toFixed(0)} Prof.
                                     </span>

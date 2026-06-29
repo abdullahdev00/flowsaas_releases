@@ -115,25 +115,56 @@ export default function OrderTaker() {
                     staffData.walletBalance = Number(currentBalance) + Number(incrementValue);
                     staffData.updatedAt = new Date().toISOString();
 
-                    let syncStatus = 'pending';
+                    const walletLogId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                    const walletLogData = {
+                        id: walletLogId,
+                        staffId: emailKey,
+                        type,
+                        amount: Number(incrementValue),
+                        orderId,
+                        orderNumber,
+                        timestamp: new Date().toISOString(),
+                        note,
+                        performedBy: {
+                            uid: user?.uid || 'unknown',
+                            name: name || user?.displayName || user?.email?.split('@')[0] || 'admin'
+                        }
+                    };
+
+                    let syncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
                     if (isSqliteCloudSyncEnabled && isOnline) {
                         try {
-                            const { doc, updateDoc, serverTimestamp } = await import('firebase/firestore');
+                            const { doc, updateDoc, serverTimestamp, setDoc } = await import('firebase/firestore');
                             await updateDoc(doc(db, 'admins', emailKey), {
                                 walletBalance: staffData.walletBalance,
                                 updatedAt: serverTimestamp()
                             });
+                            
+                            // Immediately sync the log
+                            await setDoc(doc(db, 'wallet_logs', walletLogId), {
+                                ...walletLogData,
+                                timestamp: serverTimestamp()
+                            });
+                            
                             syncStatus = 'synced';
                         } catch (fbErr) {
                             console.error('[updateLocalStaffWallet SQLite Cloud Sync failed]', fbErr);
                         }
                     }
 
+                    // Save staff balance update
                     await sqliteService.run(
                         'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
                         [emailKey, JSON.stringify(staffData), staffData.updatedAt, syncStatus]
                     );
-                    console.log(`Successfully updated SQLite staff wallet balance for ${emailKey}`);
+
+                    // Save wallet log to local SQLite
+                    await sqliteService.run(
+                        'INSERT INTO walletlogs (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                        [walletLogId, JSON.stringify(walletLogData), new Date().toISOString(), syncStatus]
+                    );
+
+                    console.log(`Successfully updated SQLite staff wallet balance and log for ${emailKey}`);
                 } else {
                     console.warn('Staff member not found in SQLite:', emailKey);
                 }
@@ -357,6 +388,14 @@ export default function OrderTaker() {
     });
     const [showClosedShopConfirm, setShowClosedShopConfirm] = useState(false);
     const [customizingItem, setCustomizingItem] = useState<CartItem | null>(null);
+    const [openPriceItem, setOpenPriceItem] = useState<{
+        item: MenuItem;
+        variant?: Variant;
+        flavor?: Flavor;
+        quantity: number;
+        clearSearch: boolean;
+    } | null>(null);
+    const [customPriceVal, setCustomPriceVal] = useState<string>('');
     const [configuringDeal, setConfiguringDeal] = useState<{
         deal: MenuItem,
         currentStep: number,
@@ -1642,7 +1681,9 @@ export default function OrderTaker() {
     }, [searchCache, addNotification, isMongoLocalEnabled, mongoIp]);
 
     const getCartItemKey = useCallback((i: any) => {
-        const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
+        const isOpenPriceItem = i.isOpenPrice || i.selectedVariant?.isOpenPrice;
+        const priceSuffix = isOpenPriceItem ? `-price-${i.price}` : '';
+        const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}${priceSuffix}`;
         if (i.subItems && i.subItems.length > 0) {
             // Create a stable key based on sub-items (sorted by id)
             const subKey = i.subItems.map((si: any) => si.id).sort().join(',');
@@ -1699,7 +1740,7 @@ export default function OrderTaker() {
         setConfiguringDeal(null);
     }, [configuringDeal, getCartItemKey, addNotification, selectedPartner]);
 
-    const addToCart = useCallback((item: MenuItem, variant?: Variant, flavor?: Flavor, quantity: number = 1, clearSearch: boolean = true) => {
+    const addToCart = useCallback((item: MenuItem, variant?: Variant, flavor?: Flavor, quantity: number = 1, clearSearch: boolean = true, overridePrice?: number) => {
         // Enforce branch selection: Cannot add items if "All" branch is selected
         if (!activeBranchId || activeBranchId === 'all') {
             setAlertModal({
@@ -1708,6 +1749,14 @@ export default function OrderTaker() {
                 message: 'Please select a specific branch from the header before adding items to the cart. "All Branches" is for viewing only.',
                 type: 'warning'
             });
+            return;
+        }
+
+        // Check if this needs open price input
+        const targetIsOpenPrice = variant ? variant.isOpenPrice : item.isOpenPrice;
+        if (targetIsOpenPrice && overridePrice === undefined) {
+            setOpenPriceItem({ item, variant, flavor, quantity, clearSearch });
+            setCustomPriceVal('');
             return;
         }
 
@@ -1786,6 +1835,9 @@ export default function OrderTaker() {
 
         setCart(prev => {
             const getPrice = () => {
+                if (overridePrice !== undefined) {
+                    return overridePrice;
+                }
                 const platformPrices = variant ? variant.platformPrices : item.platformPrices;
                 if (selectedPartner && platformPrices && platformPrices[selectedPartner.name]) {
                     return Number(platformPrices[selectedPartner.name]);
@@ -1795,7 +1847,7 @@ export default function OrderTaker() {
 
             const basePrice = getPrice();
             let discountedPrice = basePrice;
-            if (item.discountValue && item.discountValue > 0) {
+            if (overridePrice === undefined && item.discountValue && item.discountValue > 0) {
                 if (item.discountType === 'percentage') {
                     discountedPrice = basePrice - (basePrice * (item.discountValue / 100));
                 } else if (item.discountType === 'fixed') {
@@ -1807,7 +1859,7 @@ export default function OrderTaker() {
                 ...item,
                 price: discountedPrice,
                 originalPrice: basePrice,
-                basePrice: variant ? variant.price : item.price,
+                basePrice: overridePrice !== undefined ? overridePrice : (variant ? variant.price : item.price),
                 selectedVariant: variant,
                 selectedFlavor: flavor,
                 quantity: quantity,
@@ -1835,7 +1887,7 @@ export default function OrderTaker() {
             }
 
             if (existing) {
-                return prev.map(i => `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}` === key ? { ...i, quantity: i.quantity + quantity } : i);
+                return prev.map(i => getCartItemKey(i) === key ? { ...i, quantity: i.quantity + quantity } : i);
             }
 
             return [...prev, newItem];
@@ -4381,7 +4433,9 @@ export default function OrderTaker() {
         }
 
         const getCartItemKey = (i: any) => {
-            const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
+            const isOpenPriceItem = i.isOpenPrice || i.selectedVariant?.isOpenPrice;
+            const priceSuffix = isOpenPriceItem ? `-price-${i.price}` : '';
+            const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}${priceSuffix}`;
             if (i.subItems && i.subItems.length > 0) {
                 const subKey = i.subItems.map((si: any) => si.id).sort().join(',');
                 return `${base}-bundle-[${subKey}]`;
@@ -4444,7 +4498,9 @@ export default function OrderTaker() {
 
     const removeSubItemFromCart = useCallback((cartItemKey: string, subItemIndex: number) => {
         const getCartItemKey = (i: any) => {
-            const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
+            const isOpenPriceItem = i.isOpenPrice || i.selectedVariant?.isOpenPrice;
+            const priceSuffix = isOpenPriceItem ? `-price-${i.price}` : '';
+            const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}${priceSuffix}`;
             if (i.subItems && i.subItems.length > 0) {
                 const subKey = i.subItems.map((si: any) => si.id).sort().join(',');
                 return `${base}-bundle-[${subKey}]`;
@@ -4902,6 +4958,73 @@ export default function OrderTaker() {
             <StationSettingsModal isOpen={showStationSettings} onClose={() => setShowStationSettings(false)} config={stationConfig} onSave={handleSaveStationConfig} deliveryMethodAccess={deliveryMethodAccess} />
             <ShortcutsHelpModal isOpen={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
             {variantSelectionItem && <VariantSelectionModal item={variantSelectionItem} onClose={() => setVariantSelectionItem(null)} onSelect={(v, f, q) => variantSelectionItem && addToCart(variantSelectionItem, v, f, q)} cart={cart} customizingItem={customizingItem} selectedPartner={selectedPartner} />}
+            {openPriceItem && (
+                <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
+                    <div className="bg-surface border border-border-subtle w-full max-w-sm rounded-3xl p-6 shadow-2xl relative">
+                        <h3 className="text-lg font-black text-text-main uppercase tracking-widest mb-1">
+                            Enter Custom Price
+                        </h3>
+                        <p className="text-xs text-text-muted mb-4 uppercase font-bold tracking-wider">
+                            {openPriceItem.item.title} {openPriceItem.variant ? `(${openPriceItem.variant.label})` : ''}
+                        </p>
+                        <input
+                            autoFocus
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            placeholder="Enter price in PKR..."
+                            value={customPriceVal}
+                            onChange={(e) => setCustomPriceVal(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    const priceNum = parseFloat(customPriceVal);
+                                    if (!isNaN(priceNum) && priceNum >= 0) {
+                                        addToCart(
+                                            openPriceItem.item,
+                                            openPriceItem.variant,
+                                            openPriceItem.flavor,
+                                            openPriceItem.quantity,
+                                            openPriceItem.clearSearch,
+                                            priceNum
+                                        );
+                                        setOpenPriceItem(null);
+                                    }
+                                } else if (e.key === 'Escape') {
+                                    setOpenPriceItem(null);
+                                }
+                            }}
+                            className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-text-main text-lg font-mono focus:ring-1 focus:ring-primary outline-none text-center mb-6"
+                        />
+                        <div className="flex gap-3">
+                            <button
+                                onClick={() => setOpenPriceItem(null)}
+                                className="flex-1 py-3 rounded-xl bg-surface-lighter border border-border-subtle text-text-muted hover:text-text-main font-bold uppercase tracking-wider text-[10px] cursor-pointer"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={() => {
+                                    const priceNum = parseFloat(customPriceVal);
+                                    if (!isNaN(priceNum) && priceNum >= 0) {
+                                        addToCart(
+                                            openPriceItem.item,
+                                            openPriceItem.variant,
+                                            openPriceItem.flavor,
+                                            openPriceItem.quantity,
+                                            openPriceItem.clearSearch,
+                                            priceNum
+                                        );
+                                        setOpenPriceItem(null);
+                                    }
+                                }}
+                                className="flex-1 py-3 rounded-xl bg-primary text-black font-black uppercase tracking-wider text-[10px] hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-lg shadow-primary/20"
+                            >
+                                Add to Cart
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
             {alertModal.isOpen && (
                 <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-dark/95 backdrop-blur-xl animate-in fade-in duration-300">
                     <div className="w-full max-w-sm bg-surface border border-border-subtle rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">

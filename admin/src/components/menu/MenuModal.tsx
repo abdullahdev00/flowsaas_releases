@@ -18,6 +18,7 @@ interface Variant {
     price: number;
     costPrice: number;
     isAvailable: boolean;
+    isOpenPrice?: boolean;
     inventoryConfig?: {
         mode: 'none' | 'stock' | 'recipe' | 'ready';
         currentStock?: number;
@@ -110,6 +111,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         qrcode: editingItem?.qrcode || '',
         discountType: editingItem?.discountType || 'percentage',
         discountValue: editingItem?.discountValue || 0,
+        isOpenPrice: editingItem?.isOpenPrice || false,
         businessId: editingItem?.businessId || businessId || ''
     });
     const { branches: allBranches, companies } = useMenuStore();
@@ -158,6 +160,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                 qrcode: editingItem.qrcode || '',
                 discountType: editingItem.discountType || 'percentage',
                 discountValue: editingItem.discountValue || 0,
+                isOpenPrice: editingItem.isOpenPrice || false,
                 businessId: editingItem.businessId || businessId || ''
             });
             setOrderError('');
@@ -202,6 +205,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             price: 0,
             costPrice: 0,
             isAvailable: true,
+            isOpenPrice: false,
             barcode: '',
             inventoryConfig: {
                 mode: 'none',
@@ -909,20 +913,39 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                 {!formData.isCustomizable && (
                                     <>
                                         <div className="space-y-2">
-                                            <div className="flex justify-between items-center">
+                                            <div className="flex justify-between items-center px-1">
                                                 <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Selling Price</label>
-                                                {formData.price > 0 && formData.costPrice > 0 && (
+                                                <label className="inline-flex items-center gap-1.5 cursor-pointer text-[9px] font-bold text-text-muted uppercase tracking-wider">
+                                                    <input
+                                                        type="checkbox"
+                                                        className="sr-only peer"
+                                                        checked={formData.isOpenPrice || false}
+                                                        onChange={e => {
+                                                            const isChecked = e.target.checked;
+                                                            setFormData({
+                                                                ...formData,
+                                                                isOpenPrice: isChecked,
+                                                                price: isChecked ? 0 : formData.price
+                                                            });
+                                                        }}
+                                                    />
+                                                    <div className="relative w-7 h-4 bg-border-subtle rounded-full peer peer-focus:outline-none peer-checked:after:translate-x-3 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-primary"></div>
+                                                    <span>Open Price</span>
+                                                </label>
+                                                {!formData.isOpenPrice && formData.price > 0 && formData.costPrice > 0 && (
                                                     <span className={`text-[8px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} `}>
                                                         Profit: {(formData.price - formData.costPrice).toFixed(0)}
                                                     </span>
                                                 )}
                                             </div>
                                             <input
-                                                required
+                                                required={!formData.isOpenPrice}
+                                                disabled={formData.isOpenPrice}
                                                 type="number"
                                                 step="0.01"
-                                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
-                                                value={formData.price || ''}
+                                                className={`w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none font-mono ${formData.isOpenPrice ? 'opacity-50 cursor-not-allowed' : 'placeholder:text-text-muted/50'}`}
+                                                value={formData.isOpenPrice ? '' : (formData.price || '')}
+                                                placeholder={formData.isOpenPrice ? "Open Price (Flexible)" : "0.00"}
                                                 onChange={e => {
                                                     const val = e.target.value;
                                                     setFormData({ ...formData, price: val === '' ? 0 : parseFloat(val) });
@@ -1592,32 +1615,53 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                             </div>
 
                                             {/* Bottom Row: Pricing, Profit, Inventory, Overrides */}
-                                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-3 border-t border-border-subtle/50 items-center">
-                                                <div className="relative">
-                                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[8px] font-bold text-text-muted uppercase">Sell</span>
-                                                    <input
-                                                        required
-                                                        type="number"
-                                                        placeholder="0.00"
-                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 pl-9 pr-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
-                                                        value={v.price || ''}
-                                                        onChange={e => updateVariant(v.id, 'price', parseFloat(e.target.value) || 0)}
-                                                    />
+                                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-3 border-t border-border-subtle/50 items-end">
+                                                <div className="relative flex flex-col gap-1">
+                                                    <div className="flex justify-between items-center px-1">
+                                                        <span className="text-[8px] font-bold text-text-muted uppercase">Sell Price</span>
+                                                        <label className="inline-flex items-center gap-1 cursor-pointer text-[7px] font-black text-text-muted uppercase">
+                                                            <input
+                                                                type="checkbox"
+                                                                className="sr-only peer"
+                                                                checked={v.isOpenPrice || false}
+                                                                onChange={e => {
+                                                                    const isChecked = e.target.checked;
+                                                                    updateVariant(v.id, 'isOpenPrice', isChecked);
+                                                                    if (isChecked) {
+                                                                        updateVariant(v.id, 'price', 0);
+                                                                    }
+                                                                }}
+                                                            />
+                                                            <div className="relative w-5 h-3 bg-border-subtle rounded-full peer peer-focus:outline-none peer-checked:after:translate-x-2 peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:start-[1px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-2 after:w-2 after:transition-all peer-checked:bg-primary"></div>
+                                                            <span>Open</span>
+                                                        </label>
+                                                    </div>
+                                                    <div className="relative">
+                                                        <input
+                                                            required={!v.isOpenPrice}
+                                                            disabled={v.isOpenPrice}
+                                                            type="number"
+                                                            placeholder={v.isOpenPrice ? "Open" : "0.00"}
+                                                            className={`w-full bg-surface border border-border-subtle rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono ${v.isOpenPrice ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                            value={v.isOpenPrice ? '' : (v.price || '')}
+                                                            onChange={e => updateVariant(v.id, 'price', parseFloat(e.target.value) || 0)}
+                                                        />
+                                                    </div>
                                                 </div>
-                                                <div className="relative">
-                                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[8px] font-bold text-text-muted uppercase">Cost</span>
+                                                <div className="relative flex flex-col gap-1">
+                                                    <span className="text-[8px] font-bold text-text-muted uppercase px-1">Cost Price</span>
                                                     <input
                                                         type="number"
                                                         placeholder="0.00"
-                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 pl-9 pr-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
                                                         value={v.costPrice || ''}
                                                         onChange={e => updateVariant(v.id, 'costPrice', parseFloat(e.target.value) || 0)}
                                                     />
                                                 </div>
                                                 <div className="flex items-center justify-between sm:justify-center gap-2 bg-surface border border-border-subtle px-3 py-2 rounded-xl h-[38px]">
                                                     <span className="text-[8px] font-black text-text-muted uppercase tracking-wider">Profit</span>
-                                                    <span className={`text-xs font-black ${(v.price - v.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} `}>
-                                                        {(v.price - v.costPrice).toFixed(0)}
+                                                    <span className={`text-xs font-black ${(!v.isOpenPrice && (v.price - v.costPrice) >= 0) ? 'text-green-500' : 'text-red-500'} `}>
+                                                        {v.isOpenPrice ? '-' : (v.price - v.costPrice).toFixed(0)}
                                                     </span>
                                                 </div>
                                                 <button

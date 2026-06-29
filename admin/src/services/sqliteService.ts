@@ -95,6 +95,7 @@ class SqliteService {
             'admins',
             'analyticsvaults',
             'branches',
+            'cashsettlements',
             'categories',
             'clientconfigs',
             'companies',
@@ -114,10 +115,12 @@ class SqliteService {
             'receiptsettings',
             'restaurantsettings',
             'securityconfigs',
+            'shifts',
             'staffattendances',
             'suppliers',
             'suppliertransactions',
             'tables',
+            'walletlogs',
         ];
 
         const statements = tables.map(t =>
@@ -208,13 +211,14 @@ class SqliteService {
         return this.enqueue(async () => {
             const db = this.getDb();
             const tables = [
-                'admins', 'analyticsvaults', 'branches', 'categories',
+                'admins', 'analyticsvaults', 'branches', 'cashsettlements', 'categories',
                 'clientconfigs', 'companies', 'counters', 'coupons',
                 'customers', 'deals', 'expenses', 'financeaccounts',
                 'financetransactions', 'inventories', 'inventoryhistories',
                 'kitchensections', 'ledgersettlements', 'orders', 'products',
                 'receiptsettings', 'restaurantsettings', 'securityconfigs',
-                'staffattendances', 'suppliers', 'suppliertransactions', 'tables',
+                'shifts', 'staffattendances', 'suppliers', 'suppliertransactions', 'tables',
+                'walletlogs',
             ];
             const statements = tables.map(t => `DELETE FROM ${t};`).join('\n');
             try {

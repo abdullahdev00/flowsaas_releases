@@ -27,6 +27,7 @@ import { collection, query, where, getDocs } from 'firebase/firestore';
 import { format, startOfWeek, endOfWeek, subMonths, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday, getDay } from 'date-fns';
 import type { Staff, AttendanceRecord } from './types';
 import ConfirmationModal from '../ui/ConfirmationModal';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 interface StaffAnalyticsProps {
     isOpen: boolean;
@@ -38,6 +39,7 @@ interface StaffAnalyticsProps {
 }
 
 export default function StaffAnalytics({ isOpen, onClose, staff, financeAccounts, onTogglePaid, onPayAll }: StaffAnalyticsProps) {
+    const { isSqliteLocalEnabled } = useLocalServerStore();
     const [, setLoading] = useState(true);
     const [timeRange, setTimeRange] = useState<'week' | 'month'>('month');
     const [currentDate, setCurrentDate] = useState(new Date());
@@ -61,21 +63,38 @@ export default function StaffAnalytics({ isOpen, onClose, staff, financeAccounts
         if (!staff) return;
         setLoadingHistory(true);
         try {
-            const q = query(
-                collection(db, 'finance_transactions'),
-                where('entityId', '==', staff.email)
-            );
-            const snapshot = await getDocs(q);
-            const filteredDocs = snapshot.docs
-                .map(doc => ({ id: doc.id, ...doc.data() }))
-                .filter((doc: any) => doc.category === 'Salary')
-                .sort((a: any, b: any) => {
-                    const dateA = new Date(a.date?.toDate ? a.date.toDate() : a.date || 0).getTime();
-                    const dateB = new Date(b.date?.toDate ? b.date.toDate() : b.date || 0).getTime();
-                    return dateB - dateA;
-                })
-                .slice(0, 10);
-            setTransactions(filteredDocs);
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+
+                const rows = await sqliteService.query('SELECT data FROM financetransactions');
+                const list = rows.map(r => JSON.parse(r.data));
+                const filteredDocs = list
+                    .filter((doc: any) => doc.entityId?.toLowerCase() === staff.email?.toLowerCase() && doc.category === 'Salary')
+                    .sort((a: any, b: any) => {
+                        const dateA = new Date(a.date || 0).getTime();
+                        const dateB = new Date(b.date || 0).getTime();
+                        return dateB - dateA;
+                    })
+                    .slice(0, 10);
+                setTransactions(filteredDocs);
+            } else {
+                const q = query(
+                    collection(db, 'finance_transactions'),
+                    where('entityId', '==', staff.email)
+                );
+                const snapshot = await getDocs(q);
+                const filteredDocs = snapshot.docs
+                    .map(doc => ({ id: doc.id, ...doc.data() }))
+                    .filter((doc: any) => doc.category === 'Salary')
+                    .sort((a: any, b: any) => {
+                        const dateA = new Date(a.date?.toDate ? a.date.toDate() : a.date || 0).getTime();
+                        const dateB = new Date(b.date?.toDate ? b.date.toDate() : b.date || 0).getTime();
+                        return dateB - dateA;
+                    })
+                    .slice(0, 10);
+                setTransactions(filteredDocs);
+            }
         } catch (error) {
             console.error('Failed to fetch transactions', error);
         } finally {
@@ -94,39 +113,72 @@ export default function StaffAnalytics({ isOpen, onClose, staff, financeAccounts
         if (!staff) return;
         setLoading(true);
         try {
-            let targetMonths = [format(currentDate, 'yyyy-MM')];
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
 
-            if (timeRange === 'week') {
-                const start = startOfWeek(currentDate, { weekStartsOn: 1 });
-                const end = endOfWeek(currentDate, { weekStartsOn: 1 });
-                const startMonth = format(start, 'yyyy-MM');
-                const endMonth = format(end, 'yyyy-MM');
-                if (startMonth !== endMonth) {
-                    targetMonths = [startMonth, endMonth];
+                const rows = await sqliteService.query('SELECT data FROM staffattendances');
+                const list = rows.map(r => JSON.parse(r.data)) as AttendanceRecord[];
+                
+                let targetMonths = [format(currentDate, 'yyyy-MM')];
+                if (timeRange === 'week') {
+                    const start = startOfWeek(currentDate, { weekStartsOn: 1 });
+                    const end = endOfWeek(currentDate, { weekStartsOn: 1 });
+                    const startMonth = format(start, 'yyyy-MM');
+                    const endMonth = format(end, 'yyyy-MM');
+                    if (startMonth !== endMonth) {
+                        targetMonths = [startMonth, endMonth];
+                    }
                 }
-            }
 
-            let allFetched: AttendanceRecord[] = [];
-
-            await Promise.all(targetMonths.map(async (monthStr) => {
-                const q = query(
-                    collection(db, 'staff_attendance'),
-                    where('staffEmail', '==', staff.email),
-                    where('month', '==', monthStr)
+                let allFetched = list.filter(r => 
+                    r.staffEmail?.toLowerCase() === staff.email?.toLowerCase() &&
+                    targetMonths.includes(r.month)
                 );
-                const snapshot = await getDocs(q);
-                const monthRecords = snapshot.docs.map(doc => doc.data() as AttendanceRecord);
-                allFetched = [...allFetched, ...monthRecords];
-            }));
 
-            if (timeRange === 'week') {
-                const start = format(startOfWeek(currentDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
-                const end = format(endOfWeek(currentDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
-                allFetched = allFetched.filter(r => r.date >= start && r.date <= end);
+                if (timeRange === 'week') {
+                    const start = format(startOfWeek(currentDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+                    const end = format(endOfWeek(currentDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+                    allFetched = allFetched.filter(r => r.date >= start && r.date <= end);
+                }
+
+                allFetched.sort((a, b) => a.date.localeCompare(b.date));
+                setRecords(allFetched);
+            } else {
+                let targetMonths = [format(currentDate, 'yyyy-MM')];
+
+                if (timeRange === 'week') {
+                    const start = startOfWeek(currentDate, { weekStartsOn: 1 });
+                    const end = endOfWeek(currentDate, { weekStartsOn: 1 });
+                    const startMonth = format(start, 'yyyy-MM');
+                    const endMonth = format(end, 'yyyy-MM');
+                    if (startMonth !== endMonth) {
+                        targetMonths = [startMonth, endMonth];
+                    }
+                }
+
+                let allFetched: AttendanceRecord[] = [];
+
+                await Promise.all(targetMonths.map(async (monthStr) => {
+                    const q = query(
+                        collection(db, 'staff_attendance'),
+                        where('staffEmail', '==', staff.email),
+                        where('month', '==', monthStr)
+                    );
+                    const snapshot = await getDocs(q);
+                    const monthRecords = snapshot.docs.map(doc => doc.data() as AttendanceRecord);
+                    allFetched = [...allFetched, ...monthRecords];
+                }));
+
+                if (timeRange === 'week') {
+                    const start = format(startOfWeek(currentDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+                    const end = format(endOfWeek(currentDate, { weekStartsOn: 1 }), 'yyyy-MM-dd');
+                    allFetched = allFetched.filter(r => r.date >= start && r.date <= end);
+                }
+
+                allFetched.sort((a, b) => a.date.localeCompare(b.date));
+                setRecords(allFetched);
             }
-
-            allFetched.sort((a, b) => a.date.localeCompare(b.date));
-            setRecords(allFetched);
         } catch (_error) {
             // Silently handle
         } finally {
