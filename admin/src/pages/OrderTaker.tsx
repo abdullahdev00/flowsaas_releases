@@ -4972,7 +4972,7 @@ export default function OrderTaker() {
                             type="number"
                             min="0"
                             step="0.01"
-                            placeholder="Enter price in PKR..."
+                            placeholder="Enter price..."
                             value={customPriceVal}
                             onChange={(e) => setCustomPriceVal(e.target.value)}
                             onKeyDown={(e) => {
