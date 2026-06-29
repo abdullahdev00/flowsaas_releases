@@ -1,5 +1,7 @@
-import { Trash2, Edit2, BarChart3, ChevronDown, TrendingUp, Server } from 'lucide-react';
+import { Trash2, Edit2, BarChart3, ChevronDown, TrendingUp, Server, Barcode } from 'lucide-react';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useConfig } from '../../context/ConfigContext';
 
 interface MenuItemCardProps {
     item: any;
@@ -14,6 +16,8 @@ interface MenuItemCardProps {
 }
 
 export default function MenuItemCard({ item, categoryLabel, companyLabel = '', inventory, onDelete, onEdit, onToggle, onViewStock, isTable }: MenuItemCardProps) {
+    const navigate = useNavigate();
+    const { features } = useConfig();
     const [isExpanded, setIsExpanded] = useState(false);
     const { title, price, description, imageUrl, isAvailable, inventoryConfig, variants, costPrice, discountType, discountValue } = item;
 
@@ -238,6 +242,15 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
                         </div>
 
                         <div className="flex items-center justify-end gap-1.5">
+                            {features.barcodePrinting && (
+                                <button
+                                    onClick={() => navigate(`/barcode-printer?productId=${item.id}`)}
+                                    className="size-9 rounded-xl bg-surface-lighter flex items-center justify-center text-text-muted hover:text-primary transition-all cursor-pointer border border-transparent hover:border-primary/20"
+                                    title="Print Barcodes"
+                                >
+                                    <Barcode size={14} />
+                                </button>
+                            )}
                             <button
                                 onClick={() => onViewStock(item)}
                                 className="size-9 rounded-xl bg-surface-lighter flex items-center justify-center text-text-muted hover:text-primary transition-all cursor-pointer border border-transparent hover:border-primary/20"
@@ -537,6 +550,15 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
                     </div>
 
                     <div className="flex items-center gap-1.5 md:gap-2">
+                        {features.barcodePrinting && (
+                            <button
+                                onClick={() => navigate(`/barcode-printer?productId=${item.id}`)}
+                                title="Print Barcodes"
+                                className="flex items-center justify-center size-8 md:size-10 rounded-xl bg-surface-lighter border border-border-subtle text-text-muted hover:text-primary active:bg-surface-light hover:border-primary/50 transition-all cursor-pointer"
+                            >
+                                <Barcode className="w-4 h-4 md:w-5 md:h-5" />
+                            </button>
+                        )}
                         <button
                             onClick={() => onViewStock(item)}
                             title="View Detailed Stock Stats"

@@ -66,7 +66,8 @@ const AVAILABLE_PERMISSIONS = [
     'tables',
     'tax-management',
     'cloud-backup',
-    'cloud-backup-storage'
+    'cloud-backup-storage',
+    'barcode-printer'
 ];
 
 export default function PlanActivation() {
@@ -147,6 +148,7 @@ export default function PlanActivation() {
         features: {
             cloudBackup: false,
             cloudBackupStorage: false,
+            barcodePrinting: false,
             defaultProtocol: '',
             sqliteProtocolAllowed: true,
             mongoProtocolAllowed: true,
@@ -181,6 +183,7 @@ export default function PlanActivation() {
         orderCutoff: true,
         localServer: true,
         scanCentricMode: false,
+        barcodePrinting: false,
         defaultOrderStatus: 'pending'
     });
 
@@ -301,6 +304,7 @@ export default function PlanActivation() {
                     features: {
                         cloudBackup: false,
                         cloudBackupStorage: false,
+                        barcodePrinting: false,
                         defaultProtocol: '',
                         sqliteProtocolAllowed: true,
                         mongoProtocolAllowed: true,
@@ -360,6 +364,7 @@ export default function PlanActivation() {
                     orderCutoff: configData.features?.orderCutoff ?? true,
                     localServer: configData.features?.localServer ?? true,
                     scanCentricMode: configData.features?.scanCentricMode || false,
+                    barcodePrinting: configData.features?.barcodePrinting || false,
                     defaultOrderStatus: defaultStatus
                 });
             } else {
@@ -389,6 +394,7 @@ export default function PlanActivation() {
                     orderCutoff: true,
                     localServer: true,
                     scanCentricMode: false,
+                    barcodePrinting: false,
                     defaultOrderStatus: defaultStatus
                 });
             }
@@ -574,7 +580,8 @@ export default function PlanActivation() {
                     vipProtocol: configForm.vipProtocol,
                     orderCutoff: configForm.orderCutoff,
                     localServer: configForm.localServer,
-                    scanCentricMode: configForm.scanCentricMode
+                    scanCentricMode: configForm.scanCentricMode,
+                    barcodePrinting: configForm.barcodePrinting
                 },
                 updatedAt: serverTimestamp()
             };
@@ -1492,6 +1499,26 @@ export default function PlanActivation() {
                                         ...prev,
                                         features: {
                                             ...prev.features,
+                                            barcodePrinting: !prev.features?.barcodePrinting
+                                        }
+                                    }))}
+                                    className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${planForm.features?.barcodePrinting ? 'bg-primary/10 border-primary/30 text-primary shadow-[inset_0_0_15px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
+                                >
+                                    <div className="max-w-[85%]">
+                                        <p className="text-[9px] font-black uppercase tracking-tight">Allow Barcode Printing</p>
+                                        <p className="text-[7px] font-medium opacity-50 truncate">Enable Zebra thermal labels & POS scan utilities</p>
+                                    </div>
+                                    <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.barcodePrinting ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
+                                        {planForm.features?.barcodePrinting && <Check size={8} strokeWidth={4} />}
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setPlanForm(prev => ({
+                                        ...prev,
+                                        features: {
+                                            ...prev.features,
                                             sqliteProtocolAllowed: !prev.features?.sqliteProtocolAllowed
                                         }
                                     }))}
@@ -1738,7 +1765,8 @@ export default function PlanActivation() {
                                         { id: 'vipProtocol', label: 'VIP tier management', desc: 'Unlock special discounts on spend limit' },
                                         { id: 'orderCutoff', label: 'Operating times cutoff limits', desc: 'Restrict orders before close' },
                                         { id: 'localServer', label: 'Local server replication', desc: 'MongoDB offline replication support' },
-                                        { id: 'scanCentricMode', label: 'Scan-Centric Mode (Retail/Pharmacy)', desc: 'Replace card grid with scan-centric text-only interface for 10k+ items' }
+                                        { id: 'scanCentricMode', label: 'Scan-Centric Mode (Retail/Pharmacy)', desc: 'Replace card grid with scan-centric text-only interface for 10k+ items' },
+                                        { id: 'barcodePrinting', label: 'Barcode Generation & Label Printing', desc: 'Auto-generate unique barcodes and print optimized thermal labels' }
                                     ].map(f => {
                                         const isSelected = configForm[f.id as keyof typeof configForm] === true;
                                         return (

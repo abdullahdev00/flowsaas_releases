@@ -7,7 +7,7 @@ import {
     LayoutDashboard, ScrollText, ChefHat, Truck, MonitorSmartphone, Armchair,
     UtensilsCrossed, Package2, Wallet, Tag, Ticket, Users,
     UserCog, LineChart, Settings, Tv, ShieldCheck,
-    X, Download, ChevronRight, BookUser, Receipt, Landmark, Building2, Terminal
+    X, Download, ChevronRight, BookUser, Receipt, Landmark, Building2, Terminal, Barcode
 } from 'lucide-react';
 import { getSidebarOverrides } from '../../config/sidebarConfig';
 
@@ -44,6 +44,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         { id: 'dispatch', label: 'Dispatch', path: '/dispatch', icon: <Truck size={24} /> },
         { id: 'tables', label: 'Tables', path: '/tables', icon: <Armchair size={24} /> },
         { id: 'menu', label: 'Menu Management', path: '/menu-managment', icon: <UtensilsCrossed size={24} />, permission: 'menu-managment' },
+        { id: 'barcode-printer', label: 'Barcode Printer', path: '/barcode-printer', icon: <Barcode size={24} />, feature: 'barcodePrinting', permission: 'barcode-printer' },
         { id: 'deals', label: 'Deals', path: '/deals', icon: <Tag size={24} /> },
         { id: 'coupons', label: 'Coupons', path: '/coupons', icon: <Ticket size={24} /> },
         { id: 'inventory', label: 'Inventory', path: '/inventory', icon: <Package2 size={24} /> },

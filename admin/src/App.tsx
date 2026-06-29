@@ -33,6 +33,7 @@ import FinanceHub from './pages/FinanceHub';
 import TaxManagement from './pages/TaxManagement';
 import DeliveryPartners from './pages/DeliveryPartners';
 import PlanActivation from './pages/PlanActivation';
+import BarcodePrinter from './pages/BarcodePrinter';
 import NotFound from './pages/NotFound';
 import { useAuth } from './context/AuthContext';
 import { ConfigProvider, useConfig } from './context/ConfigContext';
@@ -91,6 +92,7 @@ const HomeRedirect = () => {
     'order-taker': '/order-taker',
     'tables': '/tables',
     'menu-managment': '/menu-managment',
+    'barcode-printer': '/barcode-printer',
     'inventory': '/inventory',
     'expenses': '/expenses',
     'deals': '/deals',
@@ -223,6 +225,7 @@ function App() {
                                 <Route path="/kitchen" element={<RouteGuard permission="kitchen"><Kitchen /></RouteGuard>} />
                                 <Route path="/dispatch" element={<RouteGuard permission="dispatch"><Dispatch /></RouteGuard>} />
                                 <Route path="/menu-managment" element={<RouteGuard permission="menu-managment"><Menu /></RouteGuard>} />
+                                <Route path="/barcode-printer" element={<RouteGuard permission="barcode-printer" feature="barcodePrinting"><BarcodePrinter /></RouteGuard>} />
                                 <Route path="/customers" element={<RouteGuard permission="customers"><Customers /></RouteGuard>} />
                                 <Route path="/analytics" element={<RouteGuard permission="analytics" feature="advancedAnalytics"><Analytics /></RouteGuard>} />
                                 <Route path="/deals" element={<RouteGuard permission="deals"><Deals /></RouteGuard>} />

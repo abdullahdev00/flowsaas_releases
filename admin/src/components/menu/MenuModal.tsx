@@ -9,6 +9,8 @@ import { useMenuStore } from '../../store/useMenuStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import axios from 'axios';
 import SearchableSelect from '../ui/SearchableSelect';
+import { generateUniqueBarcode } from '../../utils/barcodeUtils';
+import { useNotificationStore } from '../../store/useNotificationStore';
 
 interface Variant {
     id: string;
@@ -28,6 +30,7 @@ interface Variant {
     branchOverrides?: Record<string, { price?: number, costPrice?: number, isAvailable?: boolean }>;
     showOverrides?: boolean;
     platformPrices?: Record<string, number>;
+    barcode?: string;
 }
 
 interface Flavor {
@@ -199,6 +202,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             price: 0,
             costPrice: 0,
             isAvailable: true,
+            barcode: '',
             inventoryConfig: {
                 mode: 'none',
                 currentStock: 0,
@@ -273,7 +277,11 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             const url = await uploadToFirebase(file, 'products');
             setFormData(prev => ({ ...prev, imageUrl: url }));
         } catch (error: any) {
-            alert(`Upload failed: ${error.message} `);
+            useNotificationStore.getState().addNotification({
+                title: 'Upload Failed',
+                message: `Upload failed: ${error.message}`,
+                type: 'error'
+            });
         } finally {
             setIsUploading(false);
             if (fileInputRef.current) fileInputRef.current.value = '';
@@ -308,17 +316,35 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             return;
         }
 
-        // Validate barcode uniqueness
-        const barcodeVal = formData.barcode?.trim() || '';
-        if (barcodeVal) {
-            const duplicateBarcodeItem = menuItems.find(item => 
-                item.id !== editingItem?.id && 
-                item.barcode && 
-                item.barcode.trim().toLowerCase() === barcodeVal.toLowerCase()
-            );
-            if (duplicateBarcodeItem) {
-                setBarcodeError(`Barcode is already assigned to `);
-                setBarcodeDuplicateItem(duplicateBarcodeItem);
+        // Validate barcode uniqueness (Items and Variants)
+        const otherProductBarcodes = new Map<string, any>(); // barcode -> product
+        const otherVariantBarcodes = new Map<string, { product: any, variant: any }>(); // barcode -> { product, variant }
+
+        menuItems.forEach(item => {
+            if (item.id === editingItem?.id) return; // Skip currently editing product
+            
+            if (item.barcode) {
+                const bc = item.barcode.trim().toLowerCase();
+                if (bc) otherProductBarcodes.set(bc, item);
+            }
+            if (item.variants && Array.isArray(item.variants)) {
+                item.variants.forEach((v: any) => {
+                    if (v.barcode) {
+                        const bc = v.barcode.trim().toLowerCase();
+                        if (bc) otherVariantBarcodes.set(bc, { product: item, variant: v });
+                    }
+                });
+            }
+        });
+
+        // Validate Main Product Barcode
+        const mainBarcode = formData.barcode?.trim().toLowerCase() || '';
+        if (mainBarcode) {
+            // Check other products
+            const dupProduct = otherProductBarcodes.get(mainBarcode);
+            if (dupProduct) {
+                setBarcodeError(`Barcode is already assigned to item "${dupProduct.title}"`);
+                setBarcodeDuplicateItem(dupProduct);
                 setLoading(false);
                 setTimeout(() => {
                     const el = document.getElementById('barcode-input');
@@ -326,6 +352,74 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                     el?.focus();
                 }, 50);
                 return;
+            }
+            // Check other variants
+            const dupVariant = otherVariantBarcodes.get(mainBarcode);
+            if (dupVariant) {
+                setBarcodeError(`Barcode is already assigned to variant "${dupVariant.variant.label}" of "${dupVariant.product.title}"`);
+                setLoading(false);
+                setTimeout(() => {
+                    const el = document.getElementById('barcode-input');
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el?.focus();
+                }, 50);
+                return;
+            }
+        }
+
+        // Validate Variants Barcodes
+        const currentVariantBarcodes = new Set<string>();
+        if (formData.variants && Array.isArray(formData.variants)) {
+            for (const v of formData.variants) {
+                const vBarcode = v.barcode?.trim().toLowerCase() || '';
+                if (!vBarcode) continue;
+
+                // Check self-collision with main barcode
+                if (vBarcode === mainBarcode) {
+                    useNotificationStore.getState().addNotification({
+                        title: 'Barcode Collision',
+                        message: `Variant "${v.label || 'Unnamed'}" cannot have the same barcode as the main product.`,
+                        type: 'warning'
+                    });
+                    setLoading(false);
+                    return;
+                }
+
+                // Check self-collision with other variants in this same form
+                if (currentVariantBarcodes.has(vBarcode)) {
+                    useNotificationStore.getState().addNotification({
+                        title: 'Duplicate Barcodes',
+                        message: `Multiple variants in this form share the same barcode: "${v.barcode}"`,
+                        type: 'warning'
+                    });
+                    setLoading(false);
+                    return;
+                }
+                currentVariantBarcodes.add(vBarcode);
+
+                // Check collision with other products' barcodes
+                const dupProduct = otherProductBarcodes.get(vBarcode);
+                if (dupProduct) {
+                    useNotificationStore.getState().addNotification({
+                        title: 'Barcode Already Assigned',
+                        message: `Variant "${v.label}" barcode "${v.barcode}" is already assigned to item "${dupProduct.title}"`,
+                        type: 'warning'
+                    });
+                    setLoading(false);
+                    return;
+                }
+
+                // Check collision with other products' variants
+                const dupVariant = otherVariantBarcodes.get(vBarcode);
+                if (dupVariant) {
+                    useNotificationStore.getState().addNotification({
+                        title: 'Barcode Already Assigned',
+                        message: `Variant "${v.label}" barcode "${v.barcode}" is already assigned to variant "${dupVariant.variant.label}" of "${dupVariant.product.title}"`,
+                        type: 'warning'
+                    });
+                    setLoading(false);
+                    return;
+                }
             }
         }
 
@@ -393,7 +487,11 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             delete (dataToSave as any).showOnAllBranches;
 
             if (dataToSave.branchIds.length === 0) {
-                alert("Please select at least one branch for this item.");
+                useNotificationStore.getState().addNotification({
+                    title: 'Branch Required',
+                    message: 'Please select at least one branch for this item.',
+                    type: 'warning'
+                });
                 setLoading(false);
                 return;
             }
@@ -488,7 +586,11 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                     return;
                 } catch (err: any) {
                     console.error("SQLite product save failed:", err);
-                    alert(`Failed to save product locally: ${err.message}`);
+                    useNotificationStore.getState().addNotification({
+                        title: 'Save Failed',
+                        message: `Failed to save product locally: ${err.message}`,
+                        type: 'error'
+                    });
                     setLoading(false);
                     return;
                 }
@@ -532,13 +634,21 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                     }
                 } catch (err: any) {
                     console.error("⚠️ Failed to save to local MongoDB:", err);
-                    alert(`Failed to save menu item locally: ${err.message || 'Local server offline'}`);
+                    useNotificationStore.getState().addNotification({
+                        title: 'Save Failed',
+                        message: `Failed to save menu item locally: ${err.message || 'Local server offline'}`,
+                        type: 'error'
+                    });
                     setLoading(false);
                     return;
                 }
 
                 if (!savedLocally) {
-                    alert("Local server returned failure.");
+                    useNotificationStore.getState().addNotification({
+                        title: 'Save Failed',
+                        message: 'Local server returned failure.',
+                        type: 'error'
+                    });
                     setLoading(false);
                     return;
                 }
@@ -559,7 +669,11 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             onClose();
         } catch (error) {
             console.error("Error saving menu item:", error);
-            alert("Error saving item.");
+            useNotificationStore.getState().addNotification({
+                title: 'Save Error',
+                message: 'Error saving item.',
+                type: 'error'
+            });
         } finally {
             setLoading(false);
         }
@@ -600,7 +714,11 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                 onClick={() => {
                                     if (!isStorageAvailable) {
                                         if (!formData.imageUrl) {
-                                            alert("Cloud Storage is not configured. Please paste a direct image link below.");
+                                            useNotificationStore.getState().addNotification({
+                                                title: 'Storage Not Configured',
+                                                message: 'Cloud Storage is not configured. Please paste a direct image link below.',
+                                                type: 'warning'
+                                            });
                                         }
                                         return;
                                     }
@@ -706,18 +824,33 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                                 <div className="space-y-2">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Barcode</label>
-                                    <input
-                                        id="barcode-input"
-                                        className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono transition-colors ${barcodeError ? 'border-red-500' : 'border-border-subtle'}`}
-                                        value={formData.barcode || ''}
-                                        onChange={e => {
-                                            setFormData({ ...formData, barcode: e.target.value });
-                                            if (barcodeError) setBarcodeError('');
-                                            if (barcodeDuplicateItem) setBarcodeDuplicateItem(null);
-                                        }}
-                                        placeholder="Scan/Enter Barcode"
-                                        onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
-                                    />
+                                    <div className="relative flex items-center">
+                                        <input
+                                            id="barcode-input"
+                                            className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 pl-4 pr-10 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono transition-colors ${barcodeError ? 'border-red-500' : 'border-border-subtle'}`}
+                                            value={formData.barcode || ''}
+                                            onChange={e => {
+                                                setFormData({ ...formData, barcode: e.target.value });
+                                                if (barcodeError) setBarcodeError('');
+                                                if (barcodeDuplicateItem) setBarcodeDuplicateItem(null);
+                                            }}
+                                            placeholder="Scan/Enter Barcode"
+                                            onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const unique = generateUniqueBarcode(menuItems);
+                                                setFormData({ ...formData, barcode: unique });
+                                                if (barcodeError) setBarcodeError('');
+                                                if (barcodeDuplicateItem) setBarcodeDuplicateItem(null);
+                                            }}
+                                            className="absolute right-3 p-1.5 rounded-lg text-primary hover:text-primary-light hover:bg-surface-light transition-all cursor-pointer flex items-center justify-center"
+                                            title="Auto-generate barcode"
+                                        >
+                                            <Zap className="size-4" />
+                                        </button>
+                                    </div>
                                     {barcodeError && (
                                         <p className="text-[9px] font-extrabold text-red-500 uppercase tracking-wide ml-1 mt-1 animate-pulse">
                                             {barcodeError}
@@ -777,7 +910,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                     <>
                                         <div className="space-y-2">
                                             <div className="flex justify-between items-center">
-                                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Base Price</label>
+                                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Selling Price</label>
                                                 {formData.price > 0 && formData.costPrice > 0 && (
                                                     <span className={`text-[8px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} `}>
                                                         Profit: {(formData.price - formData.costPrice).toFixed(0)}
@@ -1408,101 +1541,117 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                             ) : (
                                 <div className="space-y-3">
                                     {formData.variants.map((v) => (
-                                        <div key={v.id} className="bg-surface-lighter rounded-2xl border border-border-subtle overflow-hidden">
-                                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 p-3 items-center">
-                                                <div className="sm:col-span-1 flex justify-center">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => updateVariant(v.id, 'isAvailable', !v.isAvailable)}
-                                                        className={`size-8 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${v.isAvailable ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'} `}
-                                                        title={v.isAvailable ? 'Available' : 'Unavailable'}
-                                                    >
-                                                        {v.isAvailable ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
-                                                    </button>
-                                                </div>
-                                                <div className="sm:col-span-3">
+                                        <div key={v.id} className="bg-surface-lighter rounded-2xl border border-border-subtle overflow-hidden p-4 space-y-4">
+                                            {/* Top Row: Availability, Label, Barcode, Delete */}
+                                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => updateVariant(v.id, 'isAvailable', !v.isAvailable)}
+                                                    className={`flex items-center justify-center size-10 rounded-xl border transition-all cursor-pointer shrink-0 ${v.isAvailable ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'} `}
+                                                    title={v.isAvailable ? 'Available' : 'Unavailable'}
+                                                >
+                                                    {v.isAvailable ? <CheckCircle2 className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
+                                                </button>
+                                                <div className="flex-1 min-w-0">
                                                     <input
                                                         required
                                                         placeholder="Label (e.g. Half Plate)"
-                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
                                                         value={v.label}
                                                         onChange={e => updateVariant(v.id, 'label', e.target.value)}
                                                     />
                                                 </div>
-                                                <div className="sm:col-span-2">
-                                                    <div className="relative">
-                                                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[8px] font-bold text-text-muted">Sell</span>
-                                                        <input
-                                                            required
-                                                            type="number"
-                                                            placeholder="Price"
-                                                            className="w-full bg-surface border border-border-subtle rounded-xl py-2 pl-8 pr-3 text-text-main text-[10px] focus:ring-1 focus:ring-primary outline-none font-mono"
-                                                            value={v.price || ''}
-                                                            onChange={e => updateVariant(v.id, 'price', parseFloat(e.target.value) || 0)}
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <div className="sm:col-span-2">
-                                                    <div className="relative">
-                                                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[8px] font-bold text-text-muted">Cost</span>
-                                                        <input
-                                                            type="number"
-                                                            placeholder="Cost"
-                                                            className="w-full bg-surface border border-border-subtle rounded-xl py-2 pl-8 pr-3 text-text-main text-[10px] focus:ring-1 focus:ring-primary outline-none font-mono"
-                                                            value={v.costPrice || ''}
-                                                            onChange={e => updateVariant(v.id, 'costPrice', parseFloat(e.target.value) || 0)}
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <div className="sm:col-span-1 flex items-center justify-center">
-                                                    <div className="text-center">
-                                                        <p className="text-[7px] font-black text-text-muted uppercase tracking-tighter">Profit</p>
-                                                        <p className={`text-[10px] font-black ${(v.price - v.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} `}>
-                                                            {(v.price - v.costPrice).toFixed(0)}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                                <div className="sm:col-span-2 flex flex-col gap-1">
+                                                <div className="sm:w-64 relative flex items-center">
+                                                    <input
+                                                        placeholder="Scan/Type Barcode"
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 pl-3 pr-9 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
+                                                        value={v.barcode || ''}
+                                                        onChange={e => updateVariant(v.id, 'barcode', e.target.value)}
+                                                        id={`variant-barcode-${v.id}`}
+                                                        onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
+                                                    />
                                                     <button
                                                         type="button"
                                                         onClick={() => {
-                                                            const current = v.inventoryConfig || { mode: 'none', currentStock: 0, stockIn: 0, recipe: [] };
-                                                            updateVariant(v.id, 'inventoryConfig', {
-                                                                ...current,
-                                                                mode: current.mode === 'none' ? 'stock' : (current.mode === 'stock' ? 'recipe' : 'none')
-                                                            });
+                                                            const unique = generateUniqueBarcode(menuItems);
+                                                            updateVariant(v.id, 'barcode', unique);
                                                         }}
-                                                        className={`w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg border text-[8px] font-black uppercase tracking-tight transition-all ${v.inventoryConfig?.mode === 'none' || !v.inventoryConfig?.mode
-                                                            ? 'bg-surface border-border-subtle text-text-muted hover:border-text-muted/40'
-                                                            : v.inventoryConfig?.mode === 'stock'
-                                                                ? 'bg-blue-500/10 border-blue-500/20 text-blue-500'
-                                                                : 'bg-orange-500/10 border-orange-500/20 text-orange-500'
-                                                            } `}
+                                                        className="absolute right-2.5 p-1 rounded-md text-primary hover:text-primary-light hover:bg-surface-lighter transition-all cursor-pointer flex items-center justify-center"
+                                                        title="Auto-generate barcode"
                                                     >
-                                                        {v.inventoryConfig?.mode === 'recipe' ? 'Recipe' : (v.inventoryConfig?.mode === 'stock' || v.inventoryConfig?.mode === 'ready' ? 'Stock' : 'No Track')}
+                                                        <Zap className="size-3.5" />
                                                     </button>
-                                                    {(formData.branchIds.length > ((formData.branchIds.includes('all') || formData.showOnAllBranches) ? 0 : 1)) && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => updateVariant(v.id, 'showOverrides', !v.showOverrides)}
-                                                            className={`w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg border text-[8px] font-black uppercase tracking-tighter transition-all ${v.branchOverrides && Object.keys(v.branchOverrides).length > 0
-                                                                ? 'bg-primary/20 border-primary/30 text-primary'
-                                                                : 'bg-surface border-border-subtle text-text-muted hover:border-primary/20'
-                                                                } `}
-                                                        >
-                                                            {v.branchOverrides && Object.keys(v.branchOverrides).length > 0 ? 'Has Overrides' : 'Loc. Overrides'}
-                                                        </button>
-                                                    )}
                                                 </div>
-                                                <div className="sm:col-span-1 flex justify-center">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeVariant(v.id)}
+                                                    className="size-10 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer shrink-0"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            </div>
+
+                                            {/* Bottom Row: Pricing, Profit, Inventory, Overrides */}
+                                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-3 border-t border-border-subtle/50 items-center">
+                                                <div className="relative">
+                                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[8px] font-bold text-text-muted uppercase">Sell</span>
+                                                    <input
+                                                        required
+                                                        type="number"
+                                                        placeholder="0.00"
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 pl-9 pr-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                        value={v.price || ''}
+                                                        onChange={e => updateVariant(v.id, 'price', parseFloat(e.target.value) || 0)}
+                                                    />
+                                                </div>
+                                                <div className="relative">
+                                                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[8px] font-bold text-text-muted uppercase">Cost</span>
+                                                    <input
+                                                        type="number"
+                                                        placeholder="0.00"
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 pl-9 pr-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                        value={v.costPrice || ''}
+                                                        onChange={e => updateVariant(v.id, 'costPrice', parseFloat(e.target.value) || 0)}
+                                                    />
+                                                </div>
+                                                <div className="flex items-center justify-between sm:justify-center gap-2 bg-surface border border-border-subtle px-3 py-2 rounded-xl h-[38px]">
+                                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-wider">Profit</span>
+                                                    <span className={`text-xs font-black ${(v.price - v.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} `}>
+                                                        {(v.price - v.costPrice).toFixed(0)}
+                                                    </span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const current = v.inventoryConfig || { mode: 'none', currentStock: 0, stockIn: 0, recipe: [] };
+                                                        updateVariant(v.id, 'inventoryConfig', {
+                                                            ...current,
+                                                            mode: current.mode === 'none' ? 'stock' : (current.mode === 'stock' ? 'recipe' : 'none')
+                                                        });
+                                                    }}
+                                                    className={`w-full flex items-center justify-center gap-1.5 h-[38px] rounded-xl border text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${v.inventoryConfig?.mode === 'none' || !v.inventoryConfig?.mode
+                                                        ? 'bg-surface border-border-subtle text-text-muted hover:border-text-muted/40'
+                                                        : v.inventoryConfig?.mode === 'stock'
+                                                            ? 'bg-blue-500/10 border-blue-500/20 text-blue-500 hover:bg-blue-500/20'
+                                                            : 'bg-orange-500/10 border-orange-500/20 text-orange-500 hover:bg-orange-500/20'
+                                                        } `}
+                                                >
+                                                    {v.inventoryConfig?.mode === 'recipe' ? 'Recipe Tracking' : (v.inventoryConfig?.mode === 'stock' || v.inventoryConfig?.mode === 'ready' ? 'Stock Tracking' : 'No Inventory')}
+                                                </button>
+                                                {(formData.branchIds.length > ((formData.branchIds.includes('all') || formData.showOnAllBranches) ? 0 : 1)) ? (
                                                     <button
                                                         type="button"
-                                                        onClick={() => removeVariant(v.id)}
-                                                        className="size-8 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer"
+                                                        onClick={() => updateVariant(v.id, 'showOverrides', !v.showOverrides)}
+                                                        className={`w-full flex items-center justify-center gap-1.5 h-[38px] rounded-xl border text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${v.branchOverrides && Object.keys(v.branchOverrides).length > 0
+                                                            ? 'bg-primary/20 border-primary/30 text-primary hover:bg-primary/30'
+                                                            : 'bg-surface border-border-subtle text-text-muted hover:border-primary/20 hover:text-primary'
+                                                            } `}
                                                     >
-                                                        <Trash2 className="w-4 h-4" />
+                                                        {v.branchOverrides && Object.keys(v.branchOverrides).length > 0 ? 'Has Overrides' : 'Loc. Overrides'}
                                                     </button>
-                                                </div>
+                                                ) : (
+                                                    <div className="hidden sm:block"></div>
+                                                )}
                                             </div>
 
                                             {/* Variant Branch & Platform Overrides Panel */}
