@@ -1721,6 +1721,7 @@ export default function OrderTaker() {
         const cartItem = {
             ...dealItem,
             price: getPrice(),
+            originalPrice: getPrice(),
             basePrice: dealItem.price,
             quantity: 1,
             selectedSelections: selections,
@@ -2177,7 +2178,7 @@ export default function OrderTaker() {
 
     const grossSubtotal = useMemo(() => {
         const cartTotal = cart.reduce((acc, i) => {
-            const origPrice = i.originalPrice !== undefined ? i.originalPrice : i.price;
+            const origPrice = (i.originalPrice !== undefined && i.originalPrice !== null && i.originalPrice > 0) ? i.originalPrice : i.price;
             const itemBasePrice = origPrice * i.quantity;
             const subItemsPrice = (i.subItems?.reduce((sAcc, s) => sAcc + s.price, 0) || 0) * i.quantity;
             return acc + itemBasePrice + subItemsPrice;
@@ -2187,7 +2188,7 @@ export default function OrderTaker() {
 
     const itemDiscount = useMemo(() => {
         return cart.reduce((acc, i) => {
-            const origPrice = i.originalPrice !== undefined ? i.originalPrice : i.price;
+            const origPrice = (i.originalPrice !== undefined && i.originalPrice !== null && i.originalPrice > 0) ? i.originalPrice : i.price;
             const diff = origPrice - i.price;
             return acc + (diff > 0 ? diff * i.quantity : 0);
         }, 0);
