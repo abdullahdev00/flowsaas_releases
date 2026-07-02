@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { ChevronDown, Search, X } from 'lucide-react';
+import { ChevronDown, Search, X, Plus } from 'lucide-react';
 
 interface Option {
     value: string;
@@ -13,6 +13,8 @@ interface SearchableSelectProps {
     placeholder?: string;
     className?: string;
     size?: 'sm' | 'md';
+    onCreateClick?: () => void;
+    createLabel?: string;
 }
 
 export default function SearchableSelect({
@@ -21,11 +23,15 @@ export default function SearchableSelect({
     onChange,
     placeholder = 'Select option...',
     className = '',
-    size = 'md'
+    size = 'md',
+    onCreateClick,
+    createLabel
 }: SearchableSelectProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [focusedIndex, setFocusedIndex] = useState(-1);
     const containerRef = useRef<HTMLDivElement>(null);
+    const optionsContainerRef = useRef<HTMLDivElement>(null);
 
     // Find the currently selected option to show its label
     const selectedOption = options.find(opt => opt.value === value);
@@ -34,6 +40,15 @@ export default function SearchableSelect({
     const filteredOptions = options.filter(opt =>
         opt.label.toLowerCase().includes(searchQuery.toLowerCase())
     );
+
+    // Reset focused index when query or open state changes
+    useEffect(() => {
+        if (isOpen) {
+            setFocusedIndex(filteredOptions.length > 0 ? 0 : -1);
+        } else {
+            setFocusedIndex(-1);
+        }
+    }, [isOpen, searchQuery, filteredOptions.length]);
 
     // Close dropdown on click outside
     useEffect(() => {
@@ -53,8 +68,63 @@ export default function SearchableSelect({
         }
     }, [isOpen]);
 
+    // Handle arrow keys and enter selection
+    const handleKeyDown = (e: React.KeyboardEvent) => {
+        if (!isOpen) {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter') {
+                setIsOpen(true);
+                e.preventDefault();
+            }
+            return;
+        }
+
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (filteredOptions.length > 0) {
+                setFocusedIndex(prev => (prev + 1) % filteredOptions.length);
+            }
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (filteredOptions.length > 0) {
+                setFocusedIndex(prev => (prev - 1 + filteredOptions.length) % filteredOptions.length);
+            }
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (focusedIndex >= 0 && focusedIndex < filteredOptions.length) {
+                onChange(filteredOptions[focusedIndex].value);
+                setIsOpen(false);
+            }
+        } else if (e.key === 'Escape') {
+            setIsOpen(false);
+        }
+    };
+
+    // Auto-scroll to focused option
+    useEffect(() => {
+        if (focusedIndex >= 0 && optionsContainerRef.current) {
+            const container = optionsContainerRef.current;
+            const focusedElement = container.children[focusedIndex + (onCreateClick ? 1 : 0)] as HTMLElement;
+            if (focusedElement) {
+                const containerTop = container.scrollTop;
+                const containerBottom = containerTop + container.clientHeight;
+                const elemTop = focusedElement.offsetTop;
+                const elemBottom = elemTop + focusedElement.clientHeight;
+
+                if (elemTop < containerTop) {
+                    container.scrollTop = elemTop;
+                } else if (elemBottom > containerBottom) {
+                    container.scrollTop = elemBottom - container.clientHeight;
+                }
+            }
+        }
+    }, [focusedIndex, onCreateClick]);
+
     return (
-        <div ref={containerRef} className={`relative w-full ${className}`}>
+        <div 
+            ref={containerRef} 
+            className={`relative w-full ${className}`}
+            onKeyDown={handleKeyDown}
+        >
             <button
                 type="button"
                 onClick={() => setIsOpen(!isOpen)}
@@ -92,9 +162,26 @@ export default function SearchableSelect({
                         )}
                     </div>
 
-                    <div className="max-h-60 overflow-y-auto pr-1 thin-scrollbar space-y-0.5">
+                    <div 
+                        ref={optionsContainerRef}
+                        className="max-h-60 overflow-y-auto pr-1 thin-scrollbar space-y-0.5"
+                    >
+                        {onCreateClick && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    onCreateClick();
+                                    setIsOpen(false);
+                                }}
+                                className="w-full text-left py-2 px-3 rounded-lg text-xs transition-colors cursor-pointer text-primary hover:bg-primary/10 font-bold border border-dashed border-primary/30 flex items-center justify-center gap-1.5 mb-1"
+                            >
+                                <Plus size={14} />
+                                {createLabel || 'Create New'}
+                            </button>
+                        )}
+
                         {filteredOptions.length > 0 ? (
-                            filteredOptions.map(opt => (
+                            filteredOptions.map((opt, idx) => (
                                 <button
                                     key={opt.value}
                                     type="button"
@@ -105,7 +192,9 @@ export default function SearchableSelect({
                                     className={`w-full text-left py-2 px-3 rounded-lg text-xs transition-colors cursor-pointer ${
                                         opt.value === value
                                             ? 'bg-primary text-black font-black'
-                                            : 'text-text-main hover:bg-surface-lighter'
+                                            : idx === focusedIndex
+                                                ? 'bg-surface-lighter text-primary font-bold'
+                                                : 'text-text-main hover:bg-surface-lighter'
                                     }`}
                                 >
                                     {opt.label}

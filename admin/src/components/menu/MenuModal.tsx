@@ -11,6 +11,8 @@ import axios from 'axios';
 import SearchableSelect from '../ui/SearchableSelect';
 import { generateUniqueBarcode } from '../../utils/barcodeUtils';
 import { useNotificationStore } from '../../store/useNotificationStore';
+import CategoryModal from './CategoryModal';
+import CompanyManagementModal from './CompanyManagementModal';
 
 interface Variant {
     id: string;
@@ -127,6 +129,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
     const [newBarcodeVal, setNewBarcodeVal] = useState('');
     const [isBarcodeDropdownOpen, setIsBarcodeDropdownOpen] = useState(false);
     const [isBranchPricingOpen, setIsBranchPricingOpen] = useState(false);
+    const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+    const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
     const barcodeDropdownRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -1284,6 +1288,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                         value={formData.category}
                                         onChange={val => setFormData({ ...formData, category: val })}
                                         placeholder="Select Category..."
+                                        onCreateClick={() => setIsCategoryModalOpen(true)}
+                                        createLabel="Create New Category"
                                     />
                                 </div>
 
@@ -1297,6 +1303,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                         value={formData.company || ''}
                                         onChange={val => setFormData({ ...formData, company: val })}
                                         placeholder="Select Company..."
+                                        onCreateClick={() => setIsCompanyModalOpen(true)}
+                                        createLabel="Create / Manage Companies"
                                     />
                                 </div>
 
@@ -2197,6 +2205,20 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                     </div>
                 </form>
             </div >
+
+            {isCategoryModalOpen && (
+                <CategoryModal
+                    onClose={() => setIsCategoryModalOpen(false)}
+                    editingCategory={null}
+                    categories={categories}
+                />
+            )}
+
+            {isCompanyModalOpen && (
+                <CompanyManagementModal
+                    onClose={() => setIsCompanyModalOpen(false)}
+                />
+            )}
         </div >
     );
 }
