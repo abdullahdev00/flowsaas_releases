@@ -53,6 +53,7 @@ export interface MenuItem {
         categoryId?: string;
         categoryName?: string;
         isFlavorDynamic?: boolean;
+        isEditable?: boolean;
     }[];
     variants?: Variant[];
     flavors?: Flavor[];
@@ -131,7 +132,6 @@ export interface CartItem extends MenuItem {
     servedBy?: any;
     subItems?: SubItem[];
     basePrice?: number;
-    // Dynamic Deal Selections
     selectedSelections?: {
         itemIndex: number;
         productId: string;
@@ -142,6 +142,7 @@ export interface CartItem extends MenuItem {
         variantId?: string;
         flavorLabel?: string;
         flavorId?: string;
+        isSwapped?: boolean;
     }[];
 }
 

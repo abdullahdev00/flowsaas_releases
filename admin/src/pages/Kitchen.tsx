@@ -22,7 +22,6 @@ import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { isPrinterActive } from '../utils/printer';
 import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
-import { processOrderInventory } from '../utils/inventory_control';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { monitor } from '../utils/firestore_monitor';
 import { Eye } from 'lucide-react';
@@ -396,13 +395,7 @@ export default function Kitchen() {
             }
             monitor.log('kitchen', 'write', 1, 'orders');
 
-            // Trigger inventory deduction on Ready or Completed
-            if (isReadyNow || newStatus === 'cooking') {
-                const refreshedOrder = { ...currentOrder, ...updateData, items: projectedItems };
-                processOrderInventory(refreshedOrder).catch(_err => {
-                    addNotification({ title: 'Inventory Error', message: 'Failed to process inventory deduction', type: 'error' });
-                });
-            }
+
 
             if (isReadyNow) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
         } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Status Update Failed', message: err.message, type: 'error' }); }
@@ -532,10 +525,7 @@ export default function Kitchen() {
             }
             monitor.log('kitchen', 'write', 1, 'orders');
 
-            // Trigger inventory deduction if anything was marked ready or order moved to cooking/ready
-            processOrderInventory({ ...order, ...updateData }).catch(_err => {
-                addNotification({ title: 'Inventory Error', message: 'Failed to process inventory deduction', type: 'error' });
-            });
+
 
             if (allReady) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
         } catch (_err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Toggle Failed', message: _err.message, type: 'error' }); }
@@ -664,10 +654,7 @@ export default function Kitchen() {
             }
             monitor.log('kitchen', 'write', 1, 'orders');
 
-            // Trigger inventory deduction
-            processOrderInventory({ ...orderData, ...updateData }).catch(_err => {
-                addNotification({ title: 'Inventory Error', message: 'Failed to process inventory deduction', type: 'error' });
-            });
+
 
             if (allReady) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
         } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Finish Action Failed', message: err.message, type: 'error' }); }

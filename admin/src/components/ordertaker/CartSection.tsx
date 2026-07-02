@@ -78,6 +78,7 @@ interface CartSectionProps {
     onEditBundle?: (cartItemKey: string) => void;
     onRemoveSubItem?: (cartItemKey: string, subItemIndex: number) => void;
     onEditDeal?: (cartItemKey: string) => void;
+    onSwapItem?: (cartItemKey: string, itemIndex: number, originalProductTitle: string, originalPrice: number) => void;
     updateCartItemNote?: (cartItemKey: string, note: string) => void;
     generalNote: string;
     onChangeGeneralNote: (note: string) => void;
@@ -139,6 +140,7 @@ const CartSection: FC<CartSectionProps> = memo(({
     onEditBundle,
     onRemoveSubItem,
     onEditDeal,
+    onSwapItem,
     updateCartItemNote,
     generalNote,
     onChangeGeneralNote
@@ -169,6 +171,40 @@ const CartSection: FC<CartSectionProps> = memo(({
             }
         });
         return groups;
+    };
+
+    const getCombinedDealItems = (item: CartItem) => {
+        const selections = item.selectedSelections || [];
+        const dealItems = item.items || [];
+        
+        const list: any[] = [];
+        dealItems.forEach((step, idx) => {
+            const selection = selections.find(s => s && s.itemIndex === idx);
+            if (selection) {
+                list.push({
+                    ...selection,
+                    isSwapped: selection.isSwapped || false,
+                    stepPrice: step.price,
+                    isEditable: step.isEditable
+                });
+            } else if (step.selectionType !== 'category') {
+                list.push({
+                    itemIndex: idx,
+                    productId: step.productId,
+                    productTitle: step.productTitle,
+                    price: step.price,
+                    costPrice: step.costPrice || 0,
+                    variantLabel: step.variantLabel || undefined,
+                    variantId: step.variantId || undefined,
+                    flavorLabel: step.flavorLabel || undefined,
+                    flavorId: step.flavorId || undefined,
+                    isSwapped: false,
+                    stepPrice: step.price,
+                    isEditable: step.isEditable
+                });
+            }
+        });
+        return list;
     };
 
     const toggleBundle = (key: string) => {
@@ -596,7 +632,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                                             </div>
                                             {isDeal && (
                                                 <div className={`flex flex-wrap gap-1.5 px-0.5 transition-all duration-300 overflow-hidden ${isExpanded ? 'max-h-96 opacity-100 mt-2' : 'max-h-0 opacity-0 mt-0'}`}>
-                                                    {groupSubItems(item.selectedSelections || []).map((group, groupIdx) => (
+                                                    {groupSubItems(getCombinedDealItems(item)).map((group, groupIdx) => (
                                                         <div key={groupIdx} className="group relative px-2 py-1 bg-dark/20 border border-primary/20 rounded-lg flex items-center gap-1.5 hover:bg-primary/5 transition-all">
                                                             <div className="size-1.5 rounded-full bg-primary/40 group-hover:bg-primary animate-pulse transition-all shadow-[0_0_5px_rgba(212,175,55,0.4)]" />
                                                             <span className="text-[8px] lg:text-[9px] font-black text-text-main/80 uppercase tracking-tight leading-none group-hover:text-text-main transition-colors">
@@ -605,6 +641,33 @@ const CartSection: FC<CartSectionProps> = memo(({
                                                                 {group.item.variantLabel && <span className="text-text-muted/60 lowercase ml-1">({group.item.variantLabel})</span>}
                                                                 {group.item.flavorLabel && <span className="text-primary/70 ml-1">[{group.item.flavorLabel}]</span>}
                                                             </span>
+                                                            {(() => {
+                                                                if (!features?.dealPriceAdjustments) return null;
+                                                                if (!group.item.isSwapped) return null;
+                                                                const diff = (group.item.price - (group.item.stepPrice || 0)) * group.quantity;
+                                                                if (diff === 0) return null;
+                                                                return (
+                                                                    <span className={`text-[7px] font-mono font-bold ml-1.5 px-1 py-0.2 rounded shrink-0 select-none ${diff > 0 ? 'text-green-500 bg-green-500/10' : 'text-rose-500 bg-rose-500/10'}`}>
+                                                                        {diff > 0 ? '+' : ''}{diff.toFixed(0)}
+                                                                    </span>
+                                                                );
+                                                            })()}
+                                                            {features?.dealPriceAdjustments && group.item.isEditable && (
+                                                                <button
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        onSwapItem?.(
+                                                                            cartItemKey,
+                                                                            group.item.itemIndex,
+                                                                            group.item.productTitle || group.item.title,
+                                                                            group.item.stepPrice || 0
+                                                                        );
+                                                                    }}
+                                                                    className="px-1.5 py-0.5 ml-1.5 text-[7px] font-black uppercase bg-primary/10 border border-primary/20 hover:bg-primary hover:text-black text-primary rounded cursor-pointer transition-all shrink-0"
+                                                                >
+                                                                    Swap
+                                                                </button>
+                                                            )}
                                                         </div>
                                                     ))}
                                                 </div>

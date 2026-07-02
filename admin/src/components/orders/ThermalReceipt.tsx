@@ -254,12 +254,15 @@ export const generateThermalReceiptData = async (
                                     {item.selectedVariant && (
                                         <Text>  {'>'} {item.selectedVariant.label || item.selectedVariant.name}</Text>
                                     )}
-                                    {item.category === 'deals' && item.items && item.items
-                                        .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
-                                        .map((sub: any, sIdx: number) => (
-                                            <Text key={sIdx}>  - {sub.quantity}x {sub.productTitle}</Text>
-                                        ))
-                                    }
+                                     {item.category === 'deals' && item.items && item.items
+                                         .filter((sub: any, idx: number) => {
+                                             if (sub.selectionType === 'category' || sub.isFlavorDynamic) return false;
+                                             return !item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === idx);
+                                         })
+                                         .map((sub: any, sIdx: number) => (
+                                             <Text key={sIdx}>  - {sub.quantity}x {sub.productTitle}</Text>
+                                         ))
+                                     }
                                     {item.category === 'deals' && item.selectedSelections && item.selectedSelections.length > 0 && 
                                         groupSubItems(item.selectedSelections).map((group: any, sIdx: number) => {
                                             const variantText = group.item.selectedVariant?.label || group.item.variantLabel;
@@ -503,7 +506,10 @@ export const generateThermalReceiptData = async (
                                 {item.category === 'deals' && (
                                     <div className="pl-4">
                                         {item.items && item.items
-                                            .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
+                                            .filter((sub: any, idx: number) => {
+                                                if (sub.selectionType === 'category' || sub.isFlavorDynamic) return false;
+                                                return !item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === idx);
+                                            })
                                             .map((sub: any, sIdx: number) => (
                                                 <Text key={sIdx}>  + {sub.quantity}x {sub.productTitle}</Text>
                                             ))

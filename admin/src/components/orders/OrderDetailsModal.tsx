@@ -1016,13 +1016,19 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                                                     {((item.items && item.items.length > 0) || (item.selectedSelections && item.selectedSelections.length > 0)) && (
                                                                         <div className="flex flex-wrap gap-x-4 gap-y-2 pl-3 border-l-2 border-amber-500/20 bg-amber-500/[0.02] py-1.5 rounded-r-lg">
                                                                             {[
-                                                                                ...(item.items?.filter((si: any) => si.selectionType !== 'category' && !si.isFlavorDynamic) || []),
+                                                                                ...(item.items?.filter((si: any, idx: number) => {
+                                                                                    if (si.selectionType === 'category' || si.isFlavorDynamic) return false;
+                                                                                    return !item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === idx);
+                                                                                }) || []),
                                                                                 ...(item.selectedSelections || [])
                                                                             ].length > 0 && groupSubItems([
-                                                                                ...(item.items?.filter((si: any) => si.selectionType !== 'category' && !si.isFlavorDynamic) || []),
+                                                                                ...(item.items?.filter((si: any, idx: number) => {
+                                                                                    if (si.selectionType === 'category' || si.isFlavorDynamic) return false;
+                                                                                    return !item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === idx);
+                                                                                }) || []),
                                                                                 ...(item.selectedSelections || [])
-                                                                            ]).map((si: any, sIdx: number) => (
-                                                                                <div key={`deal-comp-${sIdx}`} className="flex flex-col min-w-fit">
+                                                                            ]).map((si: any, siIdx: number) => (
+                                                                                <div key={`deal-comp-${siIdx}`} className="flex flex-col min-w-fit">
                                                                                     <div className="flex items-center gap-1.5">
                                                                                         <span className="text-[10px] font-black text-amber-600/70">{si.quantity}x</span>
                                                                                         <span className="text-[10px] font-bold text-text-main/90 uppercase truncate max-w-[150px]">

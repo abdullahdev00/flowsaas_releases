@@ -176,10 +176,32 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
     useEffect(() => {
         const fetchInventory = async () => {
             try {
-                // Fetch all items and filter client-side for consistency and to catch 'all' branches
-                const q = query(collection(db, 'inventory'), orderBy('name', 'asc'));
-                const snap = await getDocs(q);
-                const allData = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore.getState();
+                let allData: any[] = [];
+
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+                    const rows = await sqliteService.query('SELECT id, data FROM inventories');
+                    allData = rows.map((r: any) => {
+                        const parsed = JSON.parse(r.data);
+                        return { id: r.id, ...parsed };
+                    });
+                } else if (isMongoLocalEnabled) {
+                    const res = await fetch(`http://${mongoIp}:3001/api/inventory`);
+                    if (res.ok) {
+                        const data = await res.json();
+                        allData = Array.isArray(data) ? data : (data.data || []);
+                    }
+                } else {
+                    // Fetch all items and filter client-side for consistency and to catch 'all' branches
+                    const q = query(collection(db, 'inventory'), orderBy('name', 'asc'));
+                    const snap = await getDocs(q);
+                    allData = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                }
+
+                // Sort alphabetically by name
+                allData.sort((a: any, b: any) => (a.name || '').localeCompare(b.name || ''));
 
                 const filtered = activeBranchId && activeBranchId !== 'all'
                     ? allData.filter((item: any) =>
@@ -1564,7 +1586,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                             ) : (
                                 <div className="space-y-3">
                                     {formData.variants.map((v) => (
-                                        <div key={v.id} className="bg-surface-lighter rounded-2xl border border-border-subtle overflow-hidden p-4 space-y-4">
+                                        <div key={v.id} className="bg-surface-lighter rounded-2xl border border-border-subtle p-4 space-y-4">
                                             {/* Top Row: Availability, Label, Barcode, Delete */}
                                             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                                                 <button

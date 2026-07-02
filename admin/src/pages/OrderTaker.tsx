@@ -20,7 +20,7 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
-import { AlertTriangle, Info, CheckCircle2, Settings as SettingsIcon, HandCoins, Check, X, Globe, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { AlertTriangle, Info, CheckCircle2, Settings as SettingsIcon, HandCoins, Check, X, Globe, Plus, ChevronLeft, ChevronRight, Utensils } from 'lucide-react';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 
 // Components
@@ -400,6 +400,13 @@ export default function OrderTaker() {
         deal: MenuItem,
         currentStep: number,
         selections: any[]
+    } | null>(null);
+
+    const [swappingItem, setSwappingItem] = useState<{
+        cartItemKey: string;
+        itemIndex: number;
+        originalProductTitle: string;
+        originalPrice: number;
     } | null>(null);
 
     const isDynamicDeal = (item: MenuItem) => {
@@ -1797,6 +1804,83 @@ export default function OrderTaker() {
             return; 
         }
 
+        // Swap Interception
+        if (swappingItem) {
+            const selectedPrice = variant 
+                ? (selectedPartner && variant.platformPrices && variant.platformPrices[selectedPartner.name] ? Number(variant.platformPrices[selectedPartner.name]) : variant.price)
+                : (selectedPartner && item.platformPrices && item.platformPrices[selectedPartner.name] ? Number(item.platformPrices[selectedPartner.name]) : item.price);
+
+            const selectedCostPrice = variant ? (variant.costPrice || 0) : (item.costPrice || 0);
+
+            setCart(prev => {
+                return prev.map(cartItem => {
+                    if (getCartItemKey(cartItem) !== swappingItem.cartItemKey) return cartItem;
+
+                    const selections = [...(cartItem.selectedSelections || [])];
+                    const existingIndex = selections.findIndex(s => s && s.itemIndex === swappingItem.itemIndex);
+
+                    const newSelection = {
+                        itemIndex: swappingItem.itemIndex,
+                        productId: item.id,
+                        productTitle: item.title,
+                        price: selectedPrice,
+                        costPrice: selectedCostPrice,
+                        variantLabel: variant?.label,
+                        variantId: variant?.id,
+                        flavorLabel: flavor?.label,
+                        flavorId: flavor?.id,
+                        isSwapped: true
+                    };
+
+                    if (existingIndex !== -1) {
+                        selections[existingIndex] = newSelection;
+                    } else {
+                        selections.push(newSelection);
+                    }
+
+                    // Recalculate price:
+                    // Base price + sum(selection.price - step.price) (only for swapped items)
+                    let adjustment = 0;
+                    selections.forEach(sel => {
+                        if (sel && sel.isSwapped) {
+                            const step = cartItem.items?.[sel.itemIndex];
+                            if (step) {
+                                adjustment += (sel.price - step.price);
+                            }
+                        }
+                    });
+
+                    const getBasePrice = () => {
+                        if (selectedPartner && cartItem.platformPrices && cartItem.platformPrices[selectedPartner.name]) {
+                            return Number(cartItem.platformPrices[selectedPartner.name]);
+                        }
+                        return cartItem.basePrice || cartItem.price;
+                    };
+
+                    const newPrice = Math.max(0, getBasePrice() + adjustment);
+
+                    return {
+                        ...cartItem,
+                        price: newPrice,
+                        originalPrice: newPrice,
+                        selectedSelections: selections
+                    };
+                });
+            });
+
+            setSwappingItem(null);
+            addNotification({
+                title: 'Item Swapped',
+                message: `Swapped "${swappingItem.originalProductTitle}" with "${item.title}".`,
+                type: 'success'
+            });
+
+            if (clearSearch) {
+                setSearchQuery('');
+            }
+            return;
+        }
+
         // 3. Sub-item Logic (Add to existing bundle)
         if (customizingItem) {
             // Check limit before state update to prevent double notification in StrictMode
@@ -2925,8 +3009,8 @@ export default function OrderTaker() {
                         sentToKitchenQty: originalItem?.sentToKitchenQty || 0,
                         isReady: finalIsReady,
                         readyQuantity: alreadyReady,
-                        inventoryDeducted: (editingOrderId && originalOrder?.inventoryProcessed) ? (i.inventoryDeducted || false) : false,
-                        deductedQuantity: (editingOrderId && originalOrder?.inventoryProcessed) ? (i.deductedQuantity ?? oldQty) : 0,
+                        inventoryDeducted: false,
+                        deductedQuantity: 0,
                         isServed: finalIsServed,
                         servedQuantity: alreadyServed,
                         subItems: i.subItems ? JSON.parse(JSON.stringify(i.subItems)) : null,
@@ -2988,8 +3072,8 @@ export default function OrderTaker() {
                         sentToKitchenQty: originalItem?.sentToKitchenQty || 0,
                         isReady: finalIsReady,
                         readyQuantity: alreadyReady,
-                        inventoryDeducted: (editingOrderId && originalOrder?.inventoryProcessed) ? (i.inventoryDeducted || false) : false,
-                        deductedQuantity: (editingOrderId && originalOrder?.inventoryProcessed) ? (i.deductedQuantity ?? oldQty) : 0,
+                        inventoryDeducted: false,
+                        deductedQuantity: 0,
                         isServed: finalIsServed,
                         servedQuantity: alreadyServed,
                         subItems: i.subItems ? JSON.parse(JSON.stringify(i.subItems)) : null,
@@ -3392,7 +3476,7 @@ export default function OrderTaker() {
                         const runSqliteInventory = async () => {
                             try {
                                 if (editingOrderId && originalOrder) {
-                                    await revertOrderInventory(originalOrder);
+                                    await revertOrderInventory(originalOrder, true);
                                 }
                                 await processOrderInventory(localOrderData);
                             } catch (err) {
@@ -3412,7 +3496,7 @@ export default function OrderTaker() {
                                     await fetch(`http://${savedViaIp}:${invPort}/api/inventory/revert-order`, {
                                         method: 'POST',
                                         headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({ order: originalOrder })
+                                        body: JSON.stringify({ order: originalOrder, force: true })
                                     });
                                 }
 
@@ -4046,7 +4130,7 @@ export default function OrderTaker() {
                         // Immediately update inventory for cloud edited order
                         try {
                             const cloudOrderData = { ...finalOrderData, id: finalId };
-                            await revertOrderInventory(originalOrder);
+                            await revertOrderInventory(originalOrder, true);
                             await processOrderInventory(cloudOrderData);
                         } catch (invErr) {
                             console.error('Failed to update cloud inventory on edit:', invErr);
@@ -4666,6 +4750,30 @@ export default function OrderTaker() {
                         </div>
                     </div>
 
+                    {swappingItem && (
+                        <div className="bg-green-500/10 border-2 border-green-500/30 rounded-2xl p-3 sm:p-4 flex items-center justify-between animate-pulse">
+                            <div className="flex items-center gap-2.5">
+                                <div className="size-8 rounded-lg bg-green-500/20 flex items-center justify-center text-green-500">
+                                    <Utensils size={16} />
+                                </div>
+                                <div>
+                                    <p className="text-xs sm:text-sm font-bold text-text-main">
+                                        Swapping item <span className="text-primary font-mono font-black">"{swappingItem.originalProductTitle}"</span>
+                                    </p>
+                                    <p className="text-[10px] text-text-muted">
+                                        Select any item from the menu categories below to replace it.
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => setSwappingItem(null)}
+                                className="px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30 rounded-xl text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all"
+                            >
+                                Cancel Swap
+                            </button>
+                        </div>
+                    )}
+
                     {features.scanCentricMode ? (
                         <ScanCentricProductMenu
                             filteredItems={filteredItems}
@@ -4749,6 +4857,9 @@ export default function OrderTaker() {
                         onEditBundle={editCartBundle}
                         onRemoveSubItem={removeSubItemFromCart}
                         onEditDeal={editCartDeal}
+                        onSwapItem={(cartItemKey, itemIndex, originalProductTitle, originalPrice) => {
+                            setSwappingItem({ cartItemKey, itemIndex, originalProductTitle, originalPrice });
+                        }}
                     />
                 </div>
             </div>

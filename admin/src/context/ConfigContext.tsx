@@ -28,6 +28,7 @@ export interface Features {
     cloudBackupStorage: boolean;
     scanCentricMode: boolean;
     barcodePrinting?: boolean;
+    dealPriceAdjustments?: boolean;
     defaultProtocol?: 'sqlite' | 'mongoose' | 'electron' | 'print_bridge' | 'cloud' | string;
     defaultSqlite?: boolean;
     defaultMongoose?: boolean;
@@ -122,6 +123,7 @@ const DEFAULT_FEATURES: Features = {
     cloudBackupStorage: false,
     scanCentricMode: false,
     barcodePrinting: false,
+    dealPriceAdjustments: true,
     sqliteProtocolAllowed: true,
     mongoProtocolAllowed: true,
     electronBridgeAllowed: true,

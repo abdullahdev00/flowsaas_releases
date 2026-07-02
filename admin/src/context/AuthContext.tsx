@@ -199,6 +199,67 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                             setLoading(false);
                         }
                     }
+
+                    // Background fresh load from local database to ensure latest permissions/updates are captured
+                    const loadFromLocalDB = async () => {
+                        try {
+                            let data: any = null;
+                            const isSqlite = localStorage.getItem('sqlite_local_enabled') === 'true';
+                            const isMongo = localStorage.getItem('mongo_local_enabled') === 'true';
+                            
+                            if (isSqlite) {
+                                const { sqliteService } = await import('../services/sqliteService');
+                                await sqliteService.initialize();
+                                const rows = await sqliteService.query('SELECT data FROM admins WHERE id = ?', [emailLower]);
+                                if (rows.length > 0) {
+                                    data = JSON.parse(rows[0].data);
+                                }
+                            } else if (isMongo) {
+                                const localServerIp = localStorage.getItem('mongo_ip') || 'localhost';
+                                const res = await fetch(`http://${localServerIp}:3001/api/admins/${emailLower}`);
+                                if (res.ok) {
+                                    data = await res.json();
+                                }
+                            }
+
+                            if (data) {
+                                const encrypted = encryptData(data);
+                                if (encrypted) {
+                                    localStorage.setItem(`techdine_local_auth_${emailLower}`, encrypted);
+                                }
+
+                                setIsAdmin(true);
+                                setRole(data.role || 'staff');
+                                setName(data.displayName || data.name || currentUser.displayName || 'Admin');
+                                setBusinessId(data.businessId || null);
+                                setPermissions(data.permissions || []);
+                                setCategoryAccess(data.categoryAccess || []);
+                                setDeliveryMethodAccess(data.deliveryMethodAccess || []);
+                                setStaffRoleAccess(data.staffRoleAccess || []);
+                                setFinanceAccountAccess(data.financeAccountAccess || []);
+                                setBranchAccess(data.branchAccess || []);
+                                setWalletBalance(data.walletBalance || 0);
+                                setShiftStart(data.shiftStart || '10:00');
+                                setShiftEnd(data.shiftEnd || '22:00');
+                                setCanAssignStaff(data.canAssignStaff || data.role === 'superadmin' || false);
+                                setCanEditOrder(data.canEditOrder || data.role === 'superadmin' || false);
+                                setCanUpdateOrderStatus(data.canUpdateOrderStatus || data.role === 'superadmin' || false);
+                                setCanAddDiscount(data.canAddDiscount || data.role === 'superadmin' || false);
+                                setCanDeleteOrder(data.role === 'superadmin');
+                                setDefaultFinanceAccount(data.defaultFinanceAccount || null);
+                                setRequireOnlineVerification(data.requireOnlineVerification ?? true);
+                                setStationId(data.stationId || null);
+                                setAllowedStatusUpdates(data.allowedStatusUpdates || []);
+                                setAllowedQuantityReductionStatuses(data.allowedQuantityReductionStatuses || []);
+                                setWebsiteOrdersOnly(data.websiteOrdersOnly || false);
+                                setIsDeveloper((data.isDeveloper || data.isdeveloper) || false);
+                                setIsFirebaseLegacy(data.firebaseLegacy || false);
+                            }
+                        } catch (err) {
+                            console.error('Failed to load fresh auth from local database:', err);
+                        }
+                    };
+                    loadFromLocalDB();
                 }
 
                 try {

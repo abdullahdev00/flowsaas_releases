@@ -1253,18 +1253,7 @@ export default function Orders() {
                 addNotification({ title: 'Error', type: 'error', message: `Analytics update failed: ${analyticsErr.message}` });
             }
 
-            // Inventory - Background Execution
-            // Trigger on 'ready' or 'completed' and any item not already processed
-            const hasPendingInventory = currentOrder.items?.some((i: any) => !i.inventoryDeducted);
-            const isDeductionState = newStatus === 'ready' || newStatus === 'completed' || newStatus === 'cooking' || newStatus === 'out_for_delivery';
 
-            if (isDeductionState && hasPendingInventory) {
-                // Ensure we pass the updated items/status to the processor
-                const refreshedOrder = { ...currentOrder, status: newStatus, items: currentOrder.items?.map((item: any) => ({ ...item })) };
-                processOrderInventory(refreshedOrder).catch((invErr: any) => {
-                    addNotification({ title: 'Error', type: 'error', message: `[Inventory] Background deduction failed: ${invErr.message}` });
-                });
-            }
 
             /* 
             // --- TAX COMPLIANCE SYNC (Temporarily Disabled) ---

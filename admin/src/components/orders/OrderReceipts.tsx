@@ -360,7 +360,10 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                     <span style={getTypoStyle('modern', 'itemContent')} className="text-black">{(effectiveUnitPrice * item.quantity).toFixed(0)}</span>
                                                 </div>
                                                  {item.category === 'deals' && item.items && item.items
-                                             .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
+                                             .filter((sub: any, idx: number) => {
+                                                 if (sub.selectionType === 'category' || sub.isFlavorDynamic) return false;
+                                                 return !item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === idx);
+                                             })
                                              .map((sub: any, sIdx: number) => (
                                                     <div key={sIdx} style={getTypoStyle('modern', 'itemSubContent')} className="pl-3 text-black">
                                                         + {sub.productTitle} (x{sub.quantity})
@@ -599,15 +602,18 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                                      <div style={getTypoStyle('classic', 'itemContent')} className="text-right">{(effectiveUnitPrice * item.quantity).toFixed(0)}</div>
                                                                  </td>
                                                             </tr>
-                                                            {item.category === 'deals' && item.items && item.items
-                                                                .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
-                                                                .map((sub: any, sIdx: number) => (
-                                                                <tr key={`sub-${sIdx}`} className="bg-white">
-                                                                    <td colSpan={4} style={getTypoStyle('classic', 'itemSubContent')} className="py-1 pl-4">
-                                                                        + {sub.productTitle} (x{sub.quantity})
-                                                                    </td>
-                                                                </tr>
-                                                            ))}
+                                                             {item.category === 'deals' && item.items && item.items
+                                                                 .filter((sub: any, idx: number) => {
+                                                                     if (sub.selectionType === 'category' || sub.isFlavorDynamic) return false;
+                                                                     return !item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === idx);
+                                                                 })
+                                                                 .map((sub: any, sIdx: number) => (
+                                                                 <tr key={`sub-${sIdx}`} className="bg-white">
+                                                                     <td colSpan={4} style={getTypoStyle('classic', 'itemSubContent')} className="py-1 pl-4">
+                                                                         + {sub.productTitle} (x{sub.quantity})
+                                                                     </td>
+                                                                 </tr>
+                                                             ))}
                                                             {/* [Dynamic Deal Selections] */}
                                                             {item.selectedSelections && item.selectedSelections.length > 0 && groupSubItems(item.selectedSelections).map((group, sIdx) => {
                                                                  const variantText = group.item.selectedVariant?.label || group.item.variantLabel;
@@ -807,14 +813,17 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                 </td>
                                             </tr>
                                             {item.category === 'deals' && item.items && item.items
-                                                .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
-                                                .map((sub: any, sIdx: number) => (
-                                                    <tr key={`kot-sub-${sIdx}`} className="border-b border-black">
-                                                        <td colSpan={2} style={getTypoStyle('kot', 'itemSubContent')} className="py-1 pl-3">
-                                                            + {sub.productTitle} (x{sub.quantity})
-                                                        </td>
-                                                    </tr>
-                                                ))}
+                                                 .filter((sub: any, idx: number) => {
+                                                     if (sub.selectionType === 'category' || sub.isFlavorDynamic) return false;
+                                                     return !item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === idx);
+                                                 })
+                                                 .map((sub: any, sIdx: number) => (
+                                                     <tr key={`kot-sub-${sIdx}`} className="border-b border-black">
+                                                         <td colSpan={2} style={getTypoStyle('kot', 'itemSubContent')} className="py-1 pl-3">
+                                                             + {sub.productTitle} (x{sub.quantity})
+                                                         </td>
+                                                     </tr>
+                                                 ))}
                                             {/* [Dynamic Deal Selections] */}
                                             {item.selectedSelections && item.selectedSelections.length > 0 && groupSubItems(item.selectedSelections).map((group, sIdx) => {
                                                 const variantText = group.item.selectedVariant?.label || group.item.variantLabel;

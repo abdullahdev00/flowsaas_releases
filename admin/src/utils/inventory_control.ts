@@ -109,6 +109,43 @@ export async function logInventoryTransaction(transaction: Omit<InventoryLog, 'i
     }
 }
 
+const getActiveDealItems = (item: any) => {
+    const activeItems: any[] = [];
+    if (item.category !== 'deals') return activeItems;
+    
+    // Swapped selections
+    if (item.selectedSelections && Array.isArray(item.selectedSelections)) {
+        item.selectedSelections.forEach((sel: any) => {
+            if (sel) {
+                activeItems.push({
+                    id: sel.productId,
+                    variantId: sel.variantId,
+                    flavorId: sel.flavorId,
+                    quantity: sel.quantity || 1
+                });
+            }
+        });
+    }
+    
+    // Non-swapped fixed defaults
+    if (item.items && Array.isArray(item.items)) {
+        item.items.forEach((sub: any, idx: number) => {
+            if (sub.selectionType !== 'category' && !sub.isFlavorDynamic) {
+                const isSwapped = item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === idx);
+                if (!isSwapped) {
+                    activeItems.push({
+                        id: sub.productId,
+                        variantId: sub.variantId,
+                        flavorId: sub.flavorId,
+                        quantity: sub.quantity || 1
+                    });
+                }
+            }
+        });
+    }
+    return activeItems;
+};
+
 /**
  * Deducts inventory based on items in an order.
  * This is designed to be called when an order is first processed in the kitchen or marked ready.
@@ -157,6 +194,10 @@ export async function processOrderInventory(order: any) {
                     if (item.subItems && Array.isArray(item.subItems)) {
                         item.subItems.forEach((si: any) => { if (si.id) ids.add(si.id); });
                     }
+                    if (item.category === 'deals') {
+                        const activeDealItems = getActiveDealItems(item);
+                        activeDealItems.forEach(di => { if (di.id) ids.add(di.id); });
+                    }
                 });
                 return Array.from(ids);
             };
@@ -168,20 +209,25 @@ export async function processOrderInventory(order: any) {
             const identifyInventoryIds = (items: any[]) => {
                 for (const item of items) {
                     const pData = productDataMap[item.id];
-                    if (!pData) continue;
-                    let config = pData.inventoryConfig;
-                    const variantId = item.variantId || item.selectedVariant?.id;
-                    if (variantId && pData.variants) {
-                        const v = pData.variants.find((v: any) => v.id === variantId);
-                        if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
-                    }
-                    if (config) {
-                        if (config.mode === 'ready' && config.readyItemId) templateInventoryIds.add(config.readyItemId);
-                        if (config.mode === 'recipe' && config.recipe) {
-                            config.recipe.forEach((r: any) => templateInventoryIds.add(r.ingredientId));
+                    if (pData) {
+                        let config = pData.inventoryConfig;
+                        const variantId = item.variantId || item.selectedVariant?.id;
+                        if (variantId && pData.variants) {
+                            const v = pData.variants.find((v: any) => v.id === variantId);
+                            if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
+                        }
+                        if (config) {
+                            if (config.mode === 'ready' && config.readyItemId) templateInventoryIds.add(config.readyItemId);
+                            if (config.mode === 'recipe' && config.recipe) {
+                                config.recipe.forEach((r: any) => templateInventoryIds.add(r.ingredientId));
+                            }
                         }
                     }
                     if (item.subItems && Array.isArray(item.subItems)) identifyInventoryIds(item.subItems);
+                    if (item.category === 'deals') {
+                        const activeDealItems = getActiveDealItems(item);
+                        identifyInventoryIds(activeDealItems);
+                    }
                 }
             };
             identifyInventoryIds(order.items);
@@ -262,6 +308,12 @@ export async function processOrderInventory(order: any) {
                 deductProduct(item.id, item.variantId || item.selectedVariant?.id, delta);
                 if (item.subItems && Array.isArray(item.subItems)) {
                     for (const si of item.subItems) deductProduct(si.id, si.variantId || si.selectedVariant?.id, (si.quantity || 1) * delta);
+                }
+                if (item.category === 'deals') {
+                    const activeDealItems = getActiveDealItems(item);
+                    for (const di of activeDealItems) {
+                        deductProduct(di.id, di.variantId || null, di.quantity * delta);
+                    }
                 }
                 items[i].deductedQuantity = currentQty;
                 items[i].inventoryDeducted = true;
@@ -381,6 +433,10 @@ export async function processOrderInventory(order: any) {
                         if (si.id) ids.add(si.id);
                     });
                 }
+                if (item.category === 'deals') {
+                    const activeDealItems = getActiveDealItems(item);
+                    activeDealItems.forEach(di => { if (di.id) ids.add(di.id); });
+                }
             });
             return Array.from(ids);
         };
@@ -400,25 +456,29 @@ export async function processOrderInventory(order: any) {
         const identifyInventoryIds = (items: any[]) => {
             for (const item of items) {
                 const pData = productDataMap[item.id];
-                if (!pData) continue;
+                if (pData) {
+                    let config = pData.inventoryConfig;
+                    const variantId = item.variantId || item.selectedVariant?.id;
+                    if (variantId && pData.variants) {
+                        const v = pData.variants.find((v: any) => v.id === variantId);
+                        if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
+                    }
 
-                let config = pData.inventoryConfig;
-                const variantId = item.variantId || item.selectedVariant?.id;
-                if (variantId && pData.variants) {
-                    const v = pData.variants.find((v: any) => v.id === variantId);
-                    if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
-                }
-
-                if (config) {
-                    if (config.mode === 'ready' && config.readyItemId) templateInventoryIds.add(config.readyItemId);
-                    if (config.mode === 'recipe' && config.recipe) {
-                        config.recipe.forEach((r: any) => templateInventoryIds.add(r.ingredientId));
+                    if (config) {
+                        if (config.mode === 'ready' && config.readyItemId) templateInventoryIds.add(config.readyItemId);
+                        if (config.mode === 'recipe' && config.recipe) {
+                            config.recipe.forEach((r: any) => templateInventoryIds.add(r.ingredientId));
+                        }
                     }
                 }
 
                 // Recurse for subItems
                 if (item.subItems && Array.isArray(item.subItems)) {
                     identifyInventoryIds(item.subItems);
+                }
+                if (item.category === 'deals') {
+                    const activeDealItems = getActiveDealItems(item);
+                    identifyInventoryIds(activeDealItems);
                 }
             }
         };
@@ -582,6 +642,13 @@ export async function processOrderInventory(order: any) {
                     }
                 }
 
+                if (item.category === 'deals') {
+                    const activeDealItems = getActiveDealItems(item);
+                    for (const di of activeDealItems) {
+                        deductProduct(di.id, di.variantId || null, di.quantity * delta);
+                    }
+                }
+
                 items[i].deductedQuantity = currentQty;
                 items[i].inventoryDeducted = true;
                 items[i].inventoryDeductedAt = new Date();
@@ -659,7 +726,7 @@ export async function processOrderInventory(order: any) {
 /**
  * Reverts inventory deductions for an order (e.g., on cancellation).
  */
-export async function revertOrderInventory(order: any) {
+export async function revertOrderInventory(order: any, force = false) {
     const { localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline, isSqliteLocalEnabled } = useLocalServerStore.getState();
     const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
     const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
@@ -674,10 +741,12 @@ export async function revertOrderInventory(order: any) {
             await sqliteService.initialize();
 
             // Idempotency: check if already reverted
-            const orderRows = await sqliteService.query('SELECT data FROM orders WHERE id = ?', [order.id]);
-            if (orderRows.length > 0) {
-                const orderData = JSON.parse(orderRows[0].data);
-                if (!orderData.inventoryProcessed) return { success: true };
+            if (!force) {
+                const orderRows = await sqliteService.query('SELECT data FROM orders WHERE id = ?', [order.id]);
+                if (orderRows.length > 0) {
+                    const orderData = JSON.parse(orderRows[0].data);
+                    if (!orderData.inventoryProcessed) return { success: true };
+                }
             }
 
             // Load products & inventories from SQLite
@@ -689,25 +758,44 @@ export async function revertOrderInventory(order: any) {
             const inventoryDataMap: Record<string, any> = {};
             invRows.forEach((r: any) => { inventoryDataMap[r.id] = { ...JSON.parse(r.data), id: r.id }; });
 
-            const productIds = Array.from(new Set<string>(order.items.map((i: any) => i.id)));
+            const collectProductIds = (items: any[]): string[] => {
+                const ids = new Set<string>();
+                items.forEach(item => {
+                    if (item.id) ids.add(item.id);
+                    if (item.subItems && Array.isArray(item.subItems)) {
+                        item.subItems.forEach((si: any) => { if (si.id) ids.add(si.id); });
+                    }
+                    if (item.category === 'deals') {
+                        const activeDealItems = getActiveDealItems(item);
+                        activeDealItems.forEach(di => { if (di.id) ids.add(di.id); });
+                    }
+                });
+                return Array.from(ids);
+            };
+            const productIds = collectProductIds(order.items);
             if (productIds.length === 0) return;
 
             const templateInventoryIds = new Set<string>();
             const identifyInventoryIds = (items: any[]) => {
                 for (const item of items) {
                     const pData = productDataMap[item.id];
-                    if (!pData) continue;
-                    let config = pData.inventoryConfig;
-                    const variantId = item.variantId || item.selectedVariant?.id;
-                    if (variantId && pData.variants) {
-                        const v = pData.variants.find((v: any) => v.id === variantId);
-                        if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
-                    }
-                    if (config) {
-                        if (config.mode === 'ready' && config.readyItemId) templateInventoryIds.add(config.readyItemId);
-                        if (config.mode === 'recipe' && config.recipe) config.recipe.forEach((r: any) => templateInventoryIds.add(r.ingredientId));
+                    if (pData) {
+                        let config = pData.inventoryConfig;
+                        const variantId = item.variantId || item.selectedVariant?.id;
+                        if (variantId && pData.variants) {
+                            const v = pData.variants.find((v: any) => v.id === variantId);
+                            if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
+                        }
+                        if (config) {
+                            if (config.mode === 'ready' && config.readyItemId) templateInventoryIds.add(config.readyItemId);
+                            if (config.mode === 'recipe' && config.recipe) config.recipe.forEach((r: any) => templateInventoryIds.add(r.ingredientId));
+                        }
                     }
                     if (item.subItems) identifyInventoryIds(item.subItems);
+                    if (item.category === 'deals') {
+                        const activeDealItems = getActiveDealItems(item);
+                        identifyInventoryIds(activeDealItems);
+                    }
                 }
             };
             identifyInventoryIds(order.items);
@@ -779,6 +867,12 @@ export async function revertOrderInventory(order: any) {
                 revertProduct(item.id, item.variantId || item.selectedVariant?.id, deductedQty);
                 if (item.subItems) {
                     for (const si of item.subItems) revertProduct(si.id, si.variantId || si.selectedVariant?.id, (si.quantity || 1) * deductedQty);
+                }
+                if (item.category === 'deals') {
+                    const activeDealItems = getActiveDealItems(item);
+                    for (const di of activeDealItems) {
+                        revertProduct(di.id, di.variantId || null, di.quantity * deductedQty);
+                    }
                 }
                 items[i].deductedQuantity = 0;
                 items[i].inventoryDeducted = false;
@@ -879,7 +973,21 @@ export async function revertOrderInventory(order: any) {
     try {
         if (!order || !order.id || !order.items) return;
 
-        const productIds = Array.from(new Set<string>(order.items.map((i: any) => i.id)));
+        const collectProductIds = (items: any[]): string[] => {
+            const ids = new Set<string>();
+            items.forEach(item => {
+                if (item.id) ids.add(item.id);
+                if (item.subItems && Array.isArray(item.subItems)) {
+                    item.subItems.forEach((si: any) => { if (si.id) ids.add(si.id); });
+                }
+                if (item.category === 'deals') {
+                    const activeDealItems = getActiveDealItems(item);
+                    activeDealItems.forEach(di => { if (di.id) ids.add(di.id); });
+                }
+            });
+            return Array.from(ids);
+        };
+        const productIds = collectProductIds(order.items);
         if (productIds.length === 0) return;
 
         const productSnapshots = await Promise.all(productIds.map(id => getDocs(query(collection(db, 'products'), where('__name__', '==', id)))));
@@ -892,20 +1000,25 @@ export async function revertOrderInventory(order: any) {
         const identifyInventoryIds = (items: any[]) => {
             for (const item of items) {
                 const pData = productDataMap[item.id];
-                if (!pData) continue;
-                let config = pData.inventoryConfig;
-                const variantId = item.variantId || item.selectedVariant?.id;
-                if (variantId && pData.variants) {
-                    const v = pData.variants.find((v: any) => v.id === variantId);
-                    if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
-                }
-                if (config) {
-                    if (config.mode === 'ready' && config.readyItemId) templateInventoryIds.add(config.readyItemId);
-                    if (config.mode === 'recipe' && config.recipe) {
-                        config.recipe.forEach((r: any) => templateInventoryIds.add(r.ingredientId));
+                if (pData) {
+                    let config = pData.inventoryConfig;
+                    const variantId = item.variantId || item.selectedVariant?.id;
+                    if (variantId && pData.variants) {
+                        const v = pData.variants.find((v: any) => v.id === variantId);
+                        if (v?.inventoryConfig && v.inventoryConfig.mode !== 'none') config = v.inventoryConfig;
+                    }
+                    if (config) {
+                        if (config.mode === 'ready' && config.readyItemId) templateInventoryIds.add(config.readyItemId);
+                        if (config.mode === 'recipe' && config.recipe) {
+                            config.recipe.forEach((r: any) => templateInventoryIds.add(r.ingredientId));
+                        }
                     }
                 }
                 if (item.subItems) identifyInventoryIds(item.subItems);
+                if (item.category === 'deals') {
+                    const activeDealItems = getActiveDealItems(item);
+                    identifyInventoryIds(activeDealItems);
+                }
             }
         };
         identifyInventoryIds(order.items);
@@ -951,9 +1064,9 @@ export async function revertOrderInventory(order: any) {
             const currentOrderData = orderDoc.data();
 
             // 🛡️ IDEMPOTENCY CHECK: If already reverted or never processed, stop here
-            if (!currentOrderData.inventoryProcessed) return { changesMade: false };
+            if (!force && !currentOrderData.inventoryProcessed) return { changesMade: false };
 
-            const items = [...(currentOrderData.items || [])];
+            const items = force ? [...(order.items || [])] : [...(currentOrderData.items || [])];
             let hasChanges = false;
 
             const inventoryUpdates: Record<string, { quantityChange: number, stockOutChange: number }> = {};
@@ -1035,6 +1148,12 @@ export async function revertOrderInventory(order: any) {
                 if (item.subItems) {
                     for (const si of item.subItems) {
                         revertProduct(si.id, si.variantId || si.selectedVariant?.id, (si.quantity || 1) * deductedQty);
+                    }
+                }
+                if (item.category === 'deals') {
+                    const activeDealItems = getActiveDealItems(item);
+                    for (const di of activeDealItems) {
+                        revertProduct(di.id, di.variantId || null, di.quantity * deductedQty);
                     }
                 }
 

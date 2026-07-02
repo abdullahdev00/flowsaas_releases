@@ -87,6 +87,9 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
             variantId?: string;
             flavorLabel?: string;
             flavorId?: string;
+            selectionType?: 'fixed' | 'category';
+            isFlavorDynamic?: boolean;
+            isEditable?: boolean;
         }[],
         branchIds: editingDeal?.branchIds || (editingDeal?.branchId ? [editingDeal.branchId] : (activeBranchId === 'all' ? [] : [activeBranchId])),
         showOnAllBranches: editingDeal
@@ -147,7 +150,8 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                 variantId: variant?.id || null,
                 flavorLabel: flavor?.label || null,
                 flavorId: flavor?.id || null,
-                selectionType: 'fixed'
+                selectionType: 'fixed',
+                isEditable: false
             }];
         }
 
@@ -183,6 +187,15 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
         newItems[index] = {
             ...newItems[index],
             isFlavorDynamic: !newItems[index].isFlavorDynamic
+        };
+        setFormData({ ...formData, items: newItems });
+    };
+
+    const handleToggleSwappable = (index: number) => {
+        const newItems = [...formData.items];
+        newItems[index] = {
+            ...newItems[index],
+            isEditable: !newItems[index].isEditable
         };
         setFormData({ ...formData, items: newItems });
     };
@@ -711,6 +724,15 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                                     className={`text-[7px] px-1.5 py-0.5 rounded-full border font-black uppercase transition-all ${item.isFlavorDynamic ? 'bg-orange-500/20 border-orange-500/30 text-orange-500' : 'bg-surface-lighter border-border-subtle text-text-muted'}`}
                                                                 >
                                                                     {item.isFlavorDynamic ? 'Dynamic Flavor: ON' : 'Dynamic Flavor: OFF'}
+                                                                </button>
+                                                            ) : null}
+                                                            {item.selectionType !== 'category' ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleToggleSwappable(index)}
+                                                                    className={`text-[7px] px-1.5 py-0.5 rounded-full border font-black uppercase transition-all ${item.isEditable ? 'bg-green-500/20 border-green-500/30 text-green-500' : 'bg-surface-lighter border-border-subtle text-text-muted'}`}
+                                                                >
+                                                                    {item.isEditable ? 'Swappable: YES' : 'Swappable: NO'}
                                                                 </button>
                                                             ) : null}
                                                         </div>
