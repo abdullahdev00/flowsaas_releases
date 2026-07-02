@@ -229,7 +229,7 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                             {visibleItems.map((item, index) => {
                                 const isHighlighted = index === highlightedIndex;
                                 const price = getItemPrice(item);
-                                const barcodeVal = item.barcode || item.qrcode || item.id.substring(0, 8);
+                                const barcodeVal = item.barcode || (item.barcodes && item.barcodes[0]) || item.qrcode || item.id.substring(0, 8);
                                 
                                 // Parse Stock
                                 const stockConfig = item.inventoryConfig;
@@ -427,7 +427,7 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                         {/* Cart Rows */}
                         {cart.map((item) => {
                             const cartItemKey = getCartItemKey(item);
-                            const barcodeVal = item.barcode || item.qrcode || item.id.substring(0, 8);
+                            const barcodeVal = item.barcode || (item.barcodes && item.barcodes[0]) || item.qrcode || item.id.substring(0, 8);
                             const unitPrice = item.price + (item.subItems?.reduce((acc: number, s: any) => acc + s.price, 0) || 0);
                             const originalUnitPrice = (item.originalPrice !== undefined ? item.originalPrice : item.price) + (item.subItems?.reduce((acc: number, s: any) => acc + s.price, 0) || 0);
                             const hasItemDiscount = item.originalPrice !== undefined && item.originalPrice > item.price;

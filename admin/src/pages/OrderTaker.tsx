@@ -1580,7 +1580,8 @@ export default function OrderTaker() {
 
                 // 3. Search Query match
                 const matchTitle = item.title.toLowerCase().includes(searchQuery.toLowerCase());
-                const matchBarcode = item.barcode && String(item.barcode).toLowerCase().includes(searchQuery.toLowerCase());
+                const matchBarcode = (item.barcode && String(item.barcode).toLowerCase().includes(searchQuery.toLowerCase())) ||
+                    (item.barcodes && Array.isArray(item.barcodes) && item.barcodes.some((bc: string) => String(bc).toLowerCase().includes(searchQuery.toLowerCase())));
                 const matchQrcode = item.qrcode && String(item.qrcode).toLowerCase().includes(searchQuery.toLowerCase());
                 return !!(matchTitle || matchBarcode || matchQrcode);
             })
@@ -2240,6 +2241,7 @@ export default function OrderTaker() {
         const foundItem = menuItems.find(
             item => item.id === cleanedBarcode ||
             (item.barcode && String(item.barcode).toLowerCase().trim() === cleanedBarcode.toLowerCase()) ||
+            (item.barcodes && Array.isArray(item.barcodes) && item.barcodes.some((bc: string) => String(bc).toLowerCase().trim() === cleanedBarcode.toLowerCase())) ||
             (item.qrcode && String(item.qrcode).toLowerCase().trim() === cleanedBarcode.toLowerCase())
         );
 

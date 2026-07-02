@@ -501,12 +501,16 @@ export default function BarcodePrinter() {
         : menuItems.filter(p => 
             p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
             (p.barcode && String(p.barcode).toLowerCase().includes(searchQuery.toLowerCase())) ||
+            (p.barcodes && Array.isArray(p.barcodes) && p.barcodes.some((bc: string) => String(bc).toLowerCase().includes(searchQuery.toLowerCase()))) ||
             (p.variants && p.variants.some((v: any) => v.barcode && String(v.barcode).toLowerCase().includes(searchQuery.toLowerCase())))
           ).slice(0, 10);
 
-    const addToQueue = (product: any, variant?: any) => {
-        const queueId = variant ? `${product.id}-${variant.id}` : product.id;
-        const barcode = variant ? variant.barcode : product.barcode;
+    const addToQueue = (product: any, variant?: any, specificBarcode?: string) => {
+        const barcode = variant 
+            ? variant.barcode 
+            : (specificBarcode || product.barcode || (product.barcodes && product.barcodes[0]) || '');
+
+        const queueId = variant ? `${product.id}-${variant.id}` : `${product.id}-${barcode}`;
         const price = variant ? variant.price : product.price;
         const label = variant ? variant.label : undefined;
 
@@ -540,7 +544,7 @@ export default function BarcodePrinter() {
     };
 
     // Construct flat list of selectable search results for clean arrow key navigation
-    const selectableSearchResults: Array<{ product: any; variant?: any; key: string; label: string; price: number }> = [];
+    const selectableSearchResults: Array<{ product: any; variant?: any; key: string; label: string; price: number; barcode?: string }> = [];
     filteredProducts.forEach(product => {
         if (product.variants && product.variants.length > 0) {
             product.variants.forEach((v: any) => {
@@ -550,17 +554,32 @@ export default function BarcodePrinter() {
                         variant: v,
                         key: `${product.id}-${v.id}`,
                         label: `${product.title} (${v.label})`,
-                        price: v.price || 0
+                        price: v.price || 0,
+                        barcode: v.barcode
                     });
                 }
             });
-        } else if (product.barcode) {
-            selectableSearchResults.push({
-                product,
-                key: product.id,
-                label: product.title,
-                price: product.price || 0
-            });
+        } else {
+            if (product.barcode) {
+                selectableSearchResults.push({
+                    product,
+                    key: `${product.id}-primary`,
+                    label: product.title,
+                    price: product.price || 0,
+                    barcode: product.barcode
+                });
+            }
+            if (product.barcodes && Array.isArray(product.barcodes)) {
+                product.barcodes.forEach((bc: string) => {
+                    selectableSearchResults.push({
+                        product,
+                        key: `${product.id}-${bc}`,
+                        label: `${product.title} (Barcode: ${bc})`,
+                        price: product.price || 0,
+                        barcode: bc
+                    });
+                });
+            }
         }
     });
 
@@ -591,6 +610,7 @@ export default function BarcodePrinter() {
             // 1. Check for exact barcode match first (essential for fast barcode gun scanning)
             const exactMatch = menuItems.find(p => 
                 (p.barcode && String(p.barcode) === query) ||
+                (p.barcodes && Array.isArray(p.barcodes) && p.barcodes.some((bc: string) => String(bc) === query)) ||
                 (p.variants && p.variants.some((v: any) => v.barcode && String(v.barcode) === query))
             );
 
@@ -600,10 +620,16 @@ export default function BarcodePrinter() {
                     if (matchedVariant) {
                         addToQueue(exactMatch, matchedVariant);
                     } else {
-                        addToQueue(exactMatch);
+                        const isMainBcMatched = (exactMatch.barcode && String(exactMatch.barcode) === query) ||
+                            (exactMatch.barcodes && Array.isArray(exactMatch.barcodes) && exactMatch.barcodes.some((bc: string) => String(bc) === query));
+                        if (isMainBcMatched) {
+                            addToQueue(exactMatch, undefined, query);
+                        } else {
+                            addToQueue(exactMatch);
+                        }
                     }
                 } else {
-                    addToQueue(exactMatch);
+                    addToQueue(exactMatch, undefined, query);
                 }
                 setSearchQuery('');
                 return;
@@ -612,7 +638,7 @@ export default function BarcodePrinter() {
             // 2. If no exact barcode match, select the highlighted item in dropdown list
             if (highlightedIndex >= 0 && highlightedIndex < selectableSearchResults.length) {
                 const selection = selectableSearchResults[highlightedIndex];
-                addToQueue(selection.product, selection.variant);
+                addToQueue(selection.product, selection.variant, selection.barcode);
                 setSearchQuery('');
             }
         }

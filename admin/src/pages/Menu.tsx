@@ -59,6 +59,9 @@ interface MenuItem {
     createdAt?: any;
     updatedAt?: any;
     businessId?: string | null;
+    barcode?: string;
+    barcodes?: string[];
+    qrcode?: string;
 }
 
 interface Category {
@@ -149,7 +152,8 @@ export default function Menu() {
 
         // Try to find matching item in menuItems
         const matched = menuItems.find(item => 
-            item.barcode && String(item.barcode).toLowerCase().trim() === cleanedBarcode.toLowerCase()
+            (item.barcode && String(item.barcode).toLowerCase().trim() === cleanedBarcode.toLowerCase()) ||
+            (item.barcodes && Array.isArray(item.barcodes) && item.barcodes.some((bc: string) => String(bc).toLowerCase().trim() === cleanedBarcode.toLowerCase()))
         );
 
         if (matched) {
@@ -240,7 +244,8 @@ export default function Menu() {
             const description = item.description || '';
             const matchesSearch = title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                (item.barcode && String(item.barcode).toLowerCase().includes(searchQuery.toLowerCase()));
+                (item.barcode && String(item.barcode).toLowerCase().includes(searchQuery.toLowerCase())) ||
+                (item.barcodes && Array.isArray(item.barcodes) && item.barcodes.some((bc: string) => String(bc).toLowerCase().includes(searchQuery.toLowerCase())));
             
             if (!matchesCategory || !matchesSearch) return false;
 

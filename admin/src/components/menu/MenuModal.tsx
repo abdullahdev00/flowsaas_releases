@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { db, dynamicEnv } from '../../firebase';
 import { collection, addDoc, updateDoc, doc, serverTimestamp, query, getDocs, orderBy, onSnapshot, where, setDoc } from 'firebase/firestore';
-import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, ScrollText, Link } from 'lucide-react';
+import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, ScrollText, Link, ChevronDown } from 'lucide-react';
 import { uploadToFirebase } from '../../utils/firebaseStorage';
 import { useAuth } from '../../context/AuthContext';
 import { usePlan } from '../../context/PlanContext';
@@ -108,6 +108,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         branchOverrides: (editingItem?.branchOverrides || {}) as Record<string, { price?: number, costPrice?: number, isAvailable?: boolean }>,
         platformPrices: (editingItem?.platformPrices || {}) as Record<string, number>,
         barcode: editingItem?.barcode || '',
+        barcodes: (editingItem?.barcodes || []) as string[],
         qrcode: editingItem?.qrcode || '',
         discountType: editingItem?.discountType || 'percentage',
         discountValue: editingItem?.discountValue || 0,
@@ -123,6 +124,49 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
     const [barcodeDuplicateItem, setBarcodeDuplicateItem] = useState<any | null>(null);
     const [qrcodeDuplicateItem, setQrcodeDuplicateItem] = useState<any | null>(null);
     const [inventoryItems, setInventoryItems] = useState<any[]>([]);
+    const [newBarcodeVal, setNewBarcodeVal] = useState('');
+    const [isBarcodeDropdownOpen, setIsBarcodeDropdownOpen] = useState(false);
+    const [isBranchPricingOpen, setIsBranchPricingOpen] = useState(false);
+    const barcodeDropdownRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            if (barcodeDropdownRef.current && !barcodeDropdownRef.current.contains(event.target as Node)) {
+                setIsBarcodeDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    const handleAddAdditionalBarcode = () => {
+        const cleaned = newBarcodeVal.trim();
+        if (!cleaned) return;
+        
+        // Prevent adding duplicate in the current form
+        if ((formData.barcode || '').trim().toLowerCase() === cleaned.toLowerCase() || 
+            (formData.barcodes && formData.barcodes.some(bc => bc.toLowerCase() === cleaned.toLowerCase()))) {
+            useNotificationStore.getState().addNotification({
+                title: 'Duplicate Barcode',
+                message: `Barcode "${cleaned}" is already added to this item.`,
+                type: 'warning'
+            });
+            return;
+        }
+
+        setFormData(prev => ({
+            ...prev,
+            barcodes: [...(prev.barcodes || []), cleaned]
+        }));
+        setNewBarcodeVal('');
+    };
+
+    const handleRemoveAdditionalBarcode = (bcToRemove: string) => {
+        setFormData(prev => ({
+            ...prev,
+            barcodes: (prev.barcodes || []).filter(bc => bc !== bcToRemove)
+        }));
+    };
 
     useEffect(() => {
         if (editingItem) {
@@ -157,12 +201,15 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                 branchOverrides: (editingItem.branchOverrides || {}) as Record<string, { price?: number, costPrice?: number, isAvailable?: boolean }>,
                 platformPrices: (editingItem.platformPrices || {}) as Record<string, number>,
                 barcode: editingItem.barcode || '',
+                barcodes: (editingItem.barcodes || []) as string[],
                 qrcode: editingItem.qrcode || '',
                 discountType: editingItem.discountType || 'percentage',
                 discountValue: editingItem.discountValue || 0,
                 isOpenPrice: editingItem.isOpenPrice || false,
                 businessId: editingItem.businessId || businessId || ''
             });
+            const hasOverrides = editingItem.branchOverrides && Object.keys(editingItem.branchOverrides).length > 0;
+            setIsBranchPricingOpen(!!hasOverrides);
             setOrderError('');
             setBarcodeError('');
             setQrcodeError('');
@@ -353,6 +400,12 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                 const bc = item.barcode.trim().toLowerCase();
                 if (bc) otherProductBarcodes.set(bc, item);
             }
+            if (item.barcodes && Array.isArray(item.barcodes)) {
+                item.barcodes.forEach((bcStr: string) => {
+                    const bc = bcStr.trim().toLowerCase();
+                    if (bc) otherProductBarcodes.set(bc, item);
+                });
+            }
             if (item.variants && Array.isArray(item.variants)) {
                 item.variants.forEach((v: any) => {
                     if (v.barcode) {
@@ -363,13 +416,28 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             }
         });
 
-        // Validate Main Product Barcode
+        // Collect all candidates for this product (primary and additional)
         const mainBarcode = formData.barcode?.trim().toLowerCase() || '';
-        if (mainBarcode) {
+        const additionalBarcodes = formData.barcodes?.map(bc => bc.trim().toLowerCase()).filter(Boolean) || [];
+        const allProductBarcodes = [
+            ...(mainBarcode ? [mainBarcode] : []),
+            ...additionalBarcodes
+        ];
+
+        // Check self-collision in this product's barcodes
+        const selfDupBarcode = allProductBarcodes.find((bc, idx) => allProductBarcodes.indexOf(bc) !== idx);
+        if (selfDupBarcode) {
+            setBarcodeError(`The barcode "${selfDupBarcode}" is duplicated in this product's inputs.`);
+            setLoading(false);
+            return;
+        }
+
+        // Validate all product barcodes against other products and variants
+        for (const bc of allProductBarcodes) {
             // Check other products
-            const dupProduct = otherProductBarcodes.get(mainBarcode);
+            const dupProduct = otherProductBarcodes.get(bc);
             if (dupProduct) {
-                setBarcodeError(`Barcode is already assigned to item "${dupProduct.title}"`);
+                setBarcodeError(`Barcode "${bc}" is already assigned to item "${dupProduct.title}"`);
                 setBarcodeDuplicateItem(dupProduct);
                 setLoading(false);
                 setTimeout(() => {
@@ -380,9 +448,9 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                 return;
             }
             // Check other variants
-            const dupVariant = otherVariantBarcodes.get(mainBarcode);
+            const dupVariant = otherVariantBarcodes.get(bc);
             if (dupVariant) {
-                setBarcodeError(`Barcode is already assigned to variant "${dupVariant.variant.label}" of "${dupVariant.product.title}"`);
+                setBarcodeError(`Barcode "${bc}" is already assigned to variant "${dupVariant.variant.label}" of "${dupVariant.product.title}"`);
                 setLoading(false);
                 setTimeout(() => {
                     const el = document.getElementById('barcode-input');
@@ -400,11 +468,11 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                 const vBarcode = v.barcode?.trim().toLowerCase() || '';
                 if (!vBarcode) continue;
 
-                // Check self-collision with main barcode
-                if (vBarcode === mainBarcode) {
+                // Check self-collision with main or additional barcodes
+                if (allProductBarcodes.includes(vBarcode)) {
                     useNotificationStore.getState().addNotification({
                         title: 'Barcode Collision',
-                        message: `Variant "${v.label || 'Unnamed'}" cannot have the same barcode as the main product.`,
+                        message: `Variant "${v.label || 'Unnamed'}" cannot have the same barcode as the product itself.`,
                         type: 'warning'
                     });
                     setLoading(false);
@@ -847,7 +915,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                 <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest ml-1 opacity-60 italic">Items will be sorted by this number in Order Taker.</p>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                                 <div className="space-y-2">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Barcode</label>
                                     <div className="relative flex items-center">
@@ -931,7 +999,76 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                            {/* Additional Barcodes Section */}
+                            <div ref={barcodeDropdownRef} className="space-y-2 relative">
+                                <div className="flex justify-between items-center px-1">
+                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest">Additional Barcodes</label>
+                                    {formData.barcodes && formData.barcodes.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsBarcodeDropdownOpen(!isBarcodeDropdownOpen)}
+                                            className="text-[9px] font-extrabold uppercase text-primary hover:underline cursor-pointer flex items-center gap-0.5"
+                                        >
+                                            View List ({formData.barcodes.length})
+                                            <ChevronDown className={`size-3 transition-transform ${isBarcodeDropdownOpen ? 'rotate-180' : ''}`} />
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="flex gap-2">
+                                    <input
+                                        id="new-additional-barcode"
+                                        type="text"
+                                        value={newBarcodeVal}
+                                        onChange={e => {
+                                            setNewBarcodeVal(e.target.value);
+                                            setIsBarcodeDropdownOpen(true);
+                                        }}
+                                        onFocus={() => setIsBarcodeDropdownOpen(true)}
+                                        placeholder="Scan or type additional barcode..."
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/30 font-mono transition-colors"
+                                        onKeyDown={e => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                handleAddAdditionalBarcode();
+                                            }
+                                        }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleAddAdditionalBarcode}
+                                        className="px-6 py-2.5 sm:py-3 rounded-xl bg-primary text-black text-sm font-black hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-1 shrink-0"
+                                    >
+                                        <Plus className="size-4" />
+                                        Add
+                                    </button>
+                                </div>
+
+                                {/* Dropdown list of barcodes - styled like searchable select options list */}
+                                {isBarcodeDropdownOpen && formData.barcodes && formData.barcodes.length > 0 && (
+                                    <div className="absolute z-[110] left-0 right-0 top-full mt-1.5 bg-surface border border-border-subtle rounded-xl shadow-2xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
+                                        {formData.barcodes.map((bc, idx) => (
+                                            <div
+                                                key={idx}
+                                                className="flex items-center justify-between p-2.5 bg-surface-lighter hover:bg-surface-light border border-border-subtle/50 rounded-lg transition-all group"
+                                            >
+                                                <span className="text-xs font-mono text-text-main tracking-wider truncate mr-2">
+                                                    {bc}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRemoveAdditionalBarcode(bc)}
+                                                    className="p-1.5 text-text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                                                    title="Delete Barcode"
+                                                >
+                                                    <X className="size-3.5" />
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                                 {!formData.isCustomizable && (
                                     <>
                                         <div className="space-y-2">
@@ -1018,7 +1155,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
 
                                 {/* Platform Pricing Overrides */}
                                 {deliveryPartners.length > 0 && !formData.isCustomizable && (
-                                    <div className="col-span-1 sm:col-span-2 space-y-4 bg-surface-lighter/50 p-5 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
+                                    <div className="col-span-1 md:col-span-2 space-y-4 bg-surface-lighter/50 p-5 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
                                         <div className="flex items-center justify-between">
                                             <div className="flex flex-col gap-1">
                                                 <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-2">
@@ -1028,7 +1165,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                 <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest italic opacity-60 ml-5">Items will use base price unless overridden below</p>
                                             </div>
                                         </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-5 border-l-2 border-border-subtle/50 group-hover/overrides:border-primary/30 transition-colors">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pl-5 border-l-2 border-border-subtle/50 group-hover/overrides:border-primary/30 transition-colors">
                                             {deliveryPartners.map(partner => (
                                                 <div key={partner.id} className="flex items-center gap-2">
                                                     <div className="flex-1 space-y-1">
@@ -1058,36 +1195,43 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
 
                                 {/* Branch Pricing Overrides */}
                                 {((formData.branchIds.length > ((formData.branchIds.includes('all') || formData.showOnAllBranches) ? 0 : 1)) || formData.showOnAllBranches) && !formData.isCustomizable && (
-                                    <div className="col-span-1 sm:col-span-2 space-y-4 bg-surface-lighter/50 p-5 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
+                                    <div className="col-span-1 md:col-span-2 space-y-4 bg-surface-lighter/50 p-5 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
                                         <div className="flex items-center justify-between">
-                                            <div className="flex flex-col gap-1">
-                                                <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-2">
-                                                    <Zap className="size-3.5 text-primary" />
-                                                    Location Based Price Adjustments
-                                                </h4>
-                                                <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest italic opacity-60 ml-5">Items will use fallback price unless overridden below</p>
-                                            </div>
+                                            <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-2">
+                                                <Zap className="size-3.5 text-primary" />
+                                                Location Based Price Adjustments
+                                            </h4>
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsBranchPricingOpen(!isBranchPricingOpen)}
+                                                className="p-1.5 rounded-lg bg-surface hover:bg-surface-light border border-border-subtle text-text-muted hover:text-primary transition-all cursor-pointer flex items-center justify-center shrink-0"
+                                                title={isBranchPricingOpen ? 'Collapse' : 'Expand Options'}
+                                            >
+                                                <ChevronDown className={`size-4 transition-transform duration-200 ${isBranchPricingOpen ? 'rotate-180 text-primary' : ''}`} />
+                                            </button>
                                         </div>
-                                        <div className="grid grid-cols-1 gap-2.5 max-h-52 overflow-y-auto pr-1 thin-scrollbar">
-                                            {branches.filter(b => formData.showOnAllBranches || formData.branchIds.includes(b.id)).map(branch => {
-                                                const override = formData.branchOverrides[branch.id] || {};
-                                                return (
-                                                    <div key={branch.id} className="flex flex-col sm:flex-row sm:items-center gap-4 p-3.5 bg-surface rounded-2xl border border-border-subtle shadow-sm transition-all hover:border-primary/40 hover:shadow-md">
-                                                        <div className="flex-1 min-w-0">
-                                                            <div className="flex items-center gap-2">
+
+                                        {isBranchPricingOpen && (
+                                            <div className="grid grid-cols-1 gap-2.5 max-h-72 overflow-y-auto pr-1 thin-scrollbar mt-3 animate-in fade-in slide-in-from-top-2 duration-300">
+                                                {branches.filter(b => formData.showOnAllBranches || formData.branchIds.includes(b.id)).map(branch => {
+                                                    const override = formData.branchOverrides[branch.id] || {};
+                                                    return (
+                                                        <div key={branch.id} className="p-4 bg-surface rounded-2xl border border-border-subtle shadow-sm transition-all hover:border-primary/40 hover:shadow-md space-y-3">
+                                                            {/* Branch Name Header */}
+                                                            <div className="flex items-center gap-2 border-b border-border-subtle/50 pb-2">
                                                                 <div className="size-2 rounded-full bg-primary/20 flex items-center justify-center">
                                                                     <div className="size-1 rounded-full bg-primary" />
                                                                 </div>
-                                                                <span className="text-[10px] font-black text-text-main uppercase truncate block tracking-tighter">{branch.name}</span>
+                                                                <span className="text-[10px] font-black text-text-main uppercase tracking-tighter">{branch.name}</span>
                                                             </div>
-                                                        </div>
-                                                        <div className="flex items-center gap-4">
-                                                            <div className="flex flex-col gap-1.5">
-                                                                <label className="text-[7px] font-black text-primary uppercase tracking-widest ml-1">Override Price</label>
-                                                                <div className="relative group/input">
+
+                                                            {/* Override Inputs Side-by-Side */}
+                                                            <div className="grid grid-cols-2 gap-3">
+                                                                <div className="flex flex-col gap-1.5">
+                                                                    <label className="text-[8px] font-black text-primary uppercase tracking-widest ml-1">Override Price</label>
                                                                     <input
                                                                         type="number"
-                                                                        className="w-28 bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-[11px] font-mono outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
+                                                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-[11px] font-mono outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
                                                                         placeholder={`Base: ${formData.price}`}
                                                                         value={override.price ?? ''}
                                                                         onChange={e => {
@@ -1102,13 +1246,11 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                                         }}
                                                                     />
                                                                 </div>
-                                                            </div>
-                                                            <div className="flex flex-col gap-1.5">
-                                                                <label className="text-[7px] font-black text-text-muted uppercase tracking-widest ml-1">Override Cost</label>
-                                                                <div className="relative group/input">
+                                                                <div className="flex flex-col gap-1.5">
+                                                                    <label className="text-[8px] font-black text-text-muted uppercase tracking-widest ml-1">Override Cost</label>
                                                                     <input
                                                                         type="number"
-                                                                        className="w-28 bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-[11px] font-mono outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
+                                                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-[11px] font-mono outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
                                                                         placeholder={`Base: ${formData.costPrice}`}
                                                                         value={override.costPrice ?? ''}
                                                                         onChange={e => {
@@ -1125,12 +1267,12 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                                 </div>
                                                             </div>
                                                         </div>
-                                                    </div>
                                                 );
                                             })}
                                         </div>
-                                    </div>
-                                )}
+                                    )}
+                                </div>
+                            )}
 
                                 <div className="space-y-2">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Category</label>
@@ -1167,7 +1309,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                         placeholder="e.g. hafiz_sons"
                                     />
                                 </div>
-                                <div className="space-y-4 col-span-2">
+                                <div className="space-y-4 col-span-1 md:col-span-2">
                                     {isSuperAdmin && (
                                         <div className="flex items-center justify-between bg-surface-lighter p-3 rounded-xl border border-border-subtle">
                                             <div className="flex flex-col gap-0.5">

@@ -36,6 +36,7 @@ export interface MenuItem {
     maxItems?: number;
     costPrice?: number;
     barcode?: string;
+    barcodes?: string[];
     qrcode?: string;
     items?: {
         productId?: string;

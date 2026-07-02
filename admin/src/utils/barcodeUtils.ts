@@ -17,6 +17,12 @@ export function generateUniqueBarcode(existingProducts: any[]): string {
             const bc = String(item.barcode).trim();
             if (bc) activeBarcodes.add(bc.toLowerCase());
         }
+        if (item.barcodes && Array.isArray(item.barcodes)) {
+            item.barcodes.forEach((bcStr: any) => {
+                const bc = String(bcStr).trim();
+                if (bc) activeBarcodes.add(bc.toLowerCase());
+            });
+        }
         if (item.variants && Array.isArray(item.variants)) {
             item.variants.forEach((v: any) => {
                 if (v.barcode) {
