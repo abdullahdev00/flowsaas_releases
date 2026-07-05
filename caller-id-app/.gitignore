@@ -1,0 +1,26 @@
+# Gradle files
+.gradle/
+build/
+app/build/
+
+# Android Studio local configuration and user-specific files
+local.properties
+.idea/workspace.xml
+.idea/caches/
+.idea/libraries/
+.idea/modules.xml
+.idea/nav/
+.idea/assetWizardSettings.xml
+.idea/runConfigurations.xml
+
+# Log files
+*.log
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Compiled files
+*.class
+*.apk
+*.aar
