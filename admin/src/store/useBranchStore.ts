@@ -25,6 +25,7 @@ interface Branch {
     updatedAt?: any;
     businessId?: string | null;
     firebaseLegacy?: boolean;
+    tunnelUrl?: string;
 }
 
 interface BranchState {
@@ -112,6 +113,20 @@ export const useBranchStore = create<BranchState>((set, get) => ({
                             data = data.filter((b: Branch) => !b.businessId || b.businessId === businessId);
                         }
                         set({ branches: data, loading: false, isSynced: true, _syncKey: newSyncKey });
+
+                        // Sync branch tunnelUrl to Firestore dynamically from client side
+                        for (const b of data) {
+                            if (b.tunnelUrl) {
+                                try {
+                                    const { doc, updateDoc } = await import('firebase/firestore');
+                                    await updateDoc(doc(db, 'branches', b.id), { 
+                                        tunnelUrl: b.tunnelUrl 
+                                    });
+                                } catch (e) {
+                                    // Ignore offline or permission errors
+                                }
+                            }
+                        }
                     }
                 } catch (err) {
                     console.error('[useBranchStore] MongoDB fetch failed:', err);

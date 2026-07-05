@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, DatabaseBackup, Check, Package, ShoppingCart, Tag, Layers, UtensilsCrossed, Table2, Users, CalendarCheck, Wallet, ArrowLeftRight, Clock, Receipt, FileText, BarChart3, QrCode, ScanLine, Printer, Building2, Ticket, ChefHat, Sliders, Settings, Lock, Share2, Trash2, Navigation } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { collection, getDocs, query, where, orderBy, limit,doc } from 'firebase/firestore';
+import { collection, getDocs, query, where, orderBy, limit, doc, getDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
@@ -91,7 +91,9 @@ export default function LocalServerConfigModal({
         isSqliteLocalEnabled,
         setSqliteLocalEnabled,
         isSqliteCloudSyncEnabled,
-        setSqliteCloudSyncEnabled
+        setSqliteCloudSyncEnabled,
+        connectionMode,
+        setConnectionMode
     } = useLocalServerStore();
     const { features } = useConfig();
     const [showSyncViewer, setShowSyncViewer] = useState(false);
@@ -109,6 +111,42 @@ export default function LocalServerConfigModal({
     const [showQrConnector, setShowQrConnector] = useState(false);
     const [qrMode, setQrMode] = useState<'show' | 'scan'>('show');
     const [isStartingMongo, setIsStartingMongo] = useState(false);
+
+    const [customTunnelUrl, setCustomTunnelUrl] = useState(() => localStorage.getItem('techdine_custom_tunnel_url') || '');
+    const [activeTunnelUrl, setActiveTunnelUrl] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (isOpen && activeBranchId && activeBranchId !== 'all') {
+            const fetchActiveTunnel = async () => {
+                const targetIp = tempMongoIp || mongoIp || tempIp || 'localhost';
+                try {
+                    const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId}`, { signal: AbortSignal.timeout(1500) });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.tunnelUrl) {
+                            setActiveTunnelUrl(data.tunnelUrl);
+                            return;
+                        }
+                    }
+                } catch (_) {
+                    // Ignore and fallback to Firestore
+                }
+
+                try {
+                    const docSnap = await getDoc(doc(db, 'branches', activeBranchId));
+                    if (docSnap.exists()) {
+                        const data = docSnap.data();
+                        if (data.tunnelUrl) {
+                            setActiveTunnelUrl(data.tunnelUrl);
+                        }
+                    }
+                } catch (e) {
+                    console.error('Failed to fetch active tunnel url:', e);
+                }
+            };
+            fetchActiveTunnel();
+        }
+    }, [isOpen, activeBranchId, tempMongoIp, mongoIp, tempIp]);
 
     const [restoreFile, setRestoreFile] = useState<File | null>(null);
     const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
@@ -1290,6 +1328,37 @@ export default function LocalServerConfigModal({
                                                     : <>Connected to <span className="text-primary">{tempMongoIp}</span></>}
                                             </p>
                                         </div>
+                                        <div className="mt-3 pl-11 flex items-center justify-between border-t border-border-subtle/30 pt-3">
+                                            <div>
+                                                <h5 className="text-[10px] font-black uppercase tracking-wider text-text-main flex items-center gap-1.5">
+                                                    Connection Mode
+                                                </h5>
+                                                <p className="text-[8px] font-medium text-text-muted mt-0.5">
+                                                    Choose Direct IP or Remote Tunnel
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setConnectionMode(connectionMode === 'tunnel' ? 'direct' : 'tunnel')}
+                                                className={`px-3 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer border flex items-center gap-1.5 hover:scale-[1.02] active:scale-[0.98] ${
+                                                    connectionMode === 'tunnel'
+                                                        ? 'bg-primary/20 text-primary border-primary/30'
+                                                        : 'bg-green-500/10 text-green-500 border-green-500/20'
+                                                }`}
+                                            >
+                                                {connectionMode === 'tunnel' ? (
+                                                    <>
+                                                        <Cloud size={12} />
+                                                        Remote Tunnel
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Zap size={12} />
+                                                        Direct LAN
+                                                    </>
+                                                )}
+                                            </button>
+                                        </div>
 
                                         {!isMongoOnline && isLocalServerOnline && (
                                             <div className="mt-3 pl-11">
@@ -1308,6 +1377,57 @@ export default function LocalServerConfigModal({
                                                 </button>
                                             </div>
                                         )}
+
+                                        {/* Remote Access Tunnel Override */}
+                                        <div className="mt-4 pl-11 border-t border-border-subtle/50 pt-4 space-y-3">
+                                            <div className="flex items-center justify-between">
+                                                <div>
+                                                    <h5 className="text-[10px] font-black uppercase tracking-wider text-text-main flex items-center gap-1.5">
+                                                        <Share2 size={12} className="text-primary" />
+                                                        Remote Access Tunnel
+                                                    </h5>
+                                                    <p className="text-[8px] font-medium text-text-muted mt-0.5">Access local MongoDB from home/remotely</p>
+                                                </div>
+                                            </div>
+
+                                            {/* Live Cloud URL Display */}
+                                            {activeTunnelUrl && (
+                                                <div className="p-2.5 bg-surface-lighter rounded-xl border border-border-subtle flex flex-col gap-1 text-[9px]">
+                                                    <span className="font-bold text-text-muted uppercase text-[7px] tracking-widest">Active Cloud Tunnel URL:</span>
+                                                    <a 
+                                                        href={activeTunnelUrl} 
+                                                        target="_blank" 
+                                                        rel="noopener noreferrer" 
+                                                        className="font-mono font-bold text-primary hover:underline break-all"
+                                                    >
+                                                        {activeTunnelUrl}
+                                                    </a>
+                                                </div>
+                                            )}
+
+                                            {/* Manual Override Input */}
+                                            <div className="space-y-1">
+                                                <label className="text-[8px] font-black text-text-muted uppercase tracking-wider">
+                                                    Manual Tunnel Override (Optional)
+                                                </label>
+                                                <div className="bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2">
+                                                    <input
+                                                        type="text"
+                                                        value={customTunnelUrl}
+                                                        onChange={(e) => {
+                                                            setCustomTunnelUrl(e.target.value);
+                                                            if (e.target.value.trim() === '') {
+                                                                localStorage.removeItem('techdine_custom_tunnel_url');
+                                                            } else {
+                                                                localStorage.setItem('techdine_custom_tunnel_url', e.target.value.trim());
+                                                            }
+                                                        }}
+                                                        className="bg-transparent border-none outline-none text-[10px] font-mono font-bold text-text-main w-full"
+                                                        placeholder="https://your-tunnel.loca.lt"
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
                                     </>
                                 )}
                             </div>

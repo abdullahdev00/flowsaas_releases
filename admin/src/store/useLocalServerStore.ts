@@ -30,6 +30,8 @@ interface LocalServerState {
     isPrintBridgeOnline: boolean;
     isSqliteLocalEnabled: boolean;
     isSqliteCloudSyncEnabled: boolean;
+    connectionMode: 'direct' | 'tunnel';
+    setConnectionMode: (mode: 'direct' | 'tunnel') => void;
     setForceLocal: (enabled: boolean) => void;
     setLocalServerEnabled: (enabled: boolean) => void;
     setMongoLocalEnabled: (enabled: boolean) => void;
@@ -85,6 +87,12 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
         ? localStorage.getItem('sqlite_local_enabled') === 'true'
         : (typeof window !== 'undefined' && !!(window as any).isElectron),
     isSqliteCloudSyncEnabled: localStorage.getItem('sqlite_cloud_sync_enabled') !== 'false',
+    connectionMode: (localStorage.getItem('techdine_connection_mode') as 'direct' | 'tunnel') || 'direct',
+    setConnectionMode: (mode) => {
+        if (get().connectionMode === mode) return;
+        localStorage.setItem('techdine_connection_mode', mode);
+        set({ connectionMode: mode });
+    },
     
     setLocalFirst: (enabled) => {
         if (get().isLocalFirst === enabled) return;

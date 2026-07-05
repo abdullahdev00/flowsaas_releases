@@ -16,10 +16,15 @@ import { listCloudBackups, restoreFromCloudBackup, type BackupRecord } from '../
 export default function Onboarding() {
     const { businessId, isDeveloper } = useAuth();
     const navigate = useNavigate();
-    const { isSqliteLocalEnabled, isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
     const { addNotification } = useNotificationStore();
     const { theme, toggleTheme } = useTheme();
     const { features } = useConfig();
+
+    const [selectedDbMode, setSelectedDbMode] = useState<'sqlite' | 'mongo'>(
+        isMongoLocalEnabled ? 'mongo' : 'sqlite'
+    );
+    const [localMongoIp, setLocalMongoIp] = useState(mongoIp || 'localhost');
 
     // Setup Wizard Steps
     const [step, setStep] = useState<1 | 3>(1); // 1 = Review, 3 = Initializing progress
@@ -78,7 +83,7 @@ export default function Onboarding() {
                 type: 'success'
             });
             setTimeout(() => {
-                window.location.reload();
+                window.location.href = '/';
             }, 2000);
         } catch (err: any) {
             setIsRestoring(false);
@@ -169,7 +174,7 @@ export default function Onboarding() {
                 type: 'success'
             });
             setTimeout(() => {
-                window.location.reload();
+                window.location.href = '/';
             }, 2000);
         } catch (err: any) {
             setCloudRestoreInProgress(null);
@@ -307,7 +312,21 @@ export default function Onboarding() {
         try {
             await runProgressSim(0);
 
-            if (isSqliteLocalEnabled) {
+            // Update local server store state to persist choices
+            if (selectedDbMode === 'sqlite') {
+                useLocalServerStore.getState().setSqliteLocalEnabled(true);
+                useLocalServerStore.getState().setMongoLocalEnabled(false);
+                useLocalServerStore.getState().setLocalFirst(true);
+                useLocalServerStore.getState().setLocalServerEnabled(true);
+            } else {
+                useLocalServerStore.getState().setSqliteLocalEnabled(false);
+                useLocalServerStore.getState().setMongoLocalEnabled(true);
+                useLocalServerStore.getState().setLocalFirst(true);
+                useLocalServerStore.getState().setLocalServerEnabled(true);
+                useLocalServerStore.getState().setMongoIp(localMongoIp);
+            }
+
+            if (selectedDbMode === 'sqlite') {
                 // --- SQLite Onboarding ---
                 await runProgressSim(1);
                 const { sqliteService } = await import('../services/sqliteService');
@@ -369,10 +388,10 @@ export default function Onboarding() {
                     }
                 }
 
-            } else if (isMongoLocalEnabled) {
+            } else if (selectedDbMode === 'mongo') {
                 // --- MongoDB Onboarding ---
                 await runProgressSim(1);
-                const targetIp = mongoIp || 'localhost';
+                const targetIp = localMongoIp || 'localhost';
 
                 // 1. Sync clientConfig
                 await runProgressSim(2);
@@ -421,7 +440,7 @@ export default function Onboarding() {
             });
 
             setTimeout(() => {
-                window.location.reload();
+                window.location.href = '/';
             }, 1000);
 
         } catch (err: any) {
@@ -537,7 +556,7 @@ export default function Onboarding() {
                                 <div className="h-4 bg-slate-50 dark:bg-neutral-800/40 rounded flex items-center px-2 justify-between">
                                     <span>System Database</span>
                                     <span className="text-slate-900 dark:text-white uppercase font-bold text-[8px]" style={{ color: selectedColor }}>
-                                        {isSqliteLocalEnabled ? 'SQLite' : (isMongoLocalEnabled ? 'MongoDB' : 'Firestore')}
+                                        {selectedDbMode === 'sqlite' ? 'SQLite' : 'MongoDB'}
                                     </span>
                                 </div>
                             </div>
@@ -596,6 +615,77 @@ export default function Onboarding() {
                                         <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight uppercase mt-1">Verify Cloud Settings</h2>
                                         <p className="text-xs text-slate-500 dark:text-neutral-400 font-semibold mt-1">We retrieved your pre-configured brand settings from the cloud database. Verify details before syncing to local storage.</p>
                                     </div>
+
+                                    {/* Database Mode Selection */}
+                                    <div className="space-y-3">
+                                        <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-neutral-500">
+                                            Select Local Database Mode
+                                        </label>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <div
+                                                onClick={() => setSelectedDbMode('sqlite')}
+                                                className={`p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-3 active:scale-98 select-none ${
+                                                    selectedDbMode === 'sqlite'
+                                                        ? 'bg-slate-50 dark:bg-neutral-900/40'
+                                                        : 'border-slate-200 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700 bg-white dark:bg-neutral-900/40'
+                                                }`}
+                                                style={selectedDbMode === 'sqlite' ? { borderColor: selectedColor, backgroundColor: `${selectedColor}10` } : { borderColor: 'transparent' }}
+                                            >
+                                                <HardDrive 
+                                                    className="shrink-0 mt-0.5" 
+                                                    size={18} 
+                                                    style={{ color: selectedDbMode === 'sqlite' ? selectedColor : undefined }} 
+                                                />
+                                                <div className="text-left space-y-1">
+                                                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">SQLite Mode</h4>
+                                                    <p className="text-[9px] text-slate-500 dark:text-neutral-400 font-medium leading-relaxed">
+                                                        Single-file local database. Zero-config, ultra-fast, and ideal for single counter setups.
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <div
+                                                onClick={() => setSelectedDbMode('mongo')}
+                                                className={`p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-3 active:scale-98 select-none ${
+                                                    selectedDbMode === 'mongo'
+                                                        ? 'bg-slate-50 dark:bg-neutral-900/40'
+                                                        : 'border-slate-200 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700 bg-white dark:bg-neutral-900/40'
+                                                }`}
+                                                style={selectedDbMode === 'mongo' ? { borderColor: selectedColor, backgroundColor: `${selectedColor}10` } : { borderColor: 'transparent' }}
+                                            >
+                                                <DatabaseBackup 
+                                                    className="shrink-0 mt-0.5" 
+                                                    size={18} 
+                                                    style={{ color: selectedDbMode === 'mongo' ? selectedColor : undefined }} 
+                                                />
+                                                <div className="text-left space-y-1">
+                                                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">MongoDB Mode</h4>
+                                                    <p className="text-[9px] text-slate-500 dark:text-neutral-400 font-medium leading-relaxed">
+                                                        Mongoose local server database. Perfect for multi-device synchronization over Local Wi-Fi or remote tunnel.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Mongo IP input if MongoDB mode selected */}
+                                    {selectedDbMode === 'mongo' && (
+                                        <div className="p-4 bg-slate-50 dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 rounded-2xl space-y-2 animate-in fade-in slide-in-from-top-2 duration-200">
+                                            <div className="flex items-center justify-between">
+                                                <label className="text-[9px] font-black uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                                                    MongoDB Local Server IP
+                                                </label>
+                                                <span className="text-[8px] font-bold text-amber-500 uppercase">Required for Mongoose clients</span>
+                                            </div>
+                                            <input
+                                                type="text"
+                                                value={localMongoIp}
+                                                onChange={(e) => setLocalMongoIp(e.target.value)}
+                                                placeholder="localhost or 192.168.x.x"
+                                                className="w-full bg-white dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
+                                            />
+                                        </div>
+                                    )}
 
                                     {/* Summary Card */}
                                     {!error && (

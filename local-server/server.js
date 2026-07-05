@@ -255,7 +255,7 @@ public class RawPrinterHelper {
 }
 
 // Load .env from the correct location
-require('dotenv').config({ path: path.join(rootDir, '.env') });
+require('dotenv').config({ path: path.join(rootDir, '.env'), override: true });
 
 let PORT = process.env.PORT || 3001;
 let MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/techdine_local';
@@ -298,9 +298,13 @@ const app = express();
 const compression = require('compression');
 app.use(compression()); // Compress all responses
 app.use(cors({
-  origin: '*',
+  origin: (origin, callback) => {
+    // Dynamically echo back the origin to allow credentials
+    callback(null, true);
+  },
+  credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'bypass-tunnel-reminder'],
   maxAge: 86400 // Cache preflight requests for 24 hours
 }));
 app.use(express.json({ limit: '10mb' })); // Allow larger order payloads
@@ -438,17 +442,52 @@ mongoose.connect(MONGO_URI, {
   });
 
 // Health Check Endpoint (polled by frontend LocalServerWatcher)
-app.get('/status', async (_req, res) => {
+app.get('/status', async (req, res) => {
   const dbState = mongoose.connection.readyState;
-  // 0 = disconnected, 1 = connected, 2 = connecting, 3 = disconnecting
   const isDbConnected = dbState === 1 || dbState === 2;
+
+  // Handshake Logic
+  const branchId = req.query.branchId;
+  if (branchId && branchId !== 'all') {
+    const currentBranchId = process.env.BRANCH_ID;
+    if (branchId !== currentBranchId) {
+      console.log(`🤝 [Handshake] Setting active branch ID to: ${branchId}`);
+      process.env.BRANCH_ID = branchId;
+      
+      // Update .env file to persist across restarts
+      try {
+        const envPath = path.join(rootDir, '.env');
+        const mongoUri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/techdine_local';
+        const port = process.env.PORT || 3001;
+        const content = `MONGO_URI=${mongoUri}\nPORT=${port}\nBRANCH_ID=${branchId}`;
+        fs.writeFileSync(envPath, content);
+      } catch (err) {
+        console.warn('⚠️ [Handshake] Failed to write new branchId to .env:', err.message);
+      }
+    }
+
+    // Update local MongoDB Branch document if tunnel URL is active and not already synced
+    if (global.activeTunnelUrl && global.lastSyncedTunnelUrl !== global.activeTunnelUrl) {
+      const { updateBranchTunnelUrl } = require('./syncEngine');
+      if (typeof updateBranchTunnelUrl === 'function') {
+        updateBranchTunnelUrl(global.activeTunnelUrl)
+          .then(() => {
+            global.lastSyncedTunnelUrl = global.activeTunnelUrl;
+          })
+          .catch(err => console.warn('⚠️ [Handshake] Failed to update local branch tunnelUrl:', err.message));
+      }
+    }
+  }
+
   res.json({
     success: true,
     server: 'online',
     mongo: isDbConnected ? 'connected' : 'disconnected',
-    mongoState: dbState, // Include numeric state for more granular frontend logic
+    mongoState: dbState,
     uptime: process.uptime(),
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
+    tunnelUrl: global.activeTunnelUrl || "",
+    branchId: process.env.BRANCH_ID || ""
   });
 });
 
@@ -644,7 +683,7 @@ app.get('/api/orders/next-number', async (req, res) => {
         $set: { updatedAt: new Date() },
         $setOnInsert: { id: bid }
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
     
     res.json({ success: true, orderNumber: counter.lastOrderNumber });
@@ -671,7 +710,7 @@ app.post('/api/orders', async (req, res) => {
         isSynced: false,
         lastUpdated: new Date()
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
 
     let counterPromise = Promise.resolve();
@@ -795,7 +834,7 @@ app.post('/api/orders/counter/sync', async (req, res) => {
                     updatedAt: new Date()
                 } 
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
         
         res.json({ success: true, message: "Counter synced successfully" });
@@ -821,7 +860,7 @@ app.post('/api/orders/counter/reset', async (req, res) => {
                     isSynced: false
                 } 
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
         
         res.json({ success: true, message: `Counter for ${bId} reset to 0` });
@@ -861,7 +900,7 @@ app.patch('/api/orders/:id', async (req, res) => {
                     lastUpdated: new Date()
                 } 
             },
-            { new: true, runValidators: false }
+            { returnDocument: 'after', runValidators: false }
         );
 
         if (!updatedOrder) {
@@ -917,7 +956,7 @@ app.post('/api/inventory', async (req, res) => {
         const item = await Inventory.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`📦 Inventory Created: ${item.name} (ID: ${item.id})`);
         res.status(201).json({ success: true, data: item });
@@ -935,7 +974,7 @@ app.put('/api/inventory/:id', async (req, res) => {
         const item = await Inventory.findOneAndUpdate(
             { id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!item) return res.status(404).json({ success: false, error: 'Item not found' });
         console.log(`✏️ Inventory Updated: ${item.name} (ID: ${item.id})`);
@@ -1018,7 +1057,7 @@ app.post('/api/inventory/history', async (req, res) => {
         const log = await InventoryHistory.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`📋 History Log Created: ${data.type} for ${data.itemName || 'bulk'}`);
         res.status(201).json({ success: true, data: log });
@@ -1055,7 +1094,7 @@ app.post('/api/inventory/adjust', async (req, res) => {
         const updatedItem = await Inventory.findOneAndUpdate(
             { id: itemId },
             updateData,
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!updatedItem) {
@@ -1086,7 +1125,7 @@ app.post('/api/inventory/adjust', async (req, res) => {
                 isSynced: false,
                 lastUpdated: new Date()
             },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
 
         console.log(`✅ [ADJUST] ${updatedItem.name}: ${previousQuantity} → ${updatedItem.quantity} (delta: ${delta})`);
@@ -1867,13 +1906,33 @@ app.post('/api/sync/delivery-partners', async (req, res) => {
 
 // --- CLIENT CONFIGS & RESTAURANT SETTINGS ---
 
+function sanitizeFirestoreObject(obj) {
+  if (!obj || typeof obj !== 'object') return obj;
+
+  // If it's a Firestore Timestamp representation: { seconds, nanoseconds }
+  if (typeof obj.seconds === 'number' && typeof obj.nanoseconds === 'number') {
+    return new Date(obj.seconds * 1000 + Math.floor(obj.nanoseconds / 1000000));
+  }
+
+  if (Array.isArray(obj)) {
+    return obj.map(item => sanitizeFirestoreObject(item));
+  }
+
+  const cleaned = {};
+  for (const key of Object.keys(obj)) {
+    cleaned[key] = sanitizeFirestoreObject(obj[key]);
+  }
+  return cleaned;
+}
+
 app.post('/api/sync/client_configs', async (req, res) => {
     console.log('🔄 [SYNC] Client Configs sync request received');
     try {
         const { configs } = req.body;
         if (!configs || configs.length === 0) return res.json({ success: true, count: 0 });
         const ops = configs.map(c => {
-            const { _id, ...data } = c;
+            const cleanC = sanitizeFirestoreObject(c);
+            const { _id, __v, ...data } = cleanC;
             return {
                 updateOne: {
                     filter: { id: c.id },
@@ -1915,7 +1974,7 @@ app.put('/api/client_configs/:id', async (req, res) => {
         const updated = await ClientConfig.findOneAndUpdate(
             { id: req.params.id },
             { $set: { ...req.body, isSynced: false } },
-            { new: true, upsert: true }
+            { returnDocument: 'after', upsert: true }
         );
         res.json({ success: true, data: updated });
     } catch (error) {
@@ -1929,7 +1988,8 @@ app.post('/api/sync/restaurant_settings', async (req, res) => {
         const { settings } = req.body;
         if (!settings || settings.length === 0) return res.json({ success: true, count: 0 });
         const ops = settings.map(s => {
-            const { _id, ...data } = s;
+            const cleanS = sanitizeFirestoreObject(s);
+            const { _id, __v, ...data } = cleanS;
             return {
                 updateOne: {
                     filter: { id: s.id },
@@ -1971,7 +2031,7 @@ app.put('/api/restaurant_settings/:id', async (req, res) => {
         const updated = await RestaurantSetting.findOneAndUpdate(
             { id: req.params.id },
             { $set: { ...req.body, isSynced: false } },
-            { new: true, upsert: true }
+            { returnDocument: 'after', upsert: true }
         );
         res.json({ success: true, data: updated });
     } catch (error) {
@@ -2029,7 +2089,7 @@ app.put('/api/receipt_settings/:id', async (req, res) => {
         const updated = await ReceiptSetting.findOneAndUpdate(
             { id: req.params.id },
             { $set: { ...req.body, isSynced: false } },
-            { new: true, upsert: true }
+            { returnDocument: 'after', upsert: true }
         );
         res.json({ success: true, data: updated });
     } catch (error) {
@@ -2087,7 +2147,7 @@ app.put('/api/security_configs/:id', async (req, res) => {
         const updated = await SecurityConfig.findOneAndUpdate(
             { id: req.params.id },
             { $set: { ...req.body, isSynced: false } },
-            { new: true, upsert: true }
+            { returnDocument: 'after', upsert: true }
         );
         res.json({ success: true, data: updated });
     } catch (error) {
@@ -2178,7 +2238,7 @@ app.put('/api/analytics_vault/:id', async (req, res) => {
         const updated = await AnalyticsVault.findOneAndUpdate(
             { id: req.params.id },
             { $set: { ...req.body, isSynced: false } },
-            { new: true, upsert: true }
+            { returnDocument: 'after', upsert: true }
         );
         res.json({ success: true, data: updated });
     } catch (error) {
@@ -2218,7 +2278,7 @@ app.post('/api/branches', async (req, res) => {
         const branch = await Branch.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, updatedAt: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`🏢 Branch Created: ${branch.name} (ID: ${branch.id})`);
         res.status(201).json({ success: true, data: branch });
@@ -2232,7 +2292,7 @@ app.put('/api/branches/:id', async (req, res) => {
         const branch = await Branch.findOneAndUpdate(
             { id: req.params.id },
             { ...req.body, isSynced: false, updatedAt: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!branch) return res.status(404).json({ success: false, error: 'Branch not found' });
         res.json({ success: true, data: branch });
@@ -2257,12 +2317,30 @@ app.post('/api/sync/branches', async (req, res) => {
         const { branches } = req.body;
         if (!branches || branches.length === 0) return res.json({ success: true, count: 0 });
         const ops = branches.map(b => {
-            const { _id, ...data } = b;
+            const cleanB = sanitizeFirestoreObject(b);
+            const { _id, __v, ...data } = cleanB;
             return { updateOne: { filter: { id: b.id }, update: { $set: { ...data, isSynced: true } }, upsert: true } };
         });
         await Branch.bulkWrite(ops);
         console.log(`🏢 [SYNC] Synced ${branches.length} branches`);
         res.json({ success: true, count: branches.length });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/sync/admins', async (req, res) => {
+    try {
+        const { admins } = req.body;
+        if (!admins || admins.length === 0) return res.json({ success: true, count: 0 });
+        const ops = admins.map(a => {
+            const cleanA = sanitizeFirestoreObject(a);
+            const { _id, __v, ...data } = cleanA;
+            return { updateOne: { filter: { id: a.id }, update: { $set: { ...data, isSynced: true } }, upsert: true } };
+        });
+        await Admin.bulkWrite(ops);
+        console.log(`👨‍💼 [SYNC] Synced ${admins.length} admins`);
+        res.json({ success: true, count: admins.length });
     } catch (error) {
         res.status(500).json({ success: false, error: error.message });
     }
@@ -2296,7 +2374,7 @@ app.post('/api/coupons', async (req, res) => {
         const coupon = await Coupon.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, updatedAt: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`🎫 Coupon Created: ${coupon.code} (ID: ${coupon.id})`);
         res.status(201).json({ success: true, data: coupon });
@@ -2310,7 +2388,7 @@ app.put('/api/coupons/:id', async (req, res) => {
         const coupon = await Coupon.findOneAndUpdate(
             { id: req.params.id },
             { ...req.body, isSynced: false, updatedAt: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!coupon) return res.status(404).json({ success: false, error: 'Coupon not found' });
         res.json({ success: true, data: coupon });
@@ -2364,7 +2442,7 @@ app.post('/api/kitchen_sections', async (req, res) => {
         const section = await KitchenSection.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, updatedAt: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`👨‍🍳 Kitchen Section Created: ${section.name} (ID: ${section.id})`);
         res.status(201).json({ success: true, data: section });
@@ -2378,7 +2456,7 @@ app.put('/api/kitchen_sections/:id', async (req, res) => {
         const section = await KitchenSection.findOneAndUpdate(
             { id: req.params.id },
             { ...req.body, isSynced: false, updatedAt: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!section) return res.status(404).json({ success: false, error: 'Kitchen section not found' });
         res.json({ success: true, data: section });
@@ -2488,7 +2566,7 @@ app.post('/api/delivery-partners', async (req, res) => {
         const partner = await DeliveryPartner.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`🚚 Delivery Partner Created/Updated: ${partner.name} (ID: ${partner.id})`);
         res.status(201).json({ success: true, data: partner });
@@ -2505,7 +2583,7 @@ app.patch('/api/delivery-partners/:id', async (req, res) => {
         const partner = await DeliveryPartner.findOneAndUpdate(
             { id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!partner) return res.status(404).json({ success: false, error: 'Partner not found' });
         console.log(`✏️ Delivery Partner Updated: ${partner.name} (ID: ${partner.id})`);
@@ -2587,7 +2665,7 @@ app.post('/api/products', async (req, res) => {
         const product = await Product.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`🍔 Product Created/Updated: ${product.title} (ID: ${product.id})`);
         res.status(201).json({ success: true, data: product });
@@ -2604,7 +2682,7 @@ app.put('/api/products/:id', async (req, res) => {
         const product = await Product.findOneAndUpdate(
             { id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!product) return res.status(404).json({ success: false, error: 'Product not found' });
         console.log(`✏️ Product Updated: ${product.title} (ID: ${product.id})`);
@@ -2642,7 +2720,7 @@ app.post('/api/categories', async (req, res) => {
         const category = await Category.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`📋 Category Created/Updated: ${category.label} (ID: ${category.id})`);
         res.status(201).json({ success: true, data: category });
@@ -2657,7 +2735,7 @@ app.put('/api/categories/:id', async (req, res) => {
         const category = await Category.findOneAndUpdate(
             { id },
             { ...req.body, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!category) return res.status(404).json({ success: false, error: 'Category not found' });
         res.json({ success: true, data: category });
@@ -2691,7 +2769,7 @@ app.post('/api/deals', async (req, res) => {
         const deal = await Deal.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: deal });
     } catch (error) {
@@ -2705,7 +2783,7 @@ app.put('/api/deals/:id', async (req, res) => {
         const deal = await Deal.findOneAndUpdate(
             { id },
             { ...req.body, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!deal) return res.status(404).json({ success: false, error: 'Deal not found' });
         res.json({ success: true, data: deal });
@@ -2739,7 +2817,7 @@ app.post('/api/tables', async (req, res) => {
         const table = await Table.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: table });
     } catch (error) {
@@ -2753,7 +2831,7 @@ app.put('/api/tables/:id', async (req, res) => {
         const table = await Table.findOneAndUpdate(
             { id },
             { ...req.body, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!table) return res.status(404).json({ success: false, error: 'Table not found' });
         res.json({ success: true, data: table });
@@ -2869,7 +2947,7 @@ app.post('/api/expenses', async (req, res) => {
         const expense = await Expense.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: expense });
     } catch (error) {
@@ -2884,7 +2962,7 @@ app.put('/api/expenses/:id', async (req, res) => {
         const expense = await Expense.findOneAndUpdate(
             { id },
             { ...req.body, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!expense) return res.status(404).json({ success: false, error: 'Expense not found' });
         res.json({ success: true, data: expense });
@@ -2966,7 +3044,7 @@ app.post('/api/suppliers', async (req, res) => {
         const supplier = await Supplier.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: supplier });
     } catch (error) {
@@ -2981,7 +3059,7 @@ app.put('/api/suppliers/:id', async (req, res) => {
         const supplier = await Supplier.findOneAndUpdate(
             { id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!supplier) return res.status(404).json({ success: false, error: 'Supplier not found' });
         console.log(`✏️ Supplier Updated: ${supplier.name} (ID: ${supplier.id})`);
@@ -3036,7 +3114,7 @@ app.post('/api/admins', async (req, res) => {
         const admin = await Admin.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: admin });
     } catch (error) {
@@ -3062,7 +3140,7 @@ app.put('/api/admins/:id', async (req, res) => {
         const admin = await Admin.findOneAndUpdate(
             { $or: [{ id }, { email: { $regex: new RegExp(`^${id}$`, 'i') } }] },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!admin) return res.status(404).json({ success: false, error: 'Admin/Staff not found' });
         res.json({ success: true, data: admin });
@@ -3087,7 +3165,7 @@ app.patch('/api/admins/:id', async (req, res) => {
         const admin = await Admin.findOneAndUpdate(
             { $or: [{ id }, { email: { $regex: new RegExp(`^${id}$`, 'i') } }] },
             mongoUpdate,
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!admin) return res.status(404).json({ success: false, error: 'Admin/Staff not found' });
         res.json({ success: true, data: admin });
@@ -3130,7 +3208,7 @@ app.post('/api/staff_attendance', async (req, res) => {
         const record = await StaffAttendance.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: record });
     } catch (error) {
@@ -3144,7 +3222,7 @@ app.patch('/api/staff_attendance/:id', async (req, res) => {
         const record = await StaffAttendance.findOneAndUpdate(
             { id },
             { ...req.body, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!record) return res.status(404).json({ success: false, error: 'Record not found' });
         res.json({ success: true, data: record });
@@ -3217,7 +3295,7 @@ app.post('/api/finance_accounts', async (req, res) => {
         const account = await FinanceAccount.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: account });
     } catch (error) {
@@ -3248,7 +3326,7 @@ app.post('/api/finance_transactions', async (req, res) => {
         const tx = await FinanceTransaction.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: tx });
     } catch (error) {
@@ -3326,7 +3404,7 @@ app.post('/api/shifts', async (req, res) => {
         const shift = await Shift.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: shift });
     } catch (error) {
@@ -3340,7 +3418,7 @@ app.put('/api/shifts/:id', async (req, res) => {
         const shift = await Shift.findOneAndUpdate(
             { id },
             { ...req.body, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!shift) return res.status(404).json({ success: false, error: 'Shift not found' });
         res.json({ success: true, data: shift });
@@ -3391,7 +3469,7 @@ app.post('/api/supplier_transactions', async (req, res) => {
         const tx = await SupplierTransaction.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
 
         // Update Supplier Balance
@@ -3540,7 +3618,7 @@ app.post('/api/cash_settlements', async (req, res) => {
                     lastUpdated: new Date()
                 }
             },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (staff) {
@@ -3580,7 +3658,7 @@ app.post('/api/cash_settlements', async (req, res) => {
                     $inc: { walletBalance: amount },
                     $set: { isSynced: false, lastUpdated: new Date() }
                 },
-                { new: true }
+                { returnDocument: 'after' }
             );
 
             if (collector) {
@@ -3747,7 +3825,7 @@ app.post('/api/customers', async (req, res) => {
         const customer = await Customer.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`➕ Customer Created: ${customer.displayName || 'Anonymous'} (${customer.id})`);
         res.status(201).json({ success: true, data: customer });
@@ -3765,7 +3843,7 @@ app.put('/api/customers/:id', async (req, res) => {
         const customer = await Customer.findOneAndUpdate(
             { id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!customer) return res.status(404).json({ success: false, error: 'Customer not found' });
         console.log(`✏️ Customer Updated: ${customer.displayName} (${customer.id})`);
@@ -3784,7 +3862,7 @@ app.patch('/api/customers/:id', async (req, res) => {
         const customer = await Customer.findOneAndUpdate(
             { id },
             { $set: { ...data, isSynced: false, lastUpdated: new Date() } },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!customer) return res.status(404).json({ success: false, error: 'Customer not found' });
         console.log(`🔧 Customer Patched: ${customer.displayName} — fields: ${Object.keys(data).join(', ')}`);
@@ -4392,15 +4470,52 @@ app.post('/api/config', (req, res) => {
 });
 
 app.get('/api/status', async (req, res) => {
-  const mongoStatus = mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected';
+  const dbState = mongoose.connection.readyState;
+  const isDbConnected = dbState === 1 || dbState === 2;
+
+  // Handshake Logic
+  const branchId = req.query.branchId;
+  if (branchId && branchId !== 'all') {
+    const currentBranchId = process.env.BRANCH_ID;
+    if (branchId !== currentBranchId) {
+      console.log(`🤝 [Handshake] Setting active branch ID to: ${branchId}`);
+      process.env.BRANCH_ID = branchId;
+      
+      // Update .env file to persist across restarts
+      try {
+        const envPath = path.join(rootDir, '.env');
+        const mongoUri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/techdine_local';
+        const port = process.env.PORT || 3001;
+        const content = `MONGO_URI=${mongoUri}\nPORT=${port}\nBRANCH_ID=${branchId}`;
+        fs.writeFileSync(envPath, content);
+      } catch (err) {
+        console.warn('⚠️ [Handshake] Failed to write new branchId to .env:', err.message);
+      }
+    }
+
+    // Update local MongoDB Branch document if tunnel URL is active and not already synced
+    if (global.activeTunnelUrl && global.lastSyncedTunnelUrl !== global.activeTunnelUrl) {
+      const { updateBranchTunnelUrl } = require('./syncEngine');
+      if (typeof updateBranchTunnelUrl === 'function') {
+        updateBranchTunnelUrl(global.activeTunnelUrl)
+          .then(() => {
+            global.lastSyncedTunnelUrl = global.activeTunnelUrl;
+          })
+          .catch(err => console.warn('⚠️ [Handshake] Failed to update local branch tunnelUrl:', err.message));
+      }
+    }
+  }
+
   const serviceAccountPath = path.join(path.dirname(process.execPath), 'serviceAccountKey.json');
   const cloudSync = fs.existsSync(serviceAccountPath) ? 'Enabled' : 'Disabled (Key Missing)';
   
   res.json({
     server: 'Online',
-    mongodb: mongoStatus,
+    mongodb: isDbConnected ? 'Connected' : 'Disconnected',
     cloudSync: cloudSync,
-    uptime: process.uptime()
+    uptime: process.uptime(),
+    tunnelUrl: global.activeTunnelUrl || "",
+    branchId: process.env.BRANCH_ID || ""
   });
 });
 
@@ -4475,5 +4590,44 @@ app.listen(PORT, '0.0.0.0', () => {
   } catch (e) {
     console.error('❌ Sync Engine Failed: ' + e.message);
   }
+
+  // Start tunnelmole
+  try {
+    process.env.TUNNELMOLE_QUIET_MODE = '1';
+    const { tunnelmole } = require('tunnelmole');
+    
+    console.log(`🔗 Attempting to start tunnelmole on port ${PORT}...`);
+    
+    tunnelmole({ port: PORT })
+      .then(async (url) => {
+        console.log(`🌐 Tunnel started: ${url}`);
+        global.activeTunnelUrl = url;
+        
+        // Save tunnel URL to file
+        fs.writeFileSync(path.join(rootDir, 'tunnel-url.txt'), url);
+        
+        // Sync URL to cloud
+        const { updateBranchTunnelUrl } = require('./syncEngine');
+        if (typeof updateBranchTunnelUrl === 'function') {
+          updateBranchTunnelUrl(url)
+            .then(() => console.log('✅ [syncEngine] Tunnel URL updated successfully in Firestore.'))
+            .catch(err => console.warn('⚠️ [syncEngine] Failed to update tunnel URL in Firestore:', err.message));
+        }
+      })
+      .catch((err) => {
+        console.error('❌ Tunnelmole failed to start:', err.message);
+      });
+  } catch (err) {
+    console.warn('⚠️ Tunnelmole failed to load or start:', err.message);
+  }
 });
+
+// Clean shutdown handler to terminate local server cleanly
+const cleanShutdown = () => {
+  console.log('\n🔌 Shutting down local server cleanly...');
+  process.exit(0);
+};
+
+process.on('SIGINT', cleanShutdown);
+process.on('SIGTERM', cleanShutdown);
 

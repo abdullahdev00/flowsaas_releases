@@ -254,7 +254,7 @@ export default function LocalServerWatcher() {
                     const targetIp = (localServerIp === 'localhost' || localServerIp === '127.0.0.1')
                         ? 'localhost'
                         : localServerIp;
-                    const res = await fetch(`http://${targetIp}:3001/status`, { signal: controller.signal });
+                    const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId || ''}`, { signal: controller.signal });
                     clearTimeout(timeoutId);
                     if (res.ok) {
                         serverReachable = true;
@@ -281,7 +281,7 @@ export default function LocalServerWatcher() {
                     const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1')
                         ? 'localhost'
                         : mongoIp;
-                    const res = await fetch(`http://${targetIp}:3001/status`, { signal: controller.signal });
+                    const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId || ''}`, { signal: controller.signal });
                     clearTimeout(timeoutId);
                     if (res.ok) {
                         serverReachable = true;

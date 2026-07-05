@@ -218,7 +218,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 const localServerIp = localStorage.getItem('mongo_ip') || 'localhost';
                                 const res = await fetch(`http://${localServerIp}:3001/api/admins/${emailLower}`);
                                 if (res.ok) {
-                                    data = await res.json();
+                                    const json = await res.json();
+                                    data = json.data;
                                 }
                             }
 

@@ -512,6 +512,20 @@ export default function Branches() {
                                             <Phone size={14} className="shrink-0 text-primary" />
                                             <span>{branch.phone}{branch.phone2 ? ` / ${branch.phone2}` : ''}</span>
                                         </div>
+                                        {branch.tunnelUrl && (
+                                            <div className="flex items-center gap-2 text-text-muted text-xs font-bold pt-1 border-t border-border-subtle/30 mt-1">
+                                                <Server size={14} className="shrink-0 text-primary animate-pulse" />
+                                                <a 
+                                                    href={branch.tunnelUrl} 
+                                                    target="_blank" 
+                                                    rel="noopener noreferrer" 
+                                                    className="font-mono text-primary hover:underline truncate"
+                                                    title="Open remote tunnel URL in new tab"
+                                                >
+                                                    {branch.tunnelUrl}
+                                                </a>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                             </div>

@@ -648,7 +648,7 @@ const startCloudToLocalSync = async () => {
                         isSynced: true
                       } 
                     },
-                    { upsert: true, new: true }
+                    { upsert: true, returnDocument: 'after' }
                   );
                   console.log(`📥 [syncEngine] Synced counter for branch ${branchId} = ${cloudVal}`);
                 }
@@ -752,4 +752,22 @@ const startSyncEngine = () => {
   }, 10000); // 10 seconds interval
 };
 
-module.exports = { startSyncEngine };
+const updateBranchTunnelUrl = async (tunnelUrl) => {
+  try {
+    const branchId = process.env.BRANCH_ID || 'branch_default';
+    
+    // Update local MongoDB Branch document with the tunnelUrl
+    await Branch.updateOne(
+      { id: branchId },
+      { $set: { tunnelUrl: tunnelUrl, isSynced: false } },
+      { upsert: true }
+    );
+
+    console.log(`✅ [local-server] Local MongoDB Branch ${branchId} tunnelUrl updated to: ${tunnelUrl}`);
+  } catch (error) {
+    console.error('❌ [local-server] Error updating branch tunnelUrl in local MongoDB:', error.message);
+    throw error;
+  }
+};
+
+module.exports = { startSyncEngine, updateBranchTunnelUrl };
