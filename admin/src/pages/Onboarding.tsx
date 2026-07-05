@@ -349,13 +349,15 @@ export default function Onboarding() {
                 // 2. Sync restaurantSettings
                 await runProgressSim(3);
                 if (cloudSettings) {
+                    const docId = businessId || 'default';
                     const settingsData = {
                         ...cloudSettings,
+                        id: docId,
                         updatedAt: nowIso
                     };
                     await sqliteService.run(
                         'INSERT INTO restaurantsettings (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
-                        ['restaurant', JSON.stringify(settingsData), nowIso, 'synced']
+                        [docId, JSON.stringify(settingsData), nowIso, 'synced']
                     );
                 }
 
@@ -404,8 +406,13 @@ export default function Onboarding() {
                 // 2. Sync restaurantSettings
                 await runProgressSim(3);
                 if (cloudSettings) {
+                    const docId = businessId || 'default';
+                    const settingsToSend = {
+                        ...cloudSettings,
+                        id: docId
+                    };
                     await axios.post(`http://${targetIp}:3001/api/sync/restaurant_settings`, {
-                        settings: [cloudSettings]
+                        settings: [settingsToSend]
                     });
                 }
 

@@ -56,6 +56,8 @@ interface DaySchedule {
 }
 
 interface RestaurantSettings {
+    id?: string;
+    businessId?: string;
     // General Info
     restaurantName: string;
     address: string;
@@ -430,7 +432,8 @@ export default function Settings() {
         setAutoDiscover: setStoreAutoDiscover,
         deviceRole: storeDeviceRole,
         setDeviceRole: setStoreDeviceRole,
-        isSqliteLocalEnabled
+        isSqliteLocalEnabled,
+        isMongoLocalEnabled
     } = useLocalServerStore();
 
     const [features, setFeatures] = useState<Features>(globalFeatures);
@@ -561,6 +564,7 @@ export default function Settings() {
         const fetchSettings = async () => {
             try {
                 let fetchedData: RestaurantSettings | null = null;
+                const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
                 
                 if (isSqliteLocalEnabled) {
                     const { sqliteService } = await import('../services/sqliteService');
@@ -568,7 +572,7 @@ export default function Settings() {
                     const rows = await sqliteService.query('SELECT data FROM restaurantsettings');
                     const allSettings = rows.map((r: any) => JSON.parse(r.data));
                     fetchedData = businessId
-                        ? allSettings.find((s: any) => s.businessId === businessId) || allSettings[0]
+                        ? allSettings.find((s: any) => s.id === businessId) || allSettings.find((s: any) => s.businessId === businessId) || allSettings[0]
                         : allSettings[0];
                     
                     if (fetchedData && activeBranchId && activeBranchId !== 'all') {
@@ -586,6 +590,33 @@ export default function Settings() {
                             console.error("Failed to fetch branch data from sqlite:", e);
                         }
                     }
+                } else if (isMongoLocalEnabled) {
+                    // Fetch settings from local MongoDB API
+                    const res = await fetch(`${localServerUrl}/api/restaurant_settings`);
+                    if (res.ok) {
+                        const json = await res.json();
+                        const allSettings = json.data || [];
+                        fetchedData = businessId
+                            ? allSettings.find((s: any) => s.id === businessId) || allSettings.find((s: any) => s.businessId === businessId) || allSettings[0]
+                            : allSettings[0];
+                    }
+
+                    if (fetchedData && activeBranchId && activeBranchId !== 'all') {
+                        // Merge branch overrides from local MongoDB API
+                        try {
+                            const resBranch = await fetch(`${localServerUrl}/api/branches/${activeBranchId}`);
+                            if (resBranch.ok) {
+                                const jsonBranch = await resBranch.json();
+                                const branchData = jsonBranch.data || jsonBranch;
+                                fetchedData = {
+                                    ...fetchedData,
+                                    businessDate: branchData.businessDate || fetchedData.businessDate
+                                };
+                            }
+                        } catch (e) {
+                            console.error("Failed to fetch branch data from local mongo API:", e);
+                        }
+                    }
                 } else if (businessId) {
                     const q = query(
                         collection(db, 'restaurantSettings'),
@@ -598,7 +629,7 @@ export default function Settings() {
                     }
                 }
                 
-                if (!fetchedData && !isSqliteLocalEnabled) {
+                if (!fetchedData && !isSqliteLocalEnabled && !isMongoLocalEnabled) {
                     const docRef = doc(db, 'settings', 'restaurant');
                     const docSnap = await getDoc(docRef);
                     if (docSnap.exists()) {
@@ -607,8 +638,8 @@ export default function Settings() {
                 }
 
                 if (fetchedData) {
-                    // If we have an active branch, merge its specific settings (non-sqlite only, sqlite already merged above)
-                    if (!isSqliteLocalEnabled && activeBranchId && activeBranchId !== 'all') {
+                    // If we have an active branch, merge its specific settings (non-sqlite and non-mongo only, already merged above)
+                    if (!isSqliteLocalEnabled && !isMongoLocalEnabled && activeBranchId && activeBranchId !== 'all') {
                         const branchRef = doc(db, 'branches', activeBranchId);
                         const branchSnap = await getDoc(branchRef);
                         if (branchSnap.exists()) {
@@ -647,6 +678,8 @@ export default function Settings() {
         const fetchSecurity = async () => {
             if (role !== 'superadmin') return;
             try {
+                const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+
                 if (isSqliteLocalEnabled) {
                     const { sqliteService } = await import('../services/sqliteService');
                     await sqliteService.initialize();
@@ -659,6 +692,19 @@ export default function Settings() {
                         setMaintenancePin('');
                     }
                     return;
+                } else if (isMongoLocalEnabled) {
+                    const res = await fetch(`${localServerUrl}/api/security_configs`);
+                    if (res.ok) {
+                        const json = await res.json();
+                        const allSec = json.data || [];
+                        const sec = businessId
+                            ? allSec.find((s: any) => s.businessId === businessId) || allSec[0]
+                            : allSec[0];
+                        if (sec) {
+                            setMaintenancePin('');
+                        }
+                        return;
+                    }
                 }
 
                 if (!businessId) return;
@@ -686,6 +732,7 @@ export default function Settings() {
         const fetchBranding = async () => {
             try {
                 let brandingData = null;
+                const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
                 
                 if (isSqliteLocalEnabled) {
                     const { sqliteService } = await import('../services/sqliteService');
@@ -697,6 +744,18 @@ export default function Settings() {
                         : configs[0];
                     if (clientConfig && clientConfig.branding) {
                         brandingData = clientConfig.branding;
+                    }
+                } else if (isMongoLocalEnabled) {
+                    const res = await fetch(`${localServerUrl}/api/client_configs`);
+                    if (res.ok) {
+                        const json = await res.json();
+                        const configs = json.data || [];
+                        const clientConfig = businessId
+                            ? configs.find((c: any) => c.businessId === businessId) || configs[0]
+                            : configs[0];
+                        if (clientConfig && clientConfig.branding) {
+                            brandingData = clientConfig.branding;
+                        }
                     }
                 } else if (businessId) {
                     const q = query(
@@ -710,7 +769,7 @@ export default function Settings() {
                     }
                 }
                 
-                if (!brandingData && !isSqliteLocalEnabled) {
+                if (!brandingData && !isSqliteLocalEnabled && !isMongoLocalEnabled) {
                     const docRef = doc(db, 'settings', 'config');
                     const docSnap = await getDoc(docRef);
                     if (docSnap.exists() && docSnap.data().branding) {
@@ -729,6 +788,7 @@ export default function Settings() {
         const fetchBranches = async () => {
             try {
                 let branchesData: Branch[] = [];
+                const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
                 
                 if (isSqliteLocalEnabled) {
                     const { sqliteService } = await import('../services/sqliteService');
@@ -738,6 +798,12 @@ export default function Settings() {
                         id: r.id,
                         ...JSON.parse(r.data)
                     })) as Branch[];
+                } else if (isMongoLocalEnabled) {
+                    const res = await fetch(`${localServerUrl}/api/branches`);
+                    if (res.ok) {
+                        const json = await res.json();
+                        branchesData = json.data || [];
+                    }
                 } else {
                     const querySnapshot = await getDocs(collection(db, 'branches'));
                     branchesData = querySnapshot.docs.map(doc => ({
@@ -770,7 +836,7 @@ export default function Settings() {
         fetchSecurity();
         fetchBranding();
         fetchBranches();
-    }, [activeBranchId, isSqliteLocalEnabled]);
+    }, [activeBranchId, isSqliteLocalEnabled, isMongoLocalEnabled]);
 
     useEffect(() => {
         const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
@@ -1000,6 +1066,18 @@ export default function Settings() {
                     'INSERT INTO restaurantsettings (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
                     [docId, JSON.stringify(settingsPayload), now, syncStatus]
                 );
+
+                // Delete duplicate/legacy rows (e.g. 'restaurant' or the Firestore ID if it differs from businessId)
+                if (businessId) {
+                    try {
+                        await sqliteService.run(
+                            'DELETE FROM restaurantsettings WHERE id = ? OR (id = ? AND id != ?)',
+                            ['restaurant', settings.id, businessId]
+                        );
+                    } catch (e) {
+                        console.error("Failed to clean up legacy restaurant settings in sqlite:", e);
+                    }
+                }
 
                 // 2. Branch overrides
                 if (activeBranchId && activeBranchId !== 'all' && selectedBranch) {

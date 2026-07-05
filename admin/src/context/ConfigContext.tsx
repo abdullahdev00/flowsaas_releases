@@ -420,7 +420,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                 // 2. Process Restaurant Settings and Merge Branch Overrides
                 const allSettings = rsData.data || [];
                 const globalSettings = businessId
-                    ? allSettings.find((s: any) => s.businessId === businessId) || allSettings[0]
+                    ? allSettings.find((s: any) => s.id === businessId) || allSettings.find((s: any) => s.businessId === businessId) || allSettings[0]
                     : allSettings[0];
 
                 if (globalSettings) {

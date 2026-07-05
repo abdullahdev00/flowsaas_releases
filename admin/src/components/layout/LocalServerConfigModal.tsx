@@ -1009,7 +1009,13 @@ export default function LocalServerConfigModal({
                     restQ = query(restQ, where('businessId', '==', businessId));
                 }
                 const rsSnap = await getDocs(restQ);
-                const settings = rsSnap.docs.map(doc => ({ id: doc.id, ...processData(doc.data()) }));
+                const settings = rsSnap.docs.map(doc => {
+                    const data = processData(doc.data());
+                    return {
+                        ...data,
+                        id: data.businessId || doc.id || 'default'
+                    };
+                });
                 if (settings.length > 0) {
                     if (isSqliteLocalEnabled) {
                         await upsertToSqlite('restaurantsettings', settings);

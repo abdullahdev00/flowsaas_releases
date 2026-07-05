@@ -148,7 +148,13 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                     const tData = { data: tRows.map(r => JSON.parse(r.data)) };
                     const iData = { data: iRows.map(r => JSON.parse(r.data)) };
                     const bData = { data: bRows.map(r => ({ id: r.id, ...JSON.parse(r.data) })) };
-                    const sData = sRows.length > 0 ? JSON.parse(sRows[0].data) : null;
+                    let sData = null;
+                    if (sRows.length > 0) {
+                        const allSettings = sRows.map(r => JSON.parse(r.data));
+                        sData = businessId
+                            ? allSettings.find((s: any) => s.id === businessId || s.businessId === businessId) || allSettings[0]
+                            : allSettings[0];
+                    }
 
                     set(() => {
                         const filterByBranchAndBusiness = (list: any[]) => {
