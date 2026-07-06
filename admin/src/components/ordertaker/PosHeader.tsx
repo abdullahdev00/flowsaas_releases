@@ -68,6 +68,8 @@ interface PosHeaderProps {
     readyOrdersCount?: number;
     onShowWallet?: () => void;
     canAssignStaff?: boolean;
+    isCustomerModalOpen?: boolean;
+    setIsCustomerModalOpen?: (open: boolean) => void;
     deliveryPartners: DeliveryPartner[];
     selectedPartner: DeliveryPartner | null;
     setSelectedPartner: (partner: DeliveryPartner | null) => void;
@@ -113,11 +115,15 @@ const PosHeader: FC<PosHeaderProps> = memo(({
     deliveryPartners,
     selectedPartner,
     setSelectedPartner,
+    isCustomerModalOpen: externalIsCustomerModalOpen,
+    setIsCustomerModalOpen: externalSetIsCustomerModalOpen,
 }) => {
     const { features } = useConfig();
     const { plan } = usePlan();
     const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState(false);
-    const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
+    const [localIsCustomerModalOpen, setLocalIsCustomerModalOpen] = useState(false);
+    const isCustomerModalOpen = externalIsCustomerModalOpen !== undefined ? externalIsCustomerModalOpen : localIsCustomerModalOpen;
+    const setIsCustomerModalOpen = externalSetIsCustomerModalOpen !== undefined ? externalSetIsCustomerModalOpen : setLocalIsCustomerModalOpen;
 
     return (
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 lg:gap-3 bg-surface py-2 lg:py-2.5 px-3 lg:px-5 rounded-2xl lg:rounded-3xl border border-border-subtle shadow-2xl">

@@ -6,6 +6,7 @@ import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useTheme } from '../../context/ThemeContext';
 import { ShortcutsHelpModal } from '../ordertaker/ShortcutsHelpModal';
 import LocalServerWatcher from './LocalServerWatcher';
+import CallerIdOverlay from './CallerIdOverlay';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const [isCollapsed, setIsCollapsed] = useState(true);
@@ -61,6 +62,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
             <ShortcutsHelpModal isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
             <LocalServerWatcher />
+            <CallerIdOverlay />
         </div>
     );
 }

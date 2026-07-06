@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { db } from '../firebase';
 import {
     collection,
@@ -64,6 +65,8 @@ import type { MenuItem, Customer, CartItem, OrderType, Variant, Flavor } from '.
 import DealConfigurationModal from '../components/ordertaker/DealConfigurationModal';
 
 export default function OrderTaker() {
+    const [searchParams, setSearchParams] = useSearchParams();
+    const callerPhone = searchParams.get('callerPhone');
     const { searchQuery, setSearchQuery } = useSearch();
     const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canUpdateOrderStatus, canAddDiscount, staffRoleAccess, financeAccountAccess, defaultFinanceAccount, requireOnlineVerification, activeBranchId, stationId, allowedStatusUpdates, allowedQuantityReductionStatuses } = useAuth();
     const { features, settings: globalSettings, receiptSettings } = useConfig();
@@ -260,6 +263,7 @@ export default function OrderTaker() {
     const [tableNumber, setTableNumber] = useState('');
     const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
     const [showCustomerEditModal, setShowCustomerEditModal] = useState(false);
+    const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
     const [showLedgerModal, setShowLedgerModal] = useState(false);
     const [assignToMe, setAssignToMe] = useState(false);
     const [isPlacing, setIsPlacing] = useState(false);
@@ -1602,10 +1606,10 @@ export default function OrderTaker() {
     }, [menuItems, selectedCategory, searchQuery, categoryAccess, categories, role]);
 
     const handleSearchCustomers = useCallback(async (qs: string) => {
-        const q = qs.trim(); if (!q) { setAllCustomers([]); return; }
+        const q = qs.trim(); if (!q) { setAllCustomers([]); return []; }
 
         // 2. REMOTE CUSTOMER SEARCH
-        if (searchCache[q]) { setAllCustomers(searchCache[q]); setShowCustomerSearch(true); return; }
+        if (searchCache[q]) { setAllCustomers(searchCache[q]); setShowCustomerSearch(true); return searchCache[q]; }
 
         setIsCustomerLoading(true);
         try {
@@ -1680,13 +1684,79 @@ export default function OrderTaker() {
             setAllCustomers(res);
             setSearchCache(p => ({ ...p, [q]: res }));
             setShowCustomerSearch(true);
+            return res;
         } catch (error) {
             console.error('Customer search error:', error);
             addNotification({ title: 'Search Failed', message: 'Failed to search customers. Please check your connection.', type: 'error' });
+            return [];
         } finally {
             setIsCustomerLoading(false);
         }
     }, [searchCache, addNotification, isMongoLocalEnabled, mongoIp]);
+
+    // Automatically search and display customer details if redirection came from a Caller ID notification
+    useEffect(() => {
+        const autoProcessCall = async () => {
+            if (callerPhone) {
+                console.log('[OrderTaker] Pre-filling customer search from call parameter:', callerPhone);
+                setCustomerSearchQuery(callerPhone);
+                
+                // Fetch results
+                const results = await handleSearchCustomers(callerPhone);
+                
+                // Check if we found any matching customer
+                if (results && results.length > 0) {
+                    // Try to find an exact phone match
+                    const cleanCall = callerPhone.replace(/[\s-+]/g, '');
+                    const match = results.find(c => {
+                        const cPhone = (c.phoneNumber || '').replace(/[\s-+]/g, '');
+                        const cWhatsapp = (c.whatsappNumber || '').replace(/[\s-+]/g, '');
+                        return cPhone.endsWith(cleanCall) || cWhatsapp.endsWith(cleanCall) || cleanCall.endsWith(cPhone);
+                    });
+
+                    if (match) {
+                        console.log('[OrderTaker] Exact customer matched for caller phone! Selecting:', match);
+                        setSelectedCustomer(match);
+                        setOrderType('delivery'); // Switch to delivery since they called
+                        setShowCustomerSearch(false); // Close dropdown
+                        addNotification({
+                            title: 'Customer Auto-Selected',
+                            message: `Active Order assigned to ${match.displayName || 'Registered Customer'}.`,
+                            type: 'success',
+                            persistent: false
+                        });
+                    } else {
+                        // Multiple results or no exact match, show dropdown so they can pick
+                        setShowCustomerSearch(true);
+                    }
+                } else {
+                    // Customer does NOT exist. Pre-fill phone numbers and open modal
+                    setCustomerSearchQuery(''); // Clear search input to keep the search bar clean
+                    setFormData(prev => ({
+                        ...prev,
+                        phoneNumber: callerPhone,
+                        whatsappNumber: callerPhone,
+                        fullName: '',
+                        address: ''
+                    }));
+                    setOrderType('delivery');
+                    setIsCustomerModalOpen(true);
+                    addNotification({
+                        title: 'New Caller Detected',
+                        message: `Phone number ${callerPhone} pre-filled. Create customer profile to take order.`,
+                        type: 'info',
+                        persistent: true
+                    });
+                    setShowCustomerSearch(false);
+                }
+                
+                // Clear URL search parameters to prevent looping/duplicate runs on screen refresh
+                setSearchParams({}, { replace: true });
+            }
+        };
+
+        autoProcessCall();
+    }, [callerPhone, setSearchParams, handleSearchCustomers, setSelectedCustomer, setOrderType, setShowCustomerSearch, setFormData, setIsCustomerModalOpen, addNotification]);
 
     const getCartItemKey = useCallback((i: any) => {
         const isOpenPriceItem = i.isOpenPrice || i.selectedVariant?.isOpenPrice;
@@ -4660,6 +4730,8 @@ export default function OrderTaker() {
                             onOpenCustomerEditModal={() => setShowCustomerEditModal(true)}
                             onOpenLedgerModal={() => setShowLedgerModal(true)}
                             onShowWallet={() => setShowWalletModal(true)}
+                            isCustomerModalOpen={isCustomerModalOpen}
+                            setIsCustomerModalOpen={setIsCustomerModalOpen}
                             canAssignStaff={canAssignStaff}
                             deliveryPartners={deliveryPartners}
                             selectedPartner={selectedPartner}

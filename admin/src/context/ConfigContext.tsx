@@ -40,6 +40,7 @@ export interface Features {
     mongoProtocolAllowed?: boolean;
     electronBridgeAllowed?: boolean;
     lockProtocolMode?: boolean;
+    callerIdDetection?: boolean;
 }
 
 interface ConfigContextType {
@@ -128,6 +129,7 @@ const DEFAULT_FEATURES: Features = {
     mongoProtocolAllowed: true,
     electronBridgeAllowed: true,
     lockProtocolMode: false,
+    callerIdDetection: false,
 };
 
 import { useAuth } from './AuthContext';

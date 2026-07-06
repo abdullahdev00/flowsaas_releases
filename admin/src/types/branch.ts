@@ -80,5 +80,16 @@ export interface Branch {
     businessDate?: string;
     businessDateMode?: 'manual' | 'auto';
     businessDateResetTime?: string;
-    deliveryPartners?: string[];
+    features?: {
+        loyaltyPoints?: boolean;
+        inventoryManagement?: boolean;
+        menuGridMode?: boolean;
+        promoSystems?: boolean;
+        vipProtocol?: boolean;
+        orderCutoff?: boolean;
+        marketplace?: boolean;
+        callerIdDetection?: boolean;
+        lockProtocolMode?: boolean;
+        mongoProtocolAllowed?: boolean;
+    };
 }

@@ -446,6 +446,59 @@ export default function LocalServerWatcher() {
         };
     }, [deviceRole, status, LOCAL_API, autoSync, features]);
 
+    // Dedicated SSE EventSource connection for Caller ID Detection (Unblocked by sync filters)
+    useEffect(() => {
+        const { isMongoLocalEnabled, isLocalServerEnabled, isPrintBridgeEnabled } = useLocalServerStore.getState();
+        const hasLocalServer = isMongoLocalEnabled || isLocalServerEnabled || isPrintBridgeEnabled;
+        if (!hasLocalServer) return;
+
+        let eventSource: EventSource | null = null;
+        let reconnectTimeout: any = null;
+
+        const connectCallerSSE = () => {
+            if (eventSource) {
+                eventSource.close();
+            }
+
+            console.log(`[CallerID SSE] Connecting to ${LOCAL_API}/sync/events...`);
+            eventSource = new EventSource(`${LOCAL_API}/sync/events`);
+
+            eventSource.onmessage = (event) => {
+                console.log('[CallerID SSE] Raw event data received:', event.data);
+                try {
+                    const data = JSON.parse(event.data);
+                    console.log('[CallerID SSE] Parsed event payload:', data);
+                    if (data.type === 'incoming-call') {
+                        console.log('[CallerID SSE] Matching incoming-call event! Dispatching custom window event...');
+                        window.dispatchEvent(new CustomEvent('incoming-call-detected', { detail: data }));
+                    }
+                } catch (e) {
+                    console.error('[CallerID SSE] Failed to parse SSE data:', e);
+                }
+            };
+
+            eventSource.onerror = (err) => {
+                console.warn('[CallerID SSE] EventSource error, reconnecting in 5s...', err);
+                eventSource?.close();
+                eventSource = null;
+                
+                if (reconnectTimeout) clearTimeout(reconnectTimeout);
+                reconnectTimeout = setTimeout(connectCallerSSE, 5000);
+            };
+        };
+
+        connectCallerSSE();
+
+        return () => {
+            if (eventSource) {
+                eventSource.close();
+            }
+            if (reconnectTimeout) {
+                clearTimeout(reconnectTimeout);
+            }
+        };
+    }, [LOCAL_API]);
+
     // 🔄 EFFECT: Monitor Sync Queue and push Local Orders to Firestore
     useEffect(() => {
         let isSyncing = false;

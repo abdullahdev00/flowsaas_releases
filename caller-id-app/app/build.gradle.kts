@@ -61,6 +61,9 @@ dependencies {
     
     // OkHttp for network calls
     implementation("com.squareup.okhttp3:okhttp:4.11.0")
+
+    // Google Play Services Code Scanner for scanning QR codes
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     
     // Testing dependencies
     testImplementation("junit:junit:4.13.2")

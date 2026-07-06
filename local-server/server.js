@@ -13,6 +13,7 @@ function broadcastSyncNeeded() {
     for (const res of sseClients) {
         try {
             res.write(`data: ${data}\n\n`);
+            if (typeof res.flush === 'function') res.flush();
         } catch (e) {
             console.error('[SSE] Failed to write to client, removing:', e.message);
             sseClients.delete(res);
@@ -296,7 +297,15 @@ const app = express();
 
 // Performance Optimization Middleware
 const compression = require('compression');
-app.use(compression()); // Compress all responses
+app.use(compression({
+    filter: (req, res) => {
+        // Do not compress or buffer Server-Sent Events stream
+        if (req.headers['accept'] === 'text/event-stream' || res.getHeader('Content-Type') === 'text/event-stream') {
+            return false;
+        }
+        return compression.filter(req, res);
+    }
+}));
 app.use(cors({
   origin: (origin, callback) => {
     // Dynamically echo back the origin to allow credentials
@@ -1136,6 +1145,100 @@ app.post('/api/inventory/adjust', async (req, res) => {
     }
 });
 
+// Webhook for incoming phone call detection
+app.post('/api/incoming-call', async (req, res) => {
+    let { phone } = req.body;
+    if (!phone) {
+        phone = req.query.phone;
+    }
+    if (!phone) {
+        return res.status(400).json({ success: false, error: 'phone number is required' });
+    }
+
+    console.log(`📞 [Incoming Call Webhook] Phone: ${phone}`);
+
+    try {
+        // Query Customer in local MongoDB
+        const cleanPhone = phone.replace(/\s+/g, '');
+        const altPhone1 = cleanPhone.startsWith('0') ? '+92' + cleanPhone.substring(1) : '';
+        const altPhone2 = cleanPhone.startsWith('+92') ? '0' + cleanPhone.substring(3) : '';
+        const searchTerms = [cleanPhone, altPhone1, altPhone2].filter(t => t);
+
+        const customer = await Customer.findOne({
+            phone: { $in: searchTerms }
+        });
+
+        const callData = JSON.stringify({
+            type: 'incoming-call',
+            phone: cleanPhone,
+            customerExists: !!customer,
+            customerName: customer ? customer.name : 'New Customer',
+            customer: customer || null,
+            timestamp: Date.now()
+        });
+
+        // Broadcast via SSE to all connected clients
+        console.log(`[SSE] Broadcasting incoming call to ${sseClients.size} clients`);
+        for (const client of sseClients) {
+            try {
+                client.write(`data: ${callData}\n\n`);
+                if (typeof client.flush === 'function') client.flush();
+            } catch (e) {
+                console.error('[SSE] Failed to write incoming call event to client, removing:', e.message);
+                sseClients.delete(client);
+            }
+        }
+
+        res.json({ success: true, customerExists: !!customer, customerName: customer ? customer.name : 'New Customer' });
+    } catch (err) {
+        console.error('❌ [Incoming Call Error]', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// Also support GET for simple webhooks
+app.get('/api/incoming-call', async (req, res) => {
+    let { phone } = req.query;
+    if (!phone) {
+        return res.status(400).json({ success: false, error: 'phone number is required' });
+    }
+
+    console.log(`📞 [Incoming Call Webhook GET] Phone: ${phone}`);
+
+    try {
+        const cleanPhone = phone.replace(/\s+/g, '');
+        const altPhone1 = cleanPhone.startsWith('0') ? '+92' + cleanPhone.substring(1) : '';
+        const altPhone2 = cleanPhone.startsWith('+92') ? '0' + cleanPhone.substring(3) : '';
+        const searchTerms = [cleanPhone, altPhone1, altPhone2].filter(t => t);
+
+        const customer = await Customer.findOne({
+            phone: { $in: searchTerms }
+        });
+
+        const callData = JSON.stringify({
+            type: 'incoming-call',
+            phone: cleanPhone,
+            customerExists: !!customer,
+            customerName: customer ? customer.name : 'New Customer',
+            customer: customer || null,
+            timestamp: Date.now()
+        });
+
+        for (const client of sseClients) {
+            try {
+                client.write(`data: ${callData}\n\n`);
+                if (typeof client.flush === 'function') client.flush();
+            } catch (e) {
+                sseClients.delete(client);
+            }
+        }
+
+        res.json({ success: true, customerExists: !!customer, customerName: customer ? customer.name : 'New Customer' });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 // SSE endpoint to broadcast real-time sync needs to the client watchers
 app.get('/api/sync/events', (req, res) => {
     res.setHeader('Content-Type', 'text/event-stream');
@@ -1149,6 +1252,7 @@ app.get('/api/sync/events', (req, res) => {
 
     // Send handshake keepalive
     res.write(`data: ${JSON.stringify({ type: 'handshake', timestamp: Date.now() })}\n\n`);
+    if (typeof res.flush === 'function') res.flush();
 
     req.on('close', () => {
         sseClients.delete(res);

@@ -35,7 +35,8 @@ import {
     Monitor,
     Loader2,
     Cloud,
-    Store
+    Store,
+    PhoneCall
 } from 'lucide-react';
 import KitchenSections from '../components/settings/KitchenSections';
 import ResetCounterModal from '../components/settings/ResetCounterModal';
@@ -556,6 +557,34 @@ export default function Settings() {
         }
     };
     const [selectedBranch, setSelectedBranch] = useState<Branch | null>(null);
+
+    const getFeatureValue = (key: keyof Features): boolean => {
+        if (selectedBranch) {
+            return !!(selectedBranch.features as Record<string, unknown>)?.[key];
+        }
+        return !!features[key];
+    };
+
+    const handleFeatureChange = (key: keyof Features, value: boolean) => {
+        if (selectedBranch) {
+            setSelectedBranch(prev => {
+                if (!prev) return null;
+                return {
+                    ...prev,
+                    features: {
+                        ...(prev.features || {}),
+                        [key]: value
+                    }
+                };
+            });
+        } else {
+            setFeatures(prev => ({
+                ...prev,
+                [key]: value
+            }));
+        }
+    };
+
     const activeBranchName: string = activeBranchId === 'all'
         ? 'Global'
         : branches.find(b => b.id === activeBranchId)?.name || (activeBranchId ?? 'Global');
@@ -1109,6 +1138,7 @@ export default function Settings() {
                         businessDate: settings.businessDate,
                         businessDateMode: selectedBranch.businessDateMode,
                         businessDateResetTime: selectedBranch.businessDateResetTime,
+                        features: selectedBranch.features,
                         updatedAt: now
                     };
                     const branchUpdate = Object.fromEntries(
@@ -1208,6 +1238,7 @@ export default function Settings() {
                             businessDate: settings.businessDate,
                             businessDateMode: selectedBranch.businessDateMode,
                             businessDateResetTime: selectedBranch.businessDateResetTime,
+                            features: selectedBranch.features,
                             updatedAt: now
                         };
                         const branchUpdate = Object.fromEntries(
@@ -1326,6 +1357,7 @@ export default function Settings() {
                     businessDate: settings.businessDate,
                     businessDateMode: selectedBranch.businessDateMode,
                     businessDateResetTime: selectedBranch.businessDateResetTime,
+                    features: selectedBranch.features,
                     updatedAt: serverTimestamp() as any
                 };
 
@@ -2167,130 +2199,157 @@ export default function Settings() {
                     </p>
                 </div>
             </div>
-            {!selectedBranch && (
-                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                    <div className="flex items-center gap-3 mb-8 pb-4 border-b border-border-subtle">
-                        <LayoutGrid className="text-primary size-6" />
-                        <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Feature Management</h2>
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-8 pb-4 border-b border-border-subtle">
+                    <LayoutGrid className="text-primary size-6" />
+                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">
+                        {selectedBranch ? `Feature Management - ${selectedBranch.name}` : 'Global Feature Management'}
+                    </h2>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {/* Menu Grid Mode Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Menu Grid Mode</span>
+                                    <p className="text-[9px] text-text-muted font-medium">Allow customers to toggle between List and Grid view (2 items per row) on the menu page.</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('menuGridMode')}
+                                        onChange={(e) => handleFeatureChange('menuGridMode', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
+                            <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Recommended for images-rich menus</p>
+                        </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {/* Menu Grid Mode Toggle */}
-                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div className="space-y-1">
-                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Menu Grid Mode</span>
-                                        <p className="text-[9px] text-text-muted font-medium">Allow customers to toggle between List and Grid view (2 items per row) on the menu page.</p>
-                                    </div>
-                                    <label className="relative inline-flex items-center cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={features.menuGridMode ?? false}
-                                            onChange={(e) => setFeatures({ ...features, menuGridMode: e.target.checked })}
-                                            className="sr-only peer"
-                                        />
-                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                    </label>
+                    {/* Promo Systems Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Promo Systems</span>
+                                    <p className="text-[9px] text-text-muted font-medium">Enable advanced discounting and coupon validation logic.</p>
                                 </div>
-                            </div>
-                            <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
-                                <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Recommended for images-rich menus</p>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('promoSystems')}
+                                        onChange={(e) => handleFeatureChange('promoSystems', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
                             </div>
                         </div>
+                    </div>
 
-                        {/* Promo Systems Toggle */}
-                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div className="space-y-1">
-                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Promo Systems</span>
-                                        <p className="text-[9px] text-text-muted font-medium">Enable advanced discounting and coupon validation logic.</p>
-                                    </div>
-                                    <label className="relative inline-flex items-center cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={features.promoSystems ?? false}
-                                            onChange={(e) => setFeatures({ ...features, promoSystems: e.target.checked })}
-                                            className="sr-only peer"
-                                        />
-                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                    </label>
+                    {/* VIP Protocol Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">VIP Protocol</span>
+                                    <p className="text-[9px] text-text-muted font-medium">Auto-tagging of high-value customers for premium service.</p>
                                 </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('vipProtocol')}
+                                        onChange={(e) => handleFeatureChange('vipProtocol', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
                             </div>
                         </div>
+                    </div>
 
-                        {/* VIP Protocol Toggle */}
-                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div className="space-y-1">
-                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">VIP Protocol</span>
-                                        <p className="text-[9px] text-text-muted font-medium">Auto-tagging of high-value customers for premium service.</p>
-                                    </div>
-                                    <label className="relative inline-flex items-center cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={features.vipProtocol ?? false}
-                                            onChange={(e) => setFeatures({ ...features, vipProtocol: e.target.checked })}
-                                            className="sr-only peer"
-                                        />
-                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                    </label>
+                    {/* Order Cutoff Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Operational Cutoff</span>
+                                    <p className="text-[9px] text-text-muted font-medium">Stop accepting orders X minutes before closing time.</p>
                                 </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('orderCutoff')}
+                                        onChange={(e) => handleFeatureChange('orderCutoff', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
                             </div>
                         </div>
+                    </div>
 
-                        {/* Order Cutoff Toggle */}
-                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div className="space-y-1">
-                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Operational Cutoff</span>
-                                        <p className="text-[9px] text-text-muted font-medium">Stop accepting orders X minutes before closing time.</p>
+                    {/* Marketplace Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <div className="flex items-center gap-2">
+                                        <Store size={14} className="text-primary" />
+                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Marketplace</span>
                                     </div>
-                                    <label className="relative inline-flex items-center cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={features.orderCutoff ?? false}
-                                            onChange={(e) => setFeatures({ ...features, orderCutoff: e.target.checked })}
-                                            className="sr-only peer"
-                                        />
-                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                    </label>
+                                    <p className="text-[9px] text-text-muted font-medium">Enable Delivery Partners (Foodpanda, etc.) configuration and tracking.</p>
                                 </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('marketplace')}
+                                        onChange={(e) => handleFeatureChange('marketplace', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
                             </div>
                         </div>
+                        <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
+                            <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Manage external platform integrations</p>
+                        </div>
+                    </div>
 
-                        {/* Marketplace Toggle */}
-                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div className="space-y-1">
-                                        <div className="flex items-center gap-2">
-                                            <Store size={14} className="text-primary" />
-                                            <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Marketplace</span>
-                                        </div>
-                                        <p className="text-[9px] text-text-muted font-medium">Enable Delivery Partners (Foodpanda, etc.) configuration and tracking.</p>
+                    {/* Caller ID Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <div className="flex items-center gap-2">
+                                        <PhoneCall size={14} className="text-primary" />
+                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Caller ID Detection</span>
                                     </div>
-                                    <label className="relative inline-flex items-center cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={features.marketplace ?? false}
-                                            onChange={(e) => setFeatures({ ...features, marketplace: e.target.checked })}
-                                            className="sr-only peer"
-                                        />
-                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                    </label>
+                                    <p className="text-[9px] text-text-muted font-medium">Detect incoming calls from Android Mobile and auto-fill customer details in POS.</p>
                                 </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('callerIdDetection')}
+                                        onChange={(e) => handleFeatureChange('callerIdDetection', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
                             </div>
-                            <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
-                                <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Manage external platform integrations</p>
-                            </div>
+                        </div>
+                        <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
+                            <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Syncs incoming calls with local server</p>
                         </div>
                     </div>
                 </div>
-            )}
+            </div>
 
 
             {/* Financials & Delivery */}

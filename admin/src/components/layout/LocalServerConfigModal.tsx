@@ -1398,16 +1398,30 @@ export default function LocalServerConfigModal({
 
                                             {/* Live Cloud URL Display */}
                                             {activeTunnelUrl && (
-                                                <div className="p-2.5 bg-surface-lighter rounded-xl border border-border-subtle flex flex-col gap-1 text-[9px]">
-                                                    <span className="font-bold text-text-muted uppercase text-[7px] tracking-widest">Active Cloud Tunnel URL:</span>
-                                                    <a 
-                                                        href={activeTunnelUrl} 
-                                                        target="_blank" 
-                                                        rel="noopener noreferrer" 
-                                                        className="font-mono font-bold text-primary hover:underline break-all"
+                                                <div className="p-2.5 bg-surface-lighter rounded-xl border border-border-subtle flex items-center justify-between gap-4 text-[9px]">
+                                                    <div className="flex-1 min-w-0 flex flex-col gap-1">
+                                                        <span className="font-bold text-text-muted uppercase text-[7px] tracking-widest">Active Cloud Tunnel URL:</span>
+                                                        <a 
+                                                            href={activeTunnelUrl} 
+                                                            target="_blank" 
+                                                            rel="noopener noreferrer" 
+                                                            className="font-mono font-bold text-primary hover:underline break-all"
+                                                        >
+                                                            {activeTunnelUrl}
+                                                        </a>
+                                                    </div>
+                                                    <button 
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setConnectionMode('tunnel');
+                                                            setQrMode('show');
+                                                            setShowQrConnector(true);
+                                                        }}
+                                                        className="shrink-0 p-1.5 rounded-lg hover:bg-primary/10 text-text-muted hover:text-primary transition-all cursor-pointer"
+                                                        title="Show Tunnel QR"
                                                     >
-                                                        {activeTunnelUrl}
-                                                    </a>
+                                                        <QrCode size={14} />
+                                                    </button>
                                                 </div>
                                             )}
 
@@ -2103,7 +2117,7 @@ export default function LocalServerConfigModal({
 
                                         <div className="p-6 bg-white rounded-3xl inline-block shadow-xl border-4 border-primary/20">
                                             <QRCodeCanvas 
-                                                value={selectedQrIp || 'localhost'} 
+                                                value={connectionMode === 'tunnel' ? (activeTunnelUrl || 'no-tunnel') : (selectedQrIp || 'localhost')} 
                                                 size={180}
                                                 level="H"
                                                 fgColor="#000000"
@@ -2111,8 +2125,12 @@ export default function LocalServerConfigModal({
                                             />
                                         </div>
                                         <div className="space-y-1">
-                                            <p className="text-xs font-black text-text-main uppercase tracking-tight">Active QR Protocol</p>
-                                            <p className="text-[12px] font-mono font-black text-primary tracking-wider">{selectedQrIp || 'localhost'}</p>
+                                            <p className="text-xs font-black text-text-main uppercase tracking-tight">
+                                                {connectionMode === 'tunnel' ? 'Active Remote Tunnel QR' : 'Active QR Protocol'}
+                                            </p>
+                                            <p className="text-[12px] font-mono font-black text-primary tracking-wider break-all px-4">
+                                                {connectionMode === 'tunnel' ? (activeTunnelUrl || 'No Tunnel Online') : (selectedQrIp || 'localhost')}
+                                            </p>
                                         </div>
                                     </div>
                                 ) : (
