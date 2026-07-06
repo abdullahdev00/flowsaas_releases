@@ -59,7 +59,10 @@ export default function CallerIdOverlay() {
         if (activeCall) {
             // Clean phone number to pass in query
             const cleanPhone = activeCall.phone.replace(/\s+/g, '');
-            navigate(`/order-taker?callerPhone=${cleanPhone}`);
+            const nameParam = activeCall.customerName && activeCall.customerName !== 'New Customer'
+                ? `&callerName=${encodeURIComponent(activeCall.customerName)}`
+                : '';
+            navigate(`/order-taker?callerPhone=${cleanPhone}${nameParam}`);
             dismissOverlay();
         }
     };
@@ -108,7 +111,7 @@ export default function CallerIdOverlay() {
                             {activeCall.customerExists ? 'Registered Customer' : 'New Customer'}
                         </span>
                     </div>
-                    {activeCall.customerExists && (
+                    {activeCall.customerName && activeCall.customerName !== 'New Customer' && (
                         <p className="text-xs text-text-muted font-bold mt-1">
                             Name: <span className="text-text-main">{activeCall.customerName}</span>
                         </p>

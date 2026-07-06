@@ -67,6 +67,7 @@ import DealConfigurationModal from '../components/ordertaker/DealConfigurationMo
 export default function OrderTaker() {
     const [searchParams, setSearchParams] = useSearchParams();
     const callerPhone = searchParams.get('callerPhone');
+    const callerName = searchParams.get('callerName');
     const { searchQuery, setSearchQuery } = useSearch();
     const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canUpdateOrderStatus, canAddDiscount, staffRoleAccess, financeAccountAccess, defaultFinanceAccount, requireOnlineVerification, activeBranchId, stationId, allowedStatusUpdates, allowedQuantityReductionStatuses } = useAuth();
     const { features, settings: globalSettings, receiptSettings } = useConfig();
@@ -1736,7 +1737,7 @@ export default function OrderTaker() {
                         ...prev,
                         phoneNumber: callerPhone,
                         whatsappNumber: callerPhone,
-                        fullName: '',
+                        fullName: callerName || '',
                         address: ''
                     }));
                     setOrderType('delivery');

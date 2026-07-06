@@ -18,6 +18,8 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -54,6 +56,7 @@ import java.util.*
 class MainActivity : ComponentActivity() {
 
     private val PERMISSION_REQUEST_CODE = 123
+    private val CONTACT_PICKER_REQUEST_CODE = 456
     private lateinit var sharedPreferences: android.content.SharedPreferences
 
     // Refined HSL-tailored Modern Dark Palette
@@ -72,6 +75,7 @@ class MainActivity : ComponentActivity() {
     private val isPhoneStateGranted = mutableStateOf(false)
     private val isScreenerGranted = mutableStateOf(false)
     private val isBatteryExempt = mutableStateOf(false)
+    private val isAccessibilityGranted = mutableStateOf(false)
 
     // Call history logs list state
     private val callLogsList = mutableStateListOf<CallLogEntry>()
@@ -79,6 +83,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sharedPreferences = getSharedPreferences("TechDineCallerIDPrefs", Context.MODE_PRIVATE)
+
+        val actionSelectContact = intent?.getBooleanExtra("action_select_contact", false) ?: false
+        if (actionSelectContact) {
+            launchContactPicker()
+        }
 
         setContent {
             var selectedTab by remember { mutableStateOf(1) } // Default to Home (Connection)
@@ -152,6 +161,26 @@ class MainActivity : ComponentActivity() {
         isPhoneStateGranted.value = checkPhoneStatePermission()
         isScreenerGranted.value = checkCallScreeningRole()
         isBatteryExempt.value = checkBatteryOptimizationExemption()
+        isAccessibilityGranted.value = isAccessibilityServiceEnabled()
+    }
+
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        val expectedComponentName = android.content.ComponentName(this, ScreenScraperAccessibilityService::class.java)
+        val enabledServices = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+
+        val colonSplitter = android.text.TextUtils.SimpleStringSplitter(':')
+        colonSplitter.setString(enabledServices)
+        while (colonSplitter.hasNext()) {
+            val componentNameString = colonSplitter.next()
+            val enabledService = android.content.ComponentName.unflattenFromString(componentNameString)
+            if (enabledService != null && enabledService == expectedComponentName) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun refreshCallLogs() {
@@ -246,6 +275,14 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     fun HeaderBar() {
+        val appVersionName = remember {
+            try {
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+            } catch (e: Exception) {
+                "1.0.0"
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -276,7 +313,7 @@ class MainActivity : ComponentActivity() {
                 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .background(AccentEmerald.copy(alpha = 0.1f))
@@ -284,12 +321,12 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(6.dp)
+                            .size(5.dp)
                             .clip(CircleShape)
                             .background(AccentEmerald)
                     )
                     Text(
-                        text = "ACTIVE",
+                        text = "v$appVersionName",
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Black,
                         color = AccentEmerald
@@ -622,10 +659,12 @@ class MainActivity : ComponentActivity() {
         val isPhoneState by isPhoneStateGranted
         val isScreener by isScreenerGranted
         val isBattery by isBatteryExempt
+        val isAccessibility by isAccessibilityGranted
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -674,6 +713,21 @@ class MainActivity : ComponentActivity() {
                 isGranted = isBattery,
                 onGrantClick = {
                     requestBatteryOptimizationExemption()
+                    refreshPermissionStates()
+                }
+            )
+
+            PermissionRowCard(
+                title = "WhatsApp Screen Scraper (Accessibility)",
+                description = "Required to overlay bubble and read numbers from WhatsApp chat screens.",
+                isGranted = isAccessibility,
+                onGrantClick = {
+                    try {
+                        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        startActivity(intent)
+                    } catch (e: Exception) {
+                        Toast.makeText(this@MainActivity, "Could not open accessibility settings", Toast.LENGTH_SHORT).show()
+                    }
                     refreshPermissionStates()
                 }
             )
@@ -901,18 +955,27 @@ class MainActivity : ComponentActivity() {
         val phoneState = ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_PHONE_STATE)
         val callLog = ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_CALL_LOG)
         val contacts = ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_CONTACTS)
+        val notifications = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
         return phoneState == PackageManager.PERMISSION_GRANTED && 
                callLog == PackageManager.PERMISSION_GRANTED && 
-               contacts == PackageManager.PERMISSION_GRANTED
+               contacts == PackageManager.PERMISSION_GRANTED &&
+               notifications
     }
 
     private fun requestCallPermissions() {
-        val permissions = arrayOf(
+        val permsList = mutableListOf(
             android.Manifest.permission.READ_PHONE_STATE,
             android.Manifest.permission.READ_CALL_LOG,
             android.Manifest.permission.READ_CONTACTS
         )
-        ActivityCompat.requestPermissions(this, permissions, PERMISSION_REQUEST_CODE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permsList.add(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+        ActivityCompat.requestPermissions(this, permsList.toTypedArray(), PERMISSION_REQUEST_CODE)
     }
 
     private fun requestOverlayPermission() {
@@ -989,5 +1052,92 @@ class MainActivity : ComponentActivity() {
                     Toast.makeText(this, "Scanner failed: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val actionSelectContact = intent.getBooleanExtra("action_select_contact", false)
+        if (actionSelectContact) {
+            launchContactPicker()
+        }
+    }
+
+    private fun launchContactPicker() {
+        val intent = Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+        startActivityForResult(intent, CONTACT_PICKER_REQUEST_CODE)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == CONTACT_PICKER_REQUEST_CODE && resultCode == RESULT_OK) {
+            val contactUri = data?.data ?: return
+            val projection = arrayOf(
+                android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER,
+                android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
+            )
+            contentResolver.query(contactUri, projection, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val numberIdx = cursor.getColumnIndex(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER)
+                    val nameIdx = cursor.getColumnIndex(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                    if (numberIdx >= 0) {
+                        val number = cursor.getString(numberIdx)
+                        val name = if (nameIdx >= 0) cursor.getString(nameIdx) else ""
+                        val serverUrl = sharedPreferences.getString("server_url", "http://192.168.1.100:3001") ?: "http://192.168.1.100:3001"
+                        sendSelectedContactToPOS(serverUrl, number, name)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun sendSelectedContactToPOS(baseUrl: String, phone: String, name: String) {
+        var formattedUrl = baseUrl.trim()
+        if (formattedUrl.isEmpty()) {
+            Toast.makeText(this, "POS Server URL is not configured", Toast.LENGTH_SHORT).show()
+            finish()
+            return
+        }
+        if (!formattedUrl.startsWith("http://") && !formattedUrl.startsWith("https://")) {
+            formattedUrl = "http://$formattedUrl"
+        }
+        val targetUrl = if (formattedUrl.endsWith("/")) "${formattedUrl}api/incoming-call" else "$formattedUrl/api/incoming-call"
+
+        val cleanPhone = phone.replace(Regex("[\\s-+]"), "")
+        Toast.makeText(this, "Sending $cleanPhone ($name) to POS...", Toast.LENGTH_SHORT).show()
+
+        val client = OkHttpClient()
+        val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
+        
+        val escapedName = name.replace("\"", "\\\"")
+        val json = "{\"phone\":\"$cleanPhone\",\"name\":\"$escapedName\"}"
+        val body = json.toRequestBody(mediaType)
+
+        val request = Request.Builder()
+            .url(targetUrl)
+            .post(body)
+            .build()
+
+        client.newCall(request).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "POS Connection Failed", Toast.LENGTH_SHORT).show()
+                    finish()
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.use {
+                    runOnUiThread {
+                        if (it.isSuccessful) {
+                            Toast.makeText(this@MainActivity, "Successfully sent to POS", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(this@MainActivity, "Server Error: ${response.code}", Toast.LENGTH_SHORT).show()
+                        }
+                        finish()
+                    }
+                }
+            }
+        })
     }
 }

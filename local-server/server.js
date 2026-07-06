@@ -1147,15 +1147,18 @@ app.post('/api/inventory/adjust', async (req, res) => {
 
 // Webhook for incoming phone call detection
 app.post('/api/incoming-call', async (req, res) => {
-    let { phone } = req.body;
+    let { phone, name } = req.body;
     if (!phone) {
         phone = req.query.phone;
+    }
+    if (!name) {
+        name = req.query.name;
     }
     if (!phone) {
         return res.status(400).json({ success: false, error: 'phone number is required' });
     }
 
-    console.log(`📞 [Incoming Call Webhook] Phone: ${phone}`);
+    console.log(`📞 [Incoming Call Webhook] Phone: ${phone}, Name: ${name || 'None'}`);
 
     try {
         // Query Customer in local MongoDB
@@ -1172,7 +1175,7 @@ app.post('/api/incoming-call', async (req, res) => {
             type: 'incoming-call',
             phone: cleanPhone,
             customerExists: !!customer,
-            customerName: customer ? customer.name : 'New Customer',
+            customerName: customer ? customer.name : (name || 'New Customer'),
             customer: customer || null,
             timestamp: Date.now()
         });
