@@ -340,17 +340,43 @@ class ScreenScraperAccessibilityService : AccessibilityService() {
 
     // --- REST CLIENT DISPATCH LOGIC ---
 
+    private fun formatServerUrl(baseUrl: String): String {
+        var formattedUrl = baseUrl.trim()
+        if (formattedUrl.isEmpty()) return ""
+        
+        if (!formattedUrl.startsWith("http://") && !formattedUrl.startsWith("https://")) {
+            formattedUrl = "http://$formattedUrl"
+        }
+        
+        try {
+            val uri = java.net.URI(formattedUrl)
+            val host = uri.host
+            val port = uri.port
+            
+            if (host != null && port == -1) {
+                if (!host.contains("tunnelmole") && !host.contains("ngrok")) {
+                    val path = uri.path ?: ""
+                    val query = if (uri.query != null) "?" + uri.query else ""
+                    val scheme = uri.scheme ?: "http"
+                    formattedUrl = "$scheme://$host:3001$path$query"
+                }
+            }
+        } catch (e: Exception) {
+            if (!formattedUrl.contains(":") && !formattedUrl.contains("tunnelmole") && !formattedUrl.contains("ngrok")) {
+                formattedUrl = "$formattedUrl:3001"
+            }
+        }
+        return formattedUrl
+    }
+
     private fun sendNumberToPOS(phone: String, method: String) {
         val sharedPrefs = getSharedPreferences("TechDineCallerIDPrefs", Context.MODE_PRIVATE)
         val savedUrl = sharedPrefs.getString("server_url", "http://192.168.1.100:3001") ?: "http://192.168.1.100:3001"
         
-        var formattedUrl = savedUrl.trim()
+        val formattedUrl = formatServerUrl(savedUrl)
         if (formattedUrl.isEmpty()) {
             Toast.makeText(this, "POS Server URL is not configured", Toast.LENGTH_SHORT).show()
             return
-        }
-        if (!formattedUrl.startsWith("http://") && !formattedUrl.startsWith("https://")) {
-            formattedUrl = "http://$formattedUrl"
         }
         val targetUrl = if (formattedUrl.endsWith("/")) "${formattedUrl}api/incoming-call" else "$formattedUrl/api/incoming-call"
 

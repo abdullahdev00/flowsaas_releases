@@ -817,14 +817,40 @@ class MainActivity : ComponentActivity() {
 
     // --- ACTION INTEGRATION HELPERS ---
 
-    private fun testWebhook(baseUrl: String) {
+    private fun formatServerUrl(baseUrl: String): String {
         var formattedUrl = baseUrl.trim()
+        if (formattedUrl.isEmpty()) return ""
+        
+        if (!formattedUrl.startsWith("http://") && !formattedUrl.startsWith("https://")) {
+            formattedUrl = "http://$formattedUrl"
+        }
+        
+        try {
+            val uri = java.net.URI(formattedUrl)
+            val host = uri.host
+            val port = uri.port
+            
+            if (host != null && port == -1) {
+                if (!host.contains("tunnelmole") && !host.contains("ngrok")) {
+                    val path = uri.path ?: ""
+                    val query = if (uri.query != null) "?" + uri.query else ""
+                    val scheme = uri.scheme ?: "http"
+                    formattedUrl = "$scheme://$host:3001$path$query"
+                }
+            }
+        } catch (e: Exception) {
+            if (!formattedUrl.contains(":") && !formattedUrl.contains("tunnelmole") && !formattedUrl.contains("ngrok")) {
+                formattedUrl = "$formattedUrl:3001"
+            }
+        }
+        return formattedUrl
+    }
+
+    private fun testWebhook(baseUrl: String) {
+        val formattedUrl = formatServerUrl(baseUrl)
         if (formattedUrl.isEmpty()) {
             Toast.makeText(this, "URL cannot be empty", Toast.LENGTH_SHORT).show()
             return
-        }
-        if (!formattedUrl.startsWith("http://") && !formattedUrl.startsWith("https://")) {
-            formattedUrl = "http://$formattedUrl"
         }
         val targetUrl = if (formattedUrl.endsWith("/")) "${formattedUrl}api/incoming-call" else "$formattedUrl/api/incoming-call"
 
@@ -862,13 +888,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun syncSingleCallLog(entry: CallLogEntry, baseUrl: String) {
-        var formattedUrl = baseUrl.trim()
+        val formattedUrl = formatServerUrl(baseUrl)
         if (formattedUrl.isEmpty()) {
             Toast.makeText(this, "Configure Server Link First", Toast.LENGTH_SHORT).show()
             return
-        }
-        if (!formattedUrl.startsWith("http://") && !formattedUrl.startsWith("https://")) {
-            formattedUrl = "http://$formattedUrl"
         }
         val targetUrl = if (formattedUrl.endsWith("/")) "${formattedUrl}api/incoming-call" else "$formattedUrl/api/incoming-call"
 
@@ -1092,14 +1115,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sendSelectedContactToPOS(baseUrl: String, phone: String, name: String) {
-        var formattedUrl = baseUrl.trim()
+        val formattedUrl = formatServerUrl(baseUrl)
         if (formattedUrl.isEmpty()) {
             Toast.makeText(this, "POS Server URL is not configured", Toast.LENGTH_SHORT).show()
             finish()
             return
-        }
-        if (!formattedUrl.startsWith("http://") && !formattedUrl.startsWith("https://")) {
-            formattedUrl = "http://$formattedUrl"
         }
         val targetUrl = if (formattedUrl.endsWith("/")) "${formattedUrl}api/incoming-call" else "$formattedUrl/api/incoming-call"
 

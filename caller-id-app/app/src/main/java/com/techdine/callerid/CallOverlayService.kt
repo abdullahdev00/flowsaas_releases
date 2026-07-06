@@ -83,12 +83,38 @@ class CallOverlayService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun sendCallWebhook(baseUrl: String, phoneNumber: String, timestamp: Long) {
+    private fun formatServerUrl(baseUrl: String): String {
         var formattedUrl = baseUrl.trim()
-        if (formattedUrl.isEmpty()) return
+        if (formattedUrl.isEmpty()) return ""
+        
         if (!formattedUrl.startsWith("http://") && !formattedUrl.startsWith("https://")) {
             formattedUrl = "http://$formattedUrl"
         }
+        
+        try {
+            val uri = java.net.URI(formattedUrl)
+            val host = uri.host
+            val port = uri.port
+            
+            if (host != null && port == -1) {
+                if (!host.contains("tunnelmole") && !host.contains("ngrok")) {
+                    val path = uri.path ?: ""
+                    val query = if (uri.query != null) "?" + uri.query else ""
+                    val scheme = uri.scheme ?: "http"
+                    formattedUrl = "$scheme://$host:3001$path$query"
+                }
+            }
+        } catch (e: Exception) {
+            if (!formattedUrl.contains(":") && !formattedUrl.contains("tunnelmole") && !formattedUrl.contains("ngrok")) {
+                formattedUrl = "$formattedUrl:3001"
+            }
+        }
+        return formattedUrl
+    }
+
+    private fun sendCallWebhook(baseUrl: String, phoneNumber: String, timestamp: Long) {
+        val formattedUrl = formatServerUrl(baseUrl)
+        if (formattedUrl.isEmpty()) return
         val targetUrl = if (formattedUrl.endsWith("/")) "${formattedUrl}api/incoming-call" else "$formattedUrl/api/incoming-call"
 
         try {

@@ -21,6 +21,7 @@
         android:label="Flow SaaS Caller"
         android:supportsRtl="true"
         android:theme="@style/Theme.TechDineCallerID"
+        android:usesCleartextTraffic="true"
         tools:targetApi="31">
         
         <activity
