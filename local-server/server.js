@@ -1146,29 +1146,38 @@ app.post('/api/inventory/adjust', async (req, res) => {
 });
 
 // Webhook for incoming phone call detection
+function formatPhoneToLocal(phone) {
+    let clean = phone.replace(/[\s-+]/g, '');
+    if (clean.startsWith('92')) {
+        clean = '0' + clean.slice(2);
+    } else if (clean.length === 10 && !clean.startsWith('0')) {
+        clean = '0' + clean;
+    }
+    return clean;
+}
+
 app.post('/api/incoming-call', async (req, res) => {
-    let { phone, name } = req.body;
+    let { phone, name, terminalToken } = req.body;
     if (!phone) {
         phone = req.query.phone;
     }
     if (!name) {
         name = req.query.name;
     }
+    if (!terminalToken) {
+        terminalToken = req.query.terminalToken || req.query.terminal_token || req.body.terminal_token;
+    }
     if (!phone) {
         return res.status(400).json({ success: false, error: 'phone number is required' });
     }
 
-    console.log(`📞 [Incoming Call Webhook] Phone: ${phone}, Name: ${name || 'None'}`);
+    const cleanPhone = formatPhoneToLocal(phone);
+    console.log(`📞 [Incoming Call Webhook] Phone: ${cleanPhone} (raw: ${phone}), Name: ${name || 'None'}, Token: ${terminalToken || 'None'}`);
 
     try {
-        // Query Customer in local MongoDB
-        const cleanPhone = phone.replace(/\s+/g, '');
-        const altPhone1 = cleanPhone.startsWith('0') ? '+92' + cleanPhone.substring(1) : '';
-        const altPhone2 = cleanPhone.startsWith('+92') ? '0' + cleanPhone.substring(3) : '';
-        const searchTerms = [cleanPhone, altPhone1, altPhone2].filter(t => t);
-
+        // Query Customer in local MongoDB using normalized phone
         const customer = await Customer.findOne({
-            phone: { $in: searchTerms }
+            phone: cleanPhone
         });
 
         const callData = JSON.stringify({
@@ -1177,6 +1186,7 @@ app.post('/api/incoming-call', async (req, res) => {
             customerExists: !!customer,
             customerName: customer ? customer.name : (name || 'New Customer'),
             customer: customer || null,
+            terminalToken: terminalToken || null,
             timestamp: Date.now()
         });
 
@@ -1206,16 +1216,12 @@ app.get('/api/incoming-call', async (req, res) => {
         return res.status(400).json({ success: false, error: 'phone number is required' });
     }
 
-    console.log(`📞 [Incoming Call Webhook GET] Phone: ${phone}`);
+    const cleanPhone = formatPhoneToLocal(phone);
+    console.log(`📞 [Incoming Call Webhook GET] Phone: ${cleanPhone} (raw: ${phone})`);
 
     try {
-        const cleanPhone = phone.replace(/\s+/g, '');
-        const altPhone1 = cleanPhone.startsWith('0') ? '+92' + cleanPhone.substring(1) : '';
-        const altPhone2 = cleanPhone.startsWith('+92') ? '0' + cleanPhone.substring(3) : '';
-        const searchTerms = [cleanPhone, altPhone1, altPhone2].filter(t => t);
-
         const customer = await Customer.findOne({
-            phone: { $in: searchTerms }
+            phone: cleanPhone
         });
 
         const callData = JSON.stringify({
@@ -3888,12 +3894,13 @@ app.get('/api/customers', async (req, res) => {
         let query = {};
         if (search) {
             const searchLower = search.toLowerCase();
+            const escapedSearch = search.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
             query = {
                 $or: [
-                    { displayName: { $regex: search, $options: 'i' } },
-                    { email: { $regex: search, $options: 'i' } },
-                    { phoneNumber: { $regex: search, $options: 'i' } },
-                    { whatsappNumber: { $regex: search, $options: 'i' } },
+                    { displayName: { $regex: escapedSearch, $options: 'i' } },
+                    { email: { $regex: escapedSearch, $options: 'i' } },
+                    { phoneNumber: { $regex: escapedSearch, $options: 'i' } },
+                    { whatsappNumber: { $regex: escapedSearch, $options: 'i' } },
                     { searchKeywords: searchLower }
                 ]
             };

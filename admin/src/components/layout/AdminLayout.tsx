@@ -7,12 +7,14 @@ import { useTheme } from '../../context/ThemeContext';
 import { ShortcutsHelpModal } from '../ordertaker/ShortcutsHelpModal';
 import LocalServerWatcher from './LocalServerWatcher';
 import CallerIdOverlay from './CallerIdOverlay';
+import { usePlan } from '../../context/PlanContext';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const [isCollapsed, setIsCollapsed] = useState(true);
     const [isMobileOpen, setIsMobileOpen] = useState(false);
     const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
     const { toggleTheme } = useTheme();
+    const { plan } = usePlan();
 
     useKeyboardShortcuts({
         'alt+b': () => setIsCollapsed(!isCollapsed),
@@ -62,7 +64,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
             <ShortcutsHelpModal isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
             <LocalServerWatcher />
-            <CallerIdOverlay />
+            {plan?.features?.callerIdDetection && <CallerIdOverlay />}
         </div>
     );
 }

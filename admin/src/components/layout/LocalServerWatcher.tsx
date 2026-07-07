@@ -20,6 +20,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { BrowserDataService } from '../../services/browserDb';
 import { useConfig } from '../../context/ConfigContext';
+import { usePlan } from '../../context/PlanContext';
 
 
 declare global {
@@ -61,8 +62,9 @@ export default function LocalServerWatcher() {
     const isDev = import.meta.env.MODE === 'development';
     const lastSyncHash = useRef(''); 
  
-    const { activeBranchId, businessId } = useAuth();
+    const { activeBranchId, businessId, role, permissions } = useAuth();
     const { features, loading: configLoading } = useConfig();
+    const { plan } = usePlan();
 
     // 0. 🎯 Plan-based Default Protocol Initialization and Migration
     useEffect(() => {
@@ -450,7 +452,7 @@ export default function LocalServerWatcher() {
     useEffect(() => {
         const { isMongoLocalEnabled, isLocalServerEnabled, isPrintBridgeEnabled } = useLocalServerStore.getState();
         const hasLocalServer = isMongoLocalEnabled || isLocalServerEnabled || isPrintBridgeEnabled;
-        if (!hasLocalServer) return;
+        if (!hasLocalServer || !plan?.features?.callerIdDetection) return;
 
         let eventSource: EventSource | null = null;
         let reconnectTimeout: any = null;
@@ -469,6 +471,21 @@ export default function LocalServerWatcher() {
                     const data = JSON.parse(event.data);
                     console.log('[CallerID SSE] Parsed event payload:', data);
                     if (data.type === 'incoming-call') {
+                        // 1. Check Terminal Token matching
+                        const currentToken = localStorage.getItem('caller_id_terminal_token');
+                        if (data.terminalToken && data.terminalToken !== currentToken) {
+                            console.log(`[CallerID SSE] Ignored event for different token: ${data.terminalToken} (local: ${currentToken})`);
+                            return;
+                        }
+
+                        // 2. Check Staff Permission
+                        const isSuperAdmin = role?.toLowerCase() === 'superadmin';
+                        const hasCallerIdPermission = isSuperAdmin || permissions?.includes('caller-id');
+                        if (!hasCallerIdPermission) {
+                            console.log('[CallerID SSE] Ignored event: logged in staff has no caller-id permission');
+                            return;
+                        }
+
                         console.log('[CallerID SSE] Matching incoming-call event! Dispatching custom window event...');
                         window.dispatchEvent(new CustomEvent('incoming-call-detected', { detail: data }));
                     }
@@ -497,7 +514,7 @@ export default function LocalServerWatcher() {
                 clearTimeout(reconnectTimeout);
             }
         };
-    }, [LOCAL_API]);
+    }, [LOCAL_API, plan?.features?.callerIdDetection, role, permissions]);
 
     // 🔄 EFFECT: Monitor Sync Queue and push Local Orders to Firestore
     useEffect(() => {

@@ -67,7 +67,8 @@ const AVAILABLE_PERMISSIONS = [
     'tax-management',
     'cloud-backup',
     'cloud-backup-storage',
-    'barcode-printer'
+    'barcode-printer',
+    'caller-id'
 ];
 
 export default function PlanActivation() {
@@ -153,7 +154,8 @@ export default function PlanActivation() {
             sqliteProtocolAllowed: true,
             mongoProtocolAllowed: true,
             electronBridgeAllowed: true,
-            lockProtocolMode: false
+            lockProtocolMode: false,
+            callerIdDetection: false
         }
     });
 
@@ -285,6 +287,7 @@ export default function PlanActivation() {
                         mongoProtocolAllowed: true,
                         electronBridgeAllowed: true,
                         lockProtocolMode: false,
+                        callerIdDetection: false,
                         ...planData.features
                     }
                 });
@@ -309,7 +312,8 @@ export default function PlanActivation() {
                         sqliteProtocolAllowed: true,
                         mongoProtocolAllowed: true,
                         electronBridgeAllowed: true,
-                        lockProtocolMode: false
+                        lockProtocolMode: false,
+                        callerIdDetection: false
                     }
                 });
             }
@@ -970,7 +974,8 @@ export default function PlanActivation() {
                 features: {
                     cloudBackup: planType === 'premium' ? true : false,
                     cloudBackupStorage: planType === 'premium' ? true : false,
-                    defaultProtocol: defaultProtocol || null
+                    defaultProtocol: defaultProtocol || null,
+                    callerIdDetection: planType === 'premium' ? true : false
                 },
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
@@ -1590,6 +1595,26 @@ export default function PlanActivation() {
                                     </div>
                                     <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.lockProtocolMode ? 'bg-red-500 border-red-500 text-white' : 'border-text-main/10'}`}>
                                         {planForm.features?.lockProtocolMode && <Check size={8} strokeWidth={4} />}
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setPlanForm(prev => ({
+                                        ...prev,
+                                        features: {
+                                            ...prev.features,
+                                            callerIdDetection: !prev.features?.callerIdDetection
+                                        }
+                                    }))}
+                                    className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${planForm.features?.callerIdDetection ? 'bg-primary/10 border-primary/30 text-primary shadow-[inset_0_0_15px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
+                                >
+                                    <div className="max-w-[85%]">
+                                        <p className="text-[9px] font-black uppercase tracking-tight">Caller ID Detection</p>
+                                        <p className="text-[7px] font-medium opacity-50 truncate">Enable real-time phone call overlay & scraper</p>
+                                    </div>
+                                    <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.callerIdDetection ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
+                                        {planForm.features?.callerIdDetection && <Check size={8} strokeWidth={4} />}
                                     </div>
                                 </button>
 

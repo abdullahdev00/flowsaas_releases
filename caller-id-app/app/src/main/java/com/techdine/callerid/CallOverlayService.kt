@@ -53,8 +53,19 @@ class CallOverlayService : Service() {
         }
     }
 
+    private fun formatPhoneToLocal(phone: String): String {
+        var clean = phone.trim().replace(" ", "").replace("-", "").replace("+", "")
+        if (clean.startsWith("92")) {
+            clean = "0" + clean.substring(2)
+        } else if (clean.length == 10 && !clean.startsWith("0")) {
+            clean = "0" + clean
+        }
+        return clean
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val phoneNumber = intent?.getStringExtra("phone_number")
+        val rawPhoneNumber = intent?.getStringExtra("phone_number")
+        val phoneNumber = if (rawPhoneNumber != null) formatPhoneToLocal(rawPhoneNumber) else null
         Log.d("FlowSassOverlay", "Service started for phone: $phoneNumber")
 
         if (!phoneNumber.isNullOrEmpty()) {
@@ -72,12 +83,29 @@ class CallOverlayService : Service() {
 
             val sharedPreferences = getSharedPreferences("TechDineCallerIDPrefs", Context.MODE_PRIVATE)
             val serverUrl = sharedPreferences.getString("server_url", "http://192.168.1.100:3001") ?: "http://192.168.1.100:3001"
-            
-            // Send the webhook to the local server
-            sendCallWebhook(serverUrl, phoneNumber, timestamp)
+            val showOverlay = sharedPreferences.getBoolean("show_floating_overlay", true)
+            val isManualSend = sharedPreferences.getBoolean("manual_confirmation_send", false)
 
-            // Draw the floating overlay view on top of other apps
-            showFloatingOverlay(phoneNumber)
+            // Send the webhook immediately if manual send is disabled and send info is enabled
+            if (!isManualSend) {
+                val shouldSend = sharedPreferences.getBoolean("send_call_info", true)
+                if (shouldSend) {
+                    sendCallWebhook(serverUrl, phoneNumber, timestamp)
+                } else {
+                    Log.d("FlowSassOverlay", "Skipping call webhook - send_call_info is disabled")
+                }
+            }
+
+            // Draw the floating overlay view if enabled
+            if (showOverlay) {
+                showFloatingOverlay(phoneNumber, serverUrl, timestamp, sharedPreferences)
+            } else {
+                Log.d("FlowSassOverlay", "Skipping floating overlay - show_floating_overlay is disabled")
+                // Stop service after short delay to let sync requests finish
+                Handler(Looper.getMainLooper()).postDelayed({
+                    stopSelf()
+                }, 5000)
+            }
         }
 
         return START_NOT_STICKY
@@ -112,6 +140,28 @@ class CallOverlayService : Service() {
         return formattedUrl
     }
 
+    private fun resolveContactName(context: Context, phoneNumber: String): String? {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            return null
+        }
+        var contactName: String? = null
+        val uri = android.net.Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(phoneNumber))
+        val projection = arrayOf(android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME)
+        try {
+            context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME)
+                    if (nameIdx >= 0) {
+                        contactName = cursor.getString(nameIdx)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("FlowSassOverlay", "Error resolving name: ${e.message}")
+        }
+        return contactName
+    }
+
     private fun sendCallWebhook(baseUrl: String, phoneNumber: String, timestamp: Long) {
         val formattedUrl = formatServerUrl(baseUrl)
         if (formattedUrl.isEmpty()) return
@@ -120,7 +170,15 @@ class CallOverlayService : Service() {
         try {
             val client = OkHttpClient()
             val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
-            val json = "{\"phone\":\"$phoneNumber\"}"
+            val sharedPrefs = getSharedPreferences("TechDineCallerIDPrefs", Context.MODE_PRIVATE)
+            val token = sharedPrefs.getString("terminal_token", "") ?: ""
+            
+            val contactName = resolveContactName(this, phoneNumber) ?: ""
+            val json = JSONObject().apply {
+                put("phone", phoneNumber)
+                put("name", contactName)
+                put("terminalToken", token)
+            }.toString()
             val body = json.toRequestBody(mediaType)
 
             val request = Request.Builder()
@@ -142,7 +200,7 @@ class CallOverlayService : Service() {
                 }
 
                 override fun onResponse(call: Call, response: Response) {
-                    Log.d("FlowSassOverlay", "Server broadcast successful: ${response.code}")
+                    Log.d("FlowSassOverlay", "Server broadcast status: ${response.code}")
                     if (response.isSuccessful) {
                         try {
                             val resBody = response.body?.string()
@@ -170,6 +228,30 @@ class CallOverlayService : Service() {
                         } catch (e: Exception) {
                             e.printStackTrace()
                         }
+                    } else if (response.code == 403) {
+                        CallLogManager.updateLog(
+                            context = this@CallOverlayService,
+                            phone = phoneNumber,
+                            timestamp = timestamp,
+                            customerExists = false,
+                            customerName = "Feature Disabled",
+                            status = "Failed"
+                        )
+                        Handler(Looper.getMainLooper()).post {
+                            updateOverlayText("Feature Disabled (Upgrade Plan)", false)
+                        }
+                    } else {
+                        CallLogManager.updateLog(
+                            context = this@CallOverlayService,
+                            phone = phoneNumber,
+                            timestamp = timestamp,
+                            customerExists = false,
+                            customerName = "Sync Failed",
+                            status = "Failed"
+                        )
+                        Handler(Looper.getMainLooper()).post {
+                            updateOverlayText("Sync Failed (Error: ${response.code})", false)
+                        }
                     }
                 }
             })
@@ -178,40 +260,53 @@ class CallOverlayService : Service() {
         }
     }
 
-    private fun showFloatingOverlay(phoneNumber: String) {
+    private fun showFloatingOverlay(
+        phoneNumber: String,
+        serverUrl: String,
+        timestamp: Long,
+        sharedPreferences: android.content.SharedPreferences
+    ) {
         removeFloatingOverlay()
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#1C1C1E")) // Premium Dark surface
-            setPadding(24, 24, 24, 24)
-            elevation = 16f
+            val bg = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#0F0F11")) // zinc 950 deep dark card
+                cornerRadius = 64f // highly rounded corner profile
+                setStroke(3, Color.parseColor("#27272A")) // zinc 800 premium subtle border
+            }
+            background = bg
+            setPadding(52, 48, 52, 48) // modern spacious padding
+            elevation = 24f
         }
 
         // Title TextView
         val titleText = TextView(this).apply {
-            text = "📞 Incoming Call Detected"
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            setPadding(0, 0, 0, 8)
+            text = "📞 INCOMING CALL DETECTED"
+            setTextColor(Color.parseColor("#A1A1AA")) // Zinc 400
+            textSize = 10f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, 12)
         }
         container.addView(titleText)
 
         // Number TextView
         val numberText = TextView(this).apply {
             text = phoneNumber
-            setTextColor(Color.parseColor("#D4AF37")) // Gold
-            textSize = 22f
-            setPadding(0, 0, 0, 4)
+            setTextColor(Color.WHITE)
+            textSize = 24f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, 8)
         }
         container.addView(numberText)
 
         // Dynamic Customer status / name
         val customerTextView = TextView(this).apply {
-            text = "Checking local customer records..."
-            setTextColor(Color.GRAY)
-            textSize = 13f
-            setPadding(0, 0, 0, 16)
+            text = "CHECKING LOCAL RECORDS..."
+            setTextColor(Color.parseColor("#71717A")) // Zinc 500
+            textSize = 11f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, 24)
         }
         customerText = customerTextView
         container.addView(customerTextView)
@@ -222,38 +317,53 @@ class CallOverlayService : Service() {
             gravity = Gravity.END
         }
 
-        // WhatsApp Chat Button
-        val whatsappButton = Button(this).apply {
-            text = "WhatsApp"
-            setBackgroundColor(Color.parseColor("#25D366")) // WhatsApp Green
-            setTextColor(Color.WHITE)
-            setOnClickListener {
-                var cleanNumber = phoneNumber.replace("[^0-9+]".toRegex(), "")
-                if (cleanNumber.startsWith("0")) {
-                    cleanNumber = "+92" + cleanNumber.substring(1)
-                }
-                val uri = Uri.parse("https://wa.me/$cleanNumber?text=Assalam-o-Alaikum, Flow SaaS POS se order details...")
-                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                startActivity(intent)
-                removeFloatingOverlay()
-                stopSelf()
-            }
-        }
-        buttonsLayout.addView(whatsappButton)
+        val isManualSend = sharedPreferences.getBoolean("manual_confirmation_send", false)
 
-        // Spacer between buttons
-        val spacer = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(16, LinearLayout.LayoutParams.MATCH_PARENT)
+        if (isManualSend) {
+            // Send to POS Button
+            val sendButton = Button(this).apply {
+                text = "Send"
+                setTextColor(Color.BLACK)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                val btnBg = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.parseColor("#F59E0B")) // Brand Gold/Amber
+                    cornerRadius = 32f
+                }
+                background = btnBg
+                setPadding(48, 16, 48, 16)
+                setOnClickListener {
+                    text = "Sending..."
+                    isEnabled = false
+                    val shouldSend = sharedPreferences.getBoolean("send_call_info", true)
+                    if (shouldSend) {
+                        sendCallWebhook(serverUrl, phoneNumber, timestamp)
+                    }
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        removeFloatingOverlay()
+                        stopSelf()
+                    }, 1000)
+                }
+            }
+            buttonsLayout.addView(sendButton)
+
+            // Spacer between buttons
+            val spacer = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(16, LinearLayout.LayoutParams.MATCH_PARENT)
+            }
+            buttonsLayout.addView(spacer)
         }
-        buttonsLayout.addView(spacer)
 
         // Dismiss Button
         val dismissButton = Button(this).apply {
             text = "Dismiss"
-            setBackgroundColor(Color.DKGRAY)
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#FAFAFA")) // White
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            val btnBg = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#27272A")) // Zinc 800
+                cornerRadius = 32f
+            }
+            background = btnBg
+            setPadding(48, 16, 48, 16)
             setOnClickListener {
                 removeFloatingOverlay()
                 stopSelf()
@@ -279,7 +389,8 @@ class CallOverlayService : Service() {
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             x = 0
-            y = 100
+            y = 50
+            width = (resources.displayMetrics.widthPixels * 0.95).toInt()
         }
 
         // Add drag support
@@ -310,8 +421,8 @@ class CallOverlayService : Service() {
 
     private fun updateOverlayText(name: String, exists: Boolean) {
         customerText?.apply {
-            text = if (exists) "Registered Customer: $name" else "New Customer"
-            setTextColor(if (exists) Color.parseColor("#4CAF50") else Color.parseColor("#FFC107"))
+            text = if (exists) "✓ REGISTERED: ${name.uppercase()}" else "NEW CUSTOMER"
+            setTextColor(if (exists) Color.parseColor("#10B981") else Color.parseColor("#F59E0B"))
         }
     }
 

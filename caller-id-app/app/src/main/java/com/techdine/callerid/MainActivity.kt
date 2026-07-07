@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.CallLog
+import android.provider.ContactsContract
 import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var selectedTab by remember { mutableStateOf(1) } // Default to Home (Connection)
             var serverUrl by remember { mutableStateOf(sharedPreferences.getString("server_url", "http://192.168.1.100:3001") ?: "http://192.168.1.100:3001") }
+            var pairedToken by remember { mutableStateOf(sharedPreferences.getString("terminal_token", "") ?: "") }
 
             LaunchedEffect(selectedTab) {
                 if (selectedTab == 0) {
@@ -130,14 +132,44 @@ class MainActivity : ComponentActivity() {
                             )
                             1 -> ConnectionTab(
                                 serverUrl = serverUrl,
+                                pairedToken = pairedToken,
                                 onUrlChanged = {
                                     serverUrl = it
                                     sharedPreferences.edit().putString("server_url", it).apply()
                                 },
                                 onScanClick = {
                                     startQrScanner { scannedUrl ->
-                                        serverUrl = scannedUrl
-                                        sharedPreferences.edit().putString("server_url", scannedUrl).apply()
+                                        try {
+                                            val uri = Uri.parse(scannedUrl)
+                                            val token = uri.getQueryParameter("token")
+                                            if (token != null) {
+                                                val scheme = uri.scheme ?: "http"
+                                                val authority = uri.authority ?: ""
+                                                val cleanUrl = "$scheme://$authority"
+                                                serverUrl = cleanUrl
+                                                pairedToken = token
+                                                sharedPreferences.edit()
+                                                    .putString("server_url", cleanUrl)
+                                                    .putString("terminal_token", token)
+                                                    .apply()
+                                                Toast.makeText(this@MainActivity, "Paired successfully with Token: $token", Toast.LENGTH_LONG).show()
+                                            } else {
+                                                serverUrl = scannedUrl
+                                                pairedToken = ""
+                                                sharedPreferences.edit()
+                                                    .putString("server_url", scannedUrl)
+                                                    .remove("terminal_token")
+                                                    .apply()
+                                                Toast.makeText(this@MainActivity, "Linked to server (No Token)", Toast.LENGTH_SHORT).show()
+                                            }
+                                        } catch (e: Exception) {
+                                            serverUrl = scannedUrl
+                                            pairedToken = ""
+                                            sharedPreferences.edit()
+                                                .putString("server_url", scannedUrl)
+                                                .remove("terminal_token")
+                                                .apply()
+                                        }
                                     }
                                 },
                                 onTestClick = { testWebhook(serverUrl) }
@@ -190,6 +222,38 @@ class MainActivity : ComponentActivity() {
 
     // --- NATIVE CALL LOG QUERY IMPLEMENTATION ---
 
+    private fun formatPhoneToLocal(phone: String): String {
+        var clean = phone.trim().replace(" ", "").replace("-", "").replace("+", "")
+        if (clean.startsWith("92")) {
+            clean = "0" + clean.substring(2)
+        } else if (clean.length == 10 && !clean.startsWith("0")) {
+            clean = "0" + clean
+        }
+        return clean
+    }
+
+    private fun resolveContactName(context: Context, phoneNumber: String): String? {
+        if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return null
+        }
+        var contactName: String? = null
+        val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(phoneNumber))
+        val projection = arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME)
+        try {
+            context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(ContactsContract.PhoneLookup.DISPLAY_NAME)
+                    if (nameIdx >= 0) {
+                        contactName = cursor.getString(nameIdx)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("FlowSassLog", "Error resolving contact name: ${e.message}")
+        }
+        return contactName
+    }
+
     private fun fetchNativeCallLogs(context: Context): List<CallLogEntry> {
         val list = mutableListOf<CallLogEntry>()
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) {
@@ -228,10 +292,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val rawList = mutableListOf<CallLogEntry>()
                 var fetchedCount = 0
-                while (it.moveToNext() && fetchedCount < 50) {
+                while (it.moveToNext() && fetchedCount < 150) {
                     fetchedCount++
-                    val number = if (numberIdx >= 0) it.getString(numberIdx) else ""
+                    val rawNum = if (numberIdx >= 0) it.getString(numberIdx) else ""
+                    val number = formatPhoneToLocal(rawNum)
                     val date = if (dateIdx >= 0) it.getLong(dateIdx) else System.currentTimeMillis()
                     val type = if (typeIdx >= 0) it.getInt(typeIdx) else CallLog.Calls.INCOMING_TYPE
                     val cachedName = if (nameIdx >= 0) it.getString(nameIdx) else null
@@ -245,11 +311,22 @@ class MainActivity : ComponentActivity() {
 
                     // Check if we resolved details for this phone number locally before
                     val resolved = CallLogManager.getResolvedContact(context, number)
-                    val customerExists = resolved?.optBoolean("customerExists", false) ?: (cachedName != null)
-                    val customerName = resolved?.optString("customerName", cachedName ?: "Unknown Contact") ?: (cachedName ?: "Unknown Contact")
-                    val status = resolved?.optString("status", if (cachedName != null) "Registered" else "Unresolved") ?: (if (cachedName != null) "Registered" else "Unresolved")
+                    var customerExists = resolved?.optBoolean("customerExists", false) ?: (cachedName != null)
+                    var customerName = resolved?.optString("customerName", cachedName ?: "") ?: (cachedName ?: "")
+                    var status = resolved?.optString("status", if (cachedName != null) "Registered" else "Unresolved") ?: (if (cachedName != null) "Registered" else "Unresolved")
 
-                    list.add(
+                    if (customerName.isEmpty() || customerName == "Unknown Contact" || customerName == "New Customer") {
+                        val contactsName = resolveContactName(context, number)
+                        if (!contactsName.isNullOrEmpty()) {
+                            customerName = contactsName
+                            customerExists = true
+                            status = "Registered"
+                        } else {
+                            customerName = "New Customer"
+                        }
+                    }
+
+                    rawList.add(
                         CallLogEntry(
                             phone = number,
                             timestamp = date,
@@ -259,6 +336,22 @@ class MainActivity : ComponentActivity() {
                             callType = direction
                         )
                     )
+                }
+
+                // Now group consecutive call log entries from the same number
+                for (entry in rawList) {
+                    if (list.isEmpty()) {
+                        list.add(entry)
+                    } else {
+                        val lastEntry = list.last()
+                        if (lastEntry.phone == entry.phone && lastEntry.callType == entry.callType) {
+                            // Merge consecutive call log entry
+                            lastEntry.count += 1
+                        } else {
+                            if (list.size >= 50) break
+                            list.add(entry)
+                        }
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -310,28 +403,7 @@ class MainActivity : ComponentActivity() {
                         fontWeight = FontWeight.Bold
                     )
                 }
-                
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(AccentEmerald.copy(alpha = 0.1f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(AccentEmerald)
-                    )
-                    Text(
-                        text = "v$appVersionName",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Black,
-                        color = AccentEmerald
-                    )
-                }
+                // Version badge removed as requested
             }
             Divider(
                 modifier = Modifier.padding(top = 16.dp),
@@ -434,13 +506,6 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     fun CallRow(log: CallLogEntry, onSyncLog: (CallLogEntry) -> Unit) {
-        val (directionIcon, directionColor) = when (log.callType) {
-            "Incoming" -> "↓" to AccentEmerald
-            "Outgoing" -> "↑" to TextMuted
-            "Missed" -> "×" to AccentCrimson
-            else -> "↓" to AccentEmerald
-        }
-
         Card(
             colors = CardDefaults.cardColors(containerColor = BrandSurface),
             border = BorderStroke(1.dp, BrandBorder),
@@ -458,30 +523,19 @@ class MainActivity : ComponentActivity() {
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(directionColor.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = directionIcon,
-                            color = directionColor,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Black
-                        )
-                    }
-
                     Column {
+                        val hasName = !log.customerName.isNullOrEmpty() && log.customerName != "New Customer" && log.customerName != "Unknown Contact"
+                        val displayName = if (hasName) log.customerName else log.phone
+                        val displayTitle = if (log.count > 1) "$displayName (${log.count})" else displayName
+
                         Text(
-                            text = log.phone,
+                            text = displayTitle,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Black,
                             color = TextMain
                         )
                         Text(
-                            text = formatTimestamp(log.timestamp) + " · ${log.callType}",
+                            text = (if (hasName) "${log.phone} · " else "") + formatTimestamp(log.timestamp) + " · ${log.callType}",
                             fontSize = 11.sp,
                             color = TextMuted
                         )
@@ -494,7 +548,7 @@ class MainActivity : ComponentActivity() {
                             else -> TextMuted
                         }
                         val badgeText = when (log.status) {
-                            "Registered" -> "✓ Registered: ${log.customerName}"
+                            "Registered" -> if (hasName) "✓ Registered" else "✓ Registered: ${log.customerName}"
                             "New" -> "New Customer"
                             "Failed" -> "Sync Failed"
                             else -> "Sync Pending"
@@ -525,7 +579,7 @@ class MainActivity : ComponentActivity() {
                         .background(BrandBorder)
                 ) {
                     Icon(
-                        Icons.Default.Refresh,
+                        Icons.Default.Send,
                         contentDescription = "Sync Info",
                         tint = AccentAmber,
                         modifier = Modifier.size(18.dp)
@@ -568,6 +622,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     fun ConnectionTab(
         serverUrl: String,
+        pairedToken: String,
         onUrlChanged: (String) -> Unit,
         onScanClick: () -> Unit,
         onTestClick: () -> Unit
@@ -619,6 +674,61 @@ class MainActivity : ComponentActivity() {
                         )
                     )
 
+                    if (pairedToken.isNotEmpty()) {
+                        Text(
+                            text = "PAIRED TERMINAL TOKEN:\n$pairedToken",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = AccentEmerald,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    } else {
+                        Text(
+                            text = "NO PAIRING TOKEN (Broadcast Mode)",
+                            fontSize = 10.sp,
+                            color = TextMuted,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+
+                    Divider(color = BrandBorder, thickness = 1.dp)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Send Call Info to Server",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextMain
+                            )
+                            Text(
+                                text = "Allows broadcasting caller data to POS",
+                                fontSize = 10.sp,
+                                color = TextMuted
+                            )
+                        }
+                        var sendCallInfo by remember { mutableStateOf(sharedPreferences.getBoolean("send_call_info", true)) }
+                        Switch(
+                            checked = sendCallInfo,
+                            onCheckedChange = { checked ->
+                                sendCallInfo = checked
+                                sharedPreferences.edit().putBoolean("send_call_info", checked).apply()
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.Black,
+                                checkedTrackColor = AccentAmber,
+                                uncheckedThumbColor = TextMuted,
+                                uncheckedTrackColor = BrandBorder
+                            )
+                        )
+                    }
+
+                    Divider(color = BrandBorder, thickness = 1.dp)
+
                     // Scan QR Code button spanning full width with Camera Icon
                     Button(
                         onClick = onScanClick,
@@ -659,7 +769,6 @@ class MainActivity : ComponentActivity() {
         val isPhoneState by isPhoneStateGranted
         val isScreener by isScreenerGranted
         val isBattery by isBatteryExempt
-        val isAccessibility by isAccessibilityGranted
 
         Column(
             modifier = Modifier
@@ -717,20 +826,100 @@ class MainActivity : ComponentActivity() {
                 }
             )
 
-            PermissionRowCard(
-                title = "WhatsApp Screen Scraper (Accessibility)",
-                description = "Required to overlay bubble and read numbers from WhatsApp chat screens.",
-                isGranted = isAccessibility,
-                onGrantClick = {
-                    try {
-                        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                        startActivity(intent)
-                    } catch (e: Exception) {
-                        Toast.makeText(this@MainActivity, "Could not open accessibility settings", Toast.LENGTH_SHORT).show()
-                    }
-                    refreshPermissionStates()
-                }
+            Divider(color = BrandBorder, modifier = Modifier.padding(vertical = 8.dp))
+
+            Text(
+                text = "APP PREFERENCES & CONTROLS",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Black,
+                color = TextMuted,
+                letterSpacing = 1.sp,
+                modifier = Modifier.padding(bottom = 4.dp)
             )
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = BrandSurface),
+                border = BorderStroke(1.dp, BrandBorder),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // Show Overlay Toggle Row
+                    var showOverlayToggle by remember { mutableStateOf(sharedPreferences.getBoolean("show_floating_overlay", true)) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Show Floating Overlay",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextMain
+                            )
+                            Text(
+                                text = "Show incoming call notification overlay on screen",
+                                fontSize = 10.sp,
+                                color = TextMuted
+                            )
+                        }
+                        Switch(
+                            checked = showOverlayToggle,
+                            onCheckedChange = { checked ->
+                                showOverlayToggle = checked
+                                sharedPreferences.edit().putBoolean("show_floating_overlay", checked).apply()
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.Black,
+                                checkedTrackColor = AccentAmber,
+                                uncheckedThumbColor = TextMuted,
+                                uncheckedTrackColor = BrandBorder
+                            )
+                        )
+                    }
+
+                    Divider(color = BrandBorder, thickness = 1.dp)
+
+                    // Manual Confirmation Send Toggle Row
+                    var manualSendToggle by remember { mutableStateOf(sharedPreferences.getBoolean("manual_confirmation_send", false)) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Manual Send Confirmation",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextMain
+                            )
+                            Text(
+                                text = "Require clicking 'Send' inside the overlay before sending info to POS",
+                                fontSize = 10.sp,
+                                color = TextMuted
+                            )
+                        }
+                        Switch(
+                            checked = manualSendToggle,
+                            onCheckedChange = { checked ->
+                                manualSendToggle = checked
+                                sharedPreferences.edit().putBoolean("manual_confirmation_send", checked).apply()
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.Black,
+                                checkedTrackColor = AccentAmber,
+                                uncheckedThumbColor = TextMuted,
+                                uncheckedTrackColor = BrandBorder
+                            )
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -857,7 +1046,8 @@ class MainActivity : ComponentActivity() {
         try {
             val client = OkHttpClient()
             val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
-            val json = "{\"phone\":\"+923000000000\"}"
+            val token = sharedPreferences.getString("terminal_token", "") ?: ""
+            val json = "{\"phone\":\"+923000000000\",\"terminalToken\":\"$token\"}"
             val body = json.toRequestBody(mediaType)
 
             val request = Request.Builder()
@@ -876,6 +1066,8 @@ class MainActivity : ComponentActivity() {
                     runOnUiThread {
                         if (response.isSuccessful) {
                             Toast.makeText(this@MainActivity, "Success! Server Link Established", Toast.LENGTH_SHORT).show()
+                        } else if (response.code == 403) {
+                            Toast.makeText(this@MainActivity, "Feature Disabled: Please upgrade your plan.", Toast.LENGTH_LONG).show()
                         } else {
                             Toast.makeText(this@MainActivity, "Server Error: ${response.code}", Toast.LENGTH_LONG).show()
                         }
@@ -897,7 +1089,12 @@ class MainActivity : ComponentActivity() {
 
         val client = OkHttpClient()
         val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
-        val json = "{\"phone\":\"${entry.phone}\"}"
+        val token = sharedPreferences.getString("terminal_token", "") ?: ""
+        val json = JSONObject().apply {
+            put("phone", entry.phone)
+            put("name", entry.customerName)
+            put("terminalToken", token)
+        }.toString()
         val body = json.toRequestBody(mediaType)
 
         val request = Request.Builder()
@@ -947,7 +1144,11 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                     runOnUiThread {
-                        Toast.makeText(this@MainActivity, "Server Error: ${response.code}", Toast.LENGTH_SHORT).show()
+                        if (response.code == 403) {
+                            Toast.makeText(this@MainActivity, "Feature Disabled: Please upgrade your plan.", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(this@MainActivity, "Server Error: ${response.code}", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             }
@@ -1123,7 +1324,7 @@ class MainActivity : ComponentActivity() {
         }
         val targetUrl = if (formattedUrl.endsWith("/")) "${formattedUrl}api/incoming-call" else "$formattedUrl/api/incoming-call"
 
-        val cleanPhone = phone.replace(Regex("[\\s-+]"), "")
+        val cleanPhone = formatPhoneToLocal(phone)
         Toast.makeText(this, "Sending $cleanPhone ($name) to POS...", Toast.LENGTH_SHORT).show()
 
         val client = OkHttpClient()
@@ -1151,8 +1352,10 @@ class MainActivity : ComponentActivity() {
                     runOnUiThread {
                         if (it.isSuccessful) {
                             Toast.makeText(this@MainActivity, "Successfully sent to POS", Toast.LENGTH_SHORT).show()
+                        } else if (it.code == 403) {
+                            Toast.makeText(this@MainActivity, "Feature Disabled: Please upgrade your plan.", Toast.LENGTH_LONG).show()
                         } else {
-                            Toast.makeText(this@MainActivity, "Server Error: ${response.code}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MainActivity, "Server Error: ${it.code}", Toast.LENGTH_SHORT).show()
                         }
                         finish()
                     }

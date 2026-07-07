@@ -10,7 +10,8 @@ data class CallLogEntry(
     val customerExists: Boolean,
     val customerName: String,
     val status: String, // "Unresolved" | "Registered" | "New" | "Failed"
-    val callType: String // "Incoming" | "Outgoing" | "Missed"
+    val callType: String, // "Incoming" | "Outgoing" | "Missed"
+    var count: Int = 1
 )
 
 object CallLogManager {

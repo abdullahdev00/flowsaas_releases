@@ -20,6 +20,7 @@ import BackgroundScanner from '../common/BackgroundScanner';
 import DataModeSyncModal from './DataModeSyncModal';
 import LocalServerConfigModal from './LocalServerConfigModal';
 import { PrinterConfigModal } from './PrinterConfigModal';
+import { QRCodeCanvas } from 'qrcode.react';
 import {
     ChevronDown,
     Camera,
@@ -52,7 +53,10 @@ import {
     Building2,
     Database,
     Cloud,
-    Printer
+    Printer,
+    PhoneCall,
+    Lock,
+    Wifi
 } from 'lucide-react';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { useMenuStore } from '../../store/useMenuStore';
@@ -91,10 +95,78 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const [sqliteStaffProfile, setSqliteStaffProfile] = useState<any>(null);
 
     const role = (isSqliteLocalEnabled && sqliteStaffProfile?.role) ? sqliteStaffProfile.role : authRole;
+    const isSuperAdmin = role?.toLowerCase() === 'superadmin';
     const permissions = (isSqliteLocalEnabled && sqliteStaffProfile?.permissions) ? sqliteStaffProfile.permissions : authPermissions;
     const shiftStart = (isSqliteLocalEnabled && sqliteStaffProfile?.shiftStart) ? sqliteStaffProfile.shiftStart : authShiftStart;
     const shiftEnd = (isSqliteLocalEnabled && sqliteStaffProfile?.shiftEnd) ? sqliteStaffProfile.shiftEnd : authShiftEnd;
     const name = (isSqliteLocalEnabled && sqliteStaffProfile?.name) ? sqliteStaffProfile.name : authName;
+    
+    const [isPairingModalOpen, setIsPairingModalOpen] = useState(false);
+    const [pairingMode, setPairingMode] = useState<'local' | 'tunnel'>('local');
+    const [localServerInfo, setLocalServerInfo] = useState<{ ips: Array<{ name: string, address: string }> }>({ ips: [] });
+    const [selectedLocalIp, setSelectedLocalIp] = useState<string>('');
+    const [activeTunnelUrl, setActiveTunnelUrl] = useState<string | null>(null);
+
+    // Fetch local server info (IPs) & cloud tunnel URL when pairing modal is open
+    useEffect(() => {
+        if (isPairingModalOpen) {
+            const targetIp = mongoIp || localServerIp || 'localhost';
+            
+            // 1. Fetch IPs from local-server
+            fetch(`http://${targetIp}:3001/api/system/info`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success && data.ips) {
+                        setLocalServerInfo({ ips: data.ips });
+                        // Default to the first detected IP if none selected
+                        const defaultIp = data.ips[0]?.address || '';
+                        setSelectedLocalIp(prev => prev || defaultIp);
+                    }
+                })
+                .catch(err => console.warn("Failed to fetch host IP in Header:", err));
+
+            // 2. Fetch active tunnel URL (from local server /status, or Firestore branch doc)
+            const fetchActiveTunnel = async () => {
+                try {
+                    const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId}`, { signal: AbortSignal.timeout(1500) });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.tunnelUrl) {
+                            setActiveTunnelUrl(data.tunnelUrl);
+                            return;
+                        }
+                    }
+                } catch (_) {
+                    // Ignore and fallback to Firestore
+                }
+
+                if (activeBranchId && activeBranchId !== 'all') {
+                    try {
+                        const docSnap = await getDoc(doc(db, 'branches', activeBranchId));
+                        if (docSnap.exists()) {
+                            const data = docSnap.data();
+                            if (data.tunnelUrl) {
+                                setActiveTunnelUrl(data.tunnelUrl);
+                            }
+                        }
+                    } catch (e) {
+                        console.error('Failed to fetch active tunnel url in Header:', e);
+                    }
+                }
+            };
+            fetchActiveTunnel();
+        }
+    }, [isPairingModalOpen, activeBranchId, mongoIp, localServerIp]);
+
+    const hasCallerIdAccess = isSuperAdmin || permissions?.includes('caller-id');
+    const terminalToken = useMemo(() => {
+        let tok = localStorage.getItem('caller_id_terminal_token');
+        if (!tok) {
+            tok = 'term_' + Math.random().toString(36).substring(2, 11) + '_' + Date.now().toString(36);
+            localStorage.setItem('caller_id_terminal_token', tok);
+        }
+        return tok;
+    }, []);
 
     const [isIpConfigOpen, setIsIpConfigOpen] = useState(false);
     const [tempIp, setTempIp] = useState(localServerIp);
@@ -158,7 +230,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         return diff > 0 && diff <= 1000 * 60 * 60 * 24; // 24 hours
     }, [plan, isExpired]);
 
-    const isSuperAdmin = role?.toLowerCase() === 'superadmin';
+
 
     const [localWalletBalance, setLocalWalletBalance] = useState<number | null>(null);
 
@@ -976,6 +1048,17 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     </button>
 
 
+                    {/* Caller ID Pairing (Desktop) */}
+                    {hasCallerIdAccess && (
+                        <button
+                            onClick={() => setIsPairingModalOpen(true)}
+                            className="hidden xl:inline-flex p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
+                            title="Pair Caller ID App"
+                        >
+                            <PhoneCall size={20} className="group-hover:scale-110 transition-transform" />
+                        </button>
+                    )}
+
                     {/* Notifications Bell (Desktop) */}
                     <button
                         onClick={() => setIsNotificationOpen(!isNotificationOpen)}
@@ -1069,6 +1152,16 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                         <Keyboard size={18} />
                                         <span>Shortcuts</span>
                                     </button>
+
+                                    {hasCallerIdAccess && (
+                                        <button
+                                            onClick={() => { setIsPairingModalOpen(true); setIsMoreMenuOpen(false); }}
+                                            className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-primary/10 text-text-muted hover:text-primary transition-all text-xs font-black uppercase tracking-widest"
+                                        >
+                                            <PhoneCall size={18} />
+                                            <span>Pair Phone</span>
+                                        </button>
+                                    )}
 
                                     <button
                                         onClick={() => { setIsPrinterConfigOpen(true); setIsMoreMenuOpen(false); }}
@@ -1538,6 +1631,135 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                             shouldSyncOnSwitch={shouldSyncOnSwitch}
                             setShouldSyncOnSwitch={setShouldSyncOnSwitch}
                         />
+
+                        {/* Caller ID Pairing Modal */}
+                        {isPairingModalOpen && (
+                            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+                                <div className="absolute inset-0 bg-dark/95 backdrop-blur-md" onClick={() => setIsPairingModalOpen(false)}></div>
+                                <div className="relative bg-surface border border-border-subtle w-full max-w-md rounded-[2rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300 flex flex-col p-6 space-y-6">
+                                    <div className="flex justify-between items-center">
+                                        <div className="flex items-center gap-2">
+                                            <PhoneCall size={18} className="text-primary" />
+                                            <h2 className="text-sm font-black text-text-main uppercase tracking-widest">Caller ID Mobile Pairing</h2>
+                                        </div>
+                                        <button type="button" onClick={() => setIsPairingModalOpen(false)} className="text-text-muted hover:text-text-main cursor-pointer">
+                                            <X className="size-5" />
+                                        </button>
+                                    </div>
+
+                                    {!plan?.features?.callerIdDetection ? (
+                                        // Locked State - Show upgrade prompt
+                                        <div className="flex flex-col items-center text-center space-y-6 py-4">
+                                            <div className="size-16 rounded-full bg-red-500/10 flex items-center justify-center border border-red-500/20 text-red-500 animate-pulse">
+                                                <Lock size={32} />
+                                            </div>
+                                            <div className="space-y-2">
+                                                <h3 className="text-sm font-black text-text-main uppercase tracking-widest">Plan Upgrade Required</h3>
+                                                <p className="text-xs text-text-muted leading-relaxed">
+                                                    Caller ID pairing is only available on premium plans. Upgrade your subscription plan in Plan Activation to connect and pair mobile devices.
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setIsPairingModalOpen(false);
+                                                    setIsPlanModalOpen(true);
+                                                }}
+                                                className="w-full bg-primary text-black rounded-xl p-3.5 text-xs font-black uppercase tracking-widest hover:scale-105 active:scale-95 transition-all cursor-pointer shadow-lg shadow-primary/20"
+                                            >
+                                                Activate / Upgrade Plan
+                                            </button>
+                                        </div>
+                                    ) : (() => {
+                                        const activeLocalIp = selectedLocalIp || localServerInfo.ips[0]?.address || (isMongoLocalEnabled ? (mongoIp || 'localhost') : (localServerIp || 'localhost'));
+                                        const localPairingUrl = `http://${activeLocalIp}:3001?token=${terminalToken}`;
+                                        const tunnelPairingUrl = activeTunnelUrl ? (activeTunnelUrl.includes('?') ? `${activeTunnelUrl}&token=${terminalToken}` : `${activeTunnelUrl}?token=${terminalToken}`) : '';
+                                        const activePairingUrl = pairingMode === 'local' ? localPairingUrl : tunnelPairingUrl;
+
+                                        return (
+                                            // Active State - Show QR code
+                                            <div className="flex flex-col items-center space-y-4 w-full">
+                                                {/* Mode Toggle Tabs */}
+                                                <div className="flex bg-surface-light p-1 rounded-2xl border border-border-subtle w-full">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPairingMode('local')}
+                                                        className={`flex-1 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer flex items-center justify-center gap-1.5 ${pairingMode === 'local' ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main'}`}
+                                                    >
+                                                        <Wifi size={12} />
+                                                        Local Wi-Fi IP
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPairingMode('tunnel')}
+                                                        className={`flex-1 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer flex items-center justify-center gap-1.5 ${pairingMode === 'tunnel' ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main'}`}
+                                                    >
+                                                        <Cloud size={12} />
+                                                        Online Tunnel
+                                                    </button>
+                                                </div>
+
+                                                {/* Network Interface Dropdown (only for local mode when multiple IPs exist) */}
+                                                {pairingMode === 'local' && localServerInfo.ips.length > 1 && (
+                                                    <div className="w-full space-y-1 text-left">
+                                                        <label className="text-[8px] font-black text-text-muted uppercase tracking-widest">Select Network Wi-Fi/LAN IP</label>
+                                                        <select
+                                                            value={selectedLocalIp}
+                                                            onChange={(e) => setSelectedLocalIp(e.target.value)}
+                                                            className="w-full bg-surface-light border border-border-subtle rounded-xl px-4 py-2 text-[10px] font-bold text-text-main focus:outline-none focus:border-primary cursor-pointer"
+                                                        >
+                                                            {localServerInfo.ips.map(ip => (
+                                                                <option key={ip.address} value={ip.address}>{ip.name}: {ip.address}</option>
+                                                            ))}
+                                                        </select>
+                                                    </div>
+                                                )}
+
+                                                {/* QR Canvas / Warning Display */}
+                                                {pairingMode === 'tunnel' && !activeTunnelUrl ? (
+                                                    <div className="w-full flex flex-col items-center justify-center p-8 bg-amber-500/5 border border-amber-500/20 rounded-3xl text-center space-y-3 min-h-[200px]">
+                                                        <Cloud size={32} className="text-amber-500 animate-pulse" />
+                                                        <div className="space-y-1">
+                                                            <p className="text-[10px] font-black text-text-main uppercase tracking-wider">No Active Tunnel Found</p>
+                                                            <p className="text-[9px] text-text-muted leading-relaxed">
+                                                                Make sure Tunnelmole or Ngrok is running on your local server. Once active, the cloud tunnel URL will sync automatically.
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="p-4 bg-white rounded-3xl border-4 border-primary/20 shadow-inner flex items-center justify-center">
+                                                        <QRCodeCanvas
+                                                            value={activePairingUrl}
+                                                            size={180}
+                                                            level="H"
+                                                            fgColor="#000000"
+                                                            includeMargin={true}
+                                                        />
+                                                    </div>
+                                                )}
+
+                                                <div className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 flex flex-col space-y-2 text-left">
+                                                    <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-widest text-text-muted">
+                                                        <span>Terminal Token</span>
+                                                        <span className="text-primary font-mono text-[9px] lowercase bg-primary/10 px-2 py-0.5 rounded-md">{terminalToken.substring(0, 12)}...</span>
+                                                    </div>
+                                                    <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-widest text-text-muted">
+                                                        <span>Detected Server URL</span>
+                                                        <span className="text-text-main font-mono text-[9px] lowercase max-w-[75%] truncate text-right">
+                                                            {pairingMode === 'local' ? `http://${activeLocalIp}:3001` : (activeTunnelUrl || 'no active tunnel')}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                <div className="w-full flex items-center justify-center text-[10px] font-black text-green-500 uppercase tracking-widest bg-green-500/10 p-3.5 rounded-xl border border-green-500/20 text-center">
+                                                    Only calls sent with this token will ring on this terminal!
+                                                </div>
+                                            </div>
+                                        );
+                                    })()}
+                                </div>
+                            </div>
+                        )}
 
                         {/* Floating Action Button (FAB) */}
                         {showFAB && (

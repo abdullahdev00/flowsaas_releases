@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PhoneCall, FileSpreadsheet, X } from 'lucide-react';
+import { collection, getDocs, query, where, limit } from 'firebase/firestore';
+import { db } from '../../firebase';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 export default function CallerIdOverlay() {
     const navigate = useNavigate();
@@ -15,11 +18,100 @@ export default function CallerIdOverlay() {
 
     useEffect(() => {
 
-        const handleIncomingCall = (event: Event) => {
+        const handleIncomingCall = async (event: Event) => {
             const customEvent = event as CustomEvent;
             const detail = customEvent.detail;
             if (detail && detail.phone) {
-                setActiveCall(detail);
+                let phone = detail.phone;
+                let customerExists = detail.customerExists;
+                let customerName = detail.customerName;
+                let customerObj = detail.customer;
+
+                // Try resolving customer details from frontend database based on the active mode
+                if (!customerExists || customerName === 'New Customer') {
+                    console.log('[CallerID Overlay] Resolving customer from frontend database for:', phone);
+                    try {
+                        const { isSqliteLocalEnabled, isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+                        let cleanNum = phone.replace(/[\s-+]/g, '');
+                        if (cleanNum.startsWith('92')) cleanNum = cleanNum.slice(2);
+                        if (cleanNum.startsWith('0')) cleanNum = cleanNum.slice(1);
+                        const searchValues = ['0' + cleanNum, '+92' + cleanNum, '92' + cleanNum, cleanNum];
+
+                        let matchedCustomer: any = null;
+
+                        // 1. Try SQLite Local Mode
+                        if (isSqliteLocalEnabled) {
+                            try {
+                                const { sqliteService } = await import('../../services/sqliteService');
+                                await sqliteService.initialize();
+                                for (const val of searchValues) {
+                                    const wild = `%${val}%`;
+                                    const rows = await sqliteService.query(
+                                        "SELECT data FROM customers WHERE data LIKE ? LIMIT 1",
+                                        [wild]
+                                    );
+                                    if (rows && rows.length > 0) {
+                                        matchedCustomer = JSON.parse(rows[0].data);
+                                        break;
+                                    }
+                                }
+                            } catch (sqliteErr) {
+                                console.warn('[CallerID Overlay] SQLite query failed:', sqliteErr);
+                            }
+                        }
+                        // 2. Try MongoDB Local Mode
+                        else if (isMongoLocalEnabled && mongoIp) {
+                            try {
+                                const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+                                for (const val of searchValues) {
+                                    const response = await fetch(`http://${targetIp}:3001/api/customers?search=${encodeURIComponent(val)}&limit=1`);
+                                    const data = await response.json();
+                                    if (data.success && data.data && data.data.length > 0) {
+                                        const c = data.data[0];
+                                        matchedCustomer = {
+                                            ...c,
+                                            id: c.id || c._id
+                                        };
+                                        break;
+                                    }
+                                }
+                            } catch (mongoErr) {
+                                console.warn('[CallerID Overlay] Mongo query failed:', mongoErr);
+                            }
+                        }
+                        // 3. Fallback to Cloud Firebase
+                        else {
+                            const q = query(collection(db, 'users'), where('phoneNumber', 'in', searchValues), limit(1));
+                            const snap = await getDocs(q);
+                            if (!snap.empty) {
+                                matchedCustomer = { id: snap.docs[0].id, ...snap.docs[0].data() };
+                            } else {
+                                const q2 = query(collection(db, 'users'), where('whatsappNumber', 'in', searchValues), limit(1));
+                                const snap2 = await getDocs(q2);
+                                if (!snap2.empty) {
+                                    matchedCustomer = { id: snap2.docs[0].id, ...snap2.docs[0].data() };
+                                }
+                            }
+                        }
+
+                        if (matchedCustomer) {
+                            console.log('[CallerID Overlay] Resolved customer successfully:', matchedCustomer.displayName || matchedCustomer.fullName);
+                            customerExists = true;
+                            customerName = matchedCustomer.displayName || matchedCustomer.fullName || matchedCustomer.name || 'Registered Customer';
+                            customerObj = matchedCustomer;
+                        }
+                    } catch (err) {
+                        console.error('[CallerID Overlay] Customer resolution error:', err);
+                    }
+                }
+
+                setActiveCall({
+                    phone,
+                    customerExists,
+                    customerName,
+                    customer: customerObj,
+                    timestamp: detail.timestamp || Date.now()
+                });
                 setVisible(true);
 
                 // Play a warning or ringing sound if possible
@@ -100,7 +192,7 @@ export default function CallerIdOverlay() {
                         📞 INCOMING CALL
                     </span>
                     <h3 className="text-base font-black text-text-main tracking-tight truncate">
-                        {activeCall.phone}
+                        {activeCall.customerName && activeCall.customerName !== 'New Customer' ? activeCall.customerName : activeCall.phone}
                     </h3>
                     <div className="flex items-center gap-2 mt-1">
                         <span className={`text-[9px] font-black px-2.5 py-0.5 rounded-full border uppercase tracking-wider ${
@@ -113,7 +205,7 @@ export default function CallerIdOverlay() {
                     </div>
                     {activeCall.customerName && activeCall.customerName !== 'New Customer' && (
                         <p className="text-xs text-text-muted font-bold mt-1">
-                            Name: <span className="text-text-main">{activeCall.customerName}</span>
+                            Phone: <span className="text-text-main">{activeCall.phone}</span>
                         </p>
                     )}
                 </div>

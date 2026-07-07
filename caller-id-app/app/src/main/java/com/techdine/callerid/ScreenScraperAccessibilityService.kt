@@ -389,7 +389,8 @@ class ScreenScraperAccessibilityService : AccessibilityService() {
 
         val client = OkHttpClient()
         val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
-        val json = "{\"phone\":\"$cleanPhone\"}"
+        val token = sharedPrefs.getString("terminal_token", "") ?: ""
+        val json = "{\"phone\":\"$cleanPhone\",\"terminalToken\":\"$token\"}"
         val body = json.toRequestBody(mediaType)
 
         val request = Request.Builder()
@@ -415,7 +416,11 @@ class ScreenScraperAccessibilityService : AccessibilityService() {
                     } else {
                         Log.e("FlowSassScraper", "Webhook server error: ${it.code}")
                         mainHandler.post {
-                            Toast.makeText(this@ScreenScraperAccessibilityService, "Server Error: ${it.code}", Toast.LENGTH_SHORT).show()
+                            if (it.code == 403) {
+                                Toast.makeText(this@ScreenScraperAccessibilityService, "Feature Disabled: Please upgrade your plan.", Toast.LENGTH_LONG).show()
+                            } else {
+                                Toast.makeText(this@ScreenScraperAccessibilityService, "Server Error: ${it.code}", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 }

@@ -35,8 +35,7 @@ import {
     Monitor,
     Loader2,
     Cloud,
-    Store,
-    PhoneCall
+    Store
 } from 'lucide-react';
 import KitchenSections from '../components/settings/KitchenSections';
 import ResetCounterModal from '../components/settings/ResetCounterModal';
@@ -2322,32 +2321,7 @@ export default function Settings() {
                         </div>
                     </div>
 
-                    {/* Caller ID Toggle */}
-                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
-                        <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                                <div className="space-y-1">
-                                    <div className="flex items-center gap-2">
-                                        <PhoneCall size={14} className="text-primary" />
-                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Caller ID Detection</span>
-                                    </div>
-                                    <p className="text-[9px] text-text-muted font-medium">Detect incoming calls from Android Mobile and auto-fill customer details in POS.</p>
-                                </div>
-                                <label className="relative inline-flex items-center cursor-pointer">
-                                    <input
-                                        type="checkbox"
-                                        checked={getFeatureValue('callerIdDetection')}
-                                        onChange={(e) => handleFeatureChange('callerIdDetection', e.target.checked)}
-                                        className="sr-only peer"
-                                    />
-                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                </label>
-                            </div>
-                        </div>
-                        <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
-                            <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Syncs incoming calls with local server</p>
-                        </div>
-                    </div>
+
                 </div>
             </div>
 

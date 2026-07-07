@@ -49,7 +49,7 @@ const ALL_PAGE_IDS = [
     'dashboard', 'orders', 'kitchen', 'dispatch', 'order-taker',
     'tables', 'menu-managment', 'deals', 'coupons', 'customers',
     'inventory', 'expenses', 'suppliers', 'staff', 'analytics',
-    'settings', 'receipt-settings', 'display-settings', 'pickup-status', 'health', 'finance'
+    'settings', 'receipt-settings', 'display-settings', 'pickup-status', 'health', 'finance', 'caller-id'
 ];
 
 export default function StaffManagement() {
