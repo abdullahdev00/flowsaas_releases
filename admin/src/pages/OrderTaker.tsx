@@ -1501,6 +1501,101 @@ export default function OrderTaker() {
         cart, orderType, tableNumber, selectedCustomer, formData, isPaid, paymentMethod, generalNote, isPartial, partialAmounts, manualAdjustments, editingOrderId, originalOrder, tempStatus, pendingStaffAssignment
     ]);
 
+    const handleAddTabWithCustomer = useCallback((phone: string, name: string, matchedCust: any) => {
+        if (tabs.length >= 10) {
+            addNotification({ title: 'Limit Reached', message: 'You can have at most 10 active orders at the same time.', type: 'warning' });
+            return;
+        }
+        const newId = Date.now().toString();
+
+        // Save current states into active tab's data
+        const currentActiveData = {
+            cart,
+            orderType,
+            tableNumber,
+            selectedCustomer,
+            formData,
+            isPaid,
+            paymentMethod,
+            generalNote,
+            isPartial,
+            partialAmounts,
+            manualAdjustments,
+            editingOrderId,
+            originalOrder,
+            tempStatus,
+            pendingStaffAssignment
+        };
+
+        setTabData(prev => ({
+            ...prev,
+            [activeTabId]: currentActiveData
+        }));
+
+        setTabs(prev => [...prev, { id: newId }]);
+
+        // Reset states and pre-fill caller info
+        setCart([]);
+        setOrderType('delivery');
+        setTableNumber('');
+        
+        if (matchedCust) {
+            setSelectedCustomer(matchedCust);
+            setFormData({
+                fullName: matchedCust.displayName || '',
+                phoneNumber: matchedCust.phoneNumber || '',
+                whatsappNumber: matchedCust.whatsappNumber || matchedCust.phoneNumber || '',
+                address: (matchedCust.addresses && matchedCust.addresses.length > 0)
+                    ? (matchedCust.addresses[0].address || matchedCust.addresses[0])
+                    : ''
+            });
+            setIsCustomerModalOpen(false);
+            setShowCustomerSearch(false);
+        } else {
+            setSelectedCustomer(null);
+            setCustomerSearchQuery('');
+            const formattedCallPhone = (() => {
+                let clean = phone.replace(/[\s-+]/g, '');
+                if (clean.startsWith('92')) {
+                    clean = '0' + clean.slice(2);
+                } else if (clean.length === 10 && !clean.startsWith('0')) {
+                    clean = '0' + clean;
+                }
+                return clean;
+            })();
+            setFormData({
+                fullName: name || '',
+                phoneNumber: formattedCallPhone,
+                whatsappNumber: formattedCallPhone,
+                address: ''
+            });
+            setIsCustomerModalOpen(true);
+            setShowCustomerSearch(false);
+        }
+
+        setIsPaid(stationConfig.defaultPaymentPaid);
+        setPaymentMethod(stationConfig.defaultPaymentMethod);
+        setGeneralNote('');
+        setIsPartial(false);
+        setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
+        setManualAdjustments({
+            tax: null,
+            deliveryFee: null,
+            packagingCharges: null,
+            discountAmount: null,
+            discountType: 'fixed'
+        });
+        setEditingOrderId(null);
+        setOriginalOrder(null);
+        setTempStatus(null);
+        setPendingStaffAssignment(null);
+
+        setActiveTabId(newId);
+    }, [
+        activeTabId, tabs.length, stationConfig, addNotification,
+        cart, orderType, tableNumber, selectedCustomer, formData, isPaid, paymentMethod, generalNote, isPartial, partialAmounts, manualAdjustments, editingOrderId, originalOrder, tempStatus, pendingStaffAssignment, setIsCustomerModalOpen, setShowCustomerSearch, setSelectedCustomer, setFormData, setCustomerSearchQuery
+    ]);
+
     const handleCloseTab = useCallback((tabId: string, e: React.MouseEvent) => {
         e.stopPropagation();
 
@@ -1699,55 +1794,68 @@ export default function OrderTaker() {
     // Automatically search and display customer details if redirection came from a Caller ID notification
     useEffect(() => {
         const autoProcessCall = async () => {
-            if (callerPhone && processedCallRef.current !== callerPhone) {
-                processedCallRef.current = callerPhone;
-                console.log('[OrderTaker] Pre-filling customer search from call parameter:', callerPhone);
-                setCustomerSearchQuery(callerPhone);
+            if (callerPhone) {
+                const callTime = searchParams.get('callTime') || '';
+                const callId = `${callerPhone}_${callTime}`;
                 
-                // Fetch results
-                const results = await handleSearchCustomers(callerPhone);
-                
-                // Check if we found any matching customer
-                if (results && results.length > 0) {
+                if (processedCallRef.current !== callId) {
+                    processedCallRef.current = callId;
+                    console.log('[OrderTaker] Pre-filling customer search from call parameter:', callerPhone);
+                    
+                    // Fetch results
+                    const results = await handleSearchCustomers(callerPhone);
+                    
                     // Try to find an exact phone match
                     const cleanCall = callerPhone.replace(/[\s-+]/g, '');
-                    const match = results.find(c => {
+                    const match = results && results.length > 0 ? results.find(c => {
                         const cPhone = (c.phoneNumber || '').replace(/[\s-+]/g, '');
                         const cWhatsapp = (c.whatsappNumber || '').replace(/[\s-+]/g, '');
                         return cPhone.endsWith(cleanCall) || cWhatsapp.endsWith(cleanCall) || cleanCall.endsWith(cPhone);
-                    });
+                    }) : null;
 
-                    if (match) {
-                        console.log('[OrderTaker] Exact customer matched for caller phone! Selecting:', match);
-                        setSelectedCustomer(match);
-                        setOrderType('delivery'); // Switch to delivery since they called
-                        setShowCustomerSearch(false); // Close dropdown
+                    if (cart.length > 0) {
+                        // Open in new tab if current order is building
+                        handleAddTabWithCustomer(callerPhone, callerName || '', match);
                     } else {
-                        // Multiple results or no exact match, show dropdown so they can pick
-                        setShowCustomerSearch(true);
-                    }
-                } else {
-                    // Customer does NOT exist. Pre-fill phone numbers and open modal
-                    setCustomerSearchQuery(''); // Clear search input to keep the search bar clean
-                    const formattedCallPhone = (() => {
-                        let clean = callerPhone.replace(/[\s-+]/g, '');
-                        if (clean.startsWith('92')) {
-                            clean = '0' + clean.slice(2);
-                        } else if (clean.length === 10 && !clean.startsWith('0')) {
-                            clean = '0' + clean;
+                        if (match) {
+                            console.log('[OrderTaker] Exact customer matched for caller phone! Selecting:', match);
+                            setSelectedCustomer(match);
+                            setFormData((prev: any) => ({
+                                ...prev,
+                                fullName: match.displayName || '',
+                                phoneNumber: match.phoneNumber || '',
+                                whatsappNumber: match.whatsappNumber || match.phoneNumber || '',
+                                address: (match.addresses && match.addresses.length > 0)
+                                    ? (match.addresses[0].address || match.addresses[0])
+                                    : ''
+                            }));
+                            setOrderType('delivery'); // Switch to delivery since they called
+                            setShowCustomerSearch(false); // Close dropdown
+                        } else {
+                            // Multiple results or no exact match, show dropdown so they can pick
+                            setSelectedCustomer(null);
+                            setCustomerSearchQuery(''); // Clear search input to keep the search bar clean
+                            const formattedCallPhone = (() => {
+                                let clean = callerPhone.replace(/[\s-+]/g, '');
+                                if (clean.startsWith('92')) {
+                                    clean = '0' + clean.slice(2);
+                                } else if (clean.length === 10 && !clean.startsWith('0')) {
+                                    clean = '0' + clean;
+                                }
+                                return clean;
+                            })();
+                            setFormData(prev => ({
+                                ...prev,
+                                phoneNumber: formattedCallPhone,
+                                whatsappNumber: formattedCallPhone,
+                                fullName: callerName || '',
+                                address: ''
+                            }));
+                            setOrderType('delivery');
+                            setIsCustomerModalOpen(true);
+                            setShowCustomerSearch(false);
                         }
-                        return clean;
-                    })();
-                    setFormData(prev => ({
-                        ...prev,
-                        phoneNumber: formattedCallPhone,
-                        whatsappNumber: formattedCallPhone,
-                        fullName: callerName || '',
-                        address: ''
-                    }));
-                    setOrderType('delivery');
-                    setIsCustomerModalOpen(true);
-                    setShowCustomerSearch(false);
+                    }
                 }
                 
                 // Clear URL search parameters to prevent looping/duplicate runs on screen refresh
@@ -1756,7 +1864,7 @@ export default function OrderTaker() {
         };
 
         autoProcessCall();
-    }, [callerPhone, setSearchParams, handleSearchCustomers, setSelectedCustomer, setOrderType, setShowCustomerSearch, setFormData, setIsCustomerModalOpen]);
+    }, [callerPhone, searchParams, setSearchParams, handleSearchCustomers, setSelectedCustomer, setOrderType, setShowCustomerSearch, setFormData, setIsCustomerModalOpen, cart, handleAddTabWithCustomer, callerName]);
 
     const getCartItemKey = useCallback((i: any) => {
         const isOpenPriceItem = i.isOpenPrice || i.selectedVariant?.isOpenPrice;

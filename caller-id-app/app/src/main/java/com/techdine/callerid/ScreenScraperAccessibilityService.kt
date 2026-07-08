@@ -29,6 +29,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -222,9 +223,28 @@ class ScreenScraperAccessibilityService : Service() {
         contactsLp.setMargins(0, 0, 0, (12 * density).toInt())
         panel.addView(contactsBtn, contactsLp)
 
-        // Mode 2: Manual Input Textbox
+        // Mode 2: Manual Input - Name Field
+        val nameField = EditText(this).apply {
+            hint = "Type Name Manually..."
+            setHintTextColor(Color.parseColor("#71717A"))
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+            val editBg = GradientDrawable().apply {
+                setColor(Color.parseColor("#09090B")) // Zinc-950 Dark input field
+                cornerRadius = 8 * density
+                setStroke((1 * density).toInt(), Color.parseColor("#27272A"))
+            }
+            background = editBg
+        }
+        val nameLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        nameLp.setMargins(0, 0, 0, (8 * density).toInt())
+        panel.addView(nameField, nameLp)
+
+        // Mode 2: Manual Input - Number Field
         val inputField = EditText(this).apply {
-            hint = "Or Type Number Manually..."
+            hint = "Type Number Manually..."
             setHintTextColor(Color.parseColor("#71717A"))
             setTextColor(Color.WHITE)
             textSize = 12f
@@ -255,9 +275,11 @@ class ScreenScraperAccessibilityService : Service() {
             background = bgShape
             setOnClickListener {
                 val numVal = inputField.text.toString().trim()
+                val nameVal = nameField.text.toString().trim()
                 if (numVal.isNotEmpty()) {
-                    sendNumberToPOS(numVal, "Manual Dial")
+                    sendNumberToPOS(numVal, nameVal, "Manual Dial")
                     inputField.setText("")
+                    nameField.setText("")
                     collapseMenu()
                 } else {
                     Toast.makeText(context, "Please enter a valid phone number", Toast.LENGTH_SHORT).show()
@@ -373,7 +395,7 @@ class ScreenScraperAccessibilityService : Service() {
         return formattedUrl
     }
 
-    private fun sendNumberToPOS(phone: String, method: String) {
+    private fun sendNumberToPOS(phone: String, name: String, method: String) {
         val sharedPrefs = getSharedPreferences("TechDineCallerIDPrefs", Context.MODE_PRIVATE)
         val savedUrl = sharedPrefs.getString("server_url", "http://192.168.1.100:3001") ?: "http://192.168.1.100:3001"
         
@@ -386,15 +408,20 @@ class ScreenScraperAccessibilityService : Service() {
 
         val cleanPhone = phone.replace(Regex("[\\s-+]"), "")
 
-        Log.d("FlowSassScraper", "Sending POST webhook to: $targetUrl | number: $cleanPhone")
+        Log.d("FlowSassScraper", "Sending POST webhook to: $targetUrl | number: $cleanPhone | name: $name")
         mainHandler.post {
-            Toast.makeText(this, "[$method] Sending $cleanPhone to POS...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "[$method] Sending $cleanPhone ($name) to POS...", Toast.LENGTH_SHORT).show()
         }
 
         val client = OkHttpClient()
         val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
         val token = sharedPrefs.getString("terminal_token", "") ?: ""
-        val json = "{\"phone\":\"$cleanPhone\",\"terminalToken\":\"$token\"}"
+        
+        val json = JSONObject().apply {
+            put("phone", cleanPhone)
+            put("name", name)
+            put("terminalToken", token)
+        }.toString()
         val body = json.toRequestBody(mediaType)
 
         val request = Request.Builder()

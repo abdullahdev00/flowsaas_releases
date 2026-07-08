@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PhoneCall, FileSpreadsheet, X } from 'lucide-react';
 import { collection, getDocs, query, where, limit } from 'firebase/firestore';
@@ -140,24 +140,46 @@ export default function CallerIdOverlay() {
         }
     }, [visible, activeCall]);
 
-    const dismissOverlay = () => {
+    const dismissOverlay = useCallback(() => {
         setVisible(false);
         setTimeout(() => {
             setActiveCall(null);
         }, 500); // Wait for exit animation
-    };
+    }, []);
 
-    const handleTakeOrder = () => {
+    const handleTakeOrder = useCallback(() => {
         if (activeCall) {
             // Clean phone number to pass in query
             const cleanPhone = activeCall.phone.replace(/\s+/g, '');
             const nameParam = activeCall.customerName && activeCall.customerName !== 'New Customer'
                 ? `&callerName=${encodeURIComponent(activeCall.customerName)}`
                 : '';
-            navigate(`/order-taker?callerPhone=${cleanPhone}${nameParam}`);
+            navigate(`/order-taker?callerPhone=${cleanPhone}${nameParam}&callTime=${Date.now()}`);
             dismissOverlay();
         }
-    };
+    }, [activeCall, navigate, dismissOverlay]);
+
+    // Global keyboard listener for Enter (Take Order) and Escape (Ignore)
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (!visible || !activeCall) return;
+
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                handleTakeOrder();
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                dismissOverlay();
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown, true);
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown, true);
+        };
+    }, [visible, activeCall, handleTakeOrder, dismissOverlay]);
 
     if (!activeCall) return null;
 

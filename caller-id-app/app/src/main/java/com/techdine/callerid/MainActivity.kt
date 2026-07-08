@@ -558,8 +558,11 @@ class MainActivity : ComponentActivity() {
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(logs) { log ->
-                    CallRow(log, syncingNumbers[log.phone] == true, onSyncLog)
+                items(
+                    items = logs,
+                    key = { log -> log.phone + "_" + log.timestamp }
+                ) { log ->
+                    CallRow(log, syncingNumbers[log.phone + "_" + log.timestamp] == true, onSyncLog)
                 }
             }
         }
@@ -1245,7 +1248,8 @@ class MainActivity : ComponentActivity() {
         }
         val targetUrl = if (formattedUrl.endsWith("/")) "${formattedUrl}api/incoming-call" else "$formattedUrl/api/incoming-call"
 
-        syncingNumbers[entry.phone] = true
+        val syncKey = entry.phone + "_" + entry.timestamp
+        syncingNumbers[syncKey] = true
 
         val client = OkHttpClient()
         val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
@@ -1265,7 +1269,7 @@ class MainActivity : ComponentActivity() {
         client.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 runOnUiThread {
-                    syncingNumbers[entry.phone] = false
+                    syncingNumbers[syncKey] = false
                     Toast.makeText(this@MainActivity, "Sync failed: ${e.message}", Toast.LENGTH_SHORT).show()
                     CallLogManager.saveResolvedContact(
                         context = this@MainActivity,
@@ -1296,20 +1300,20 @@ class MainActivity : ComponentActivity() {
                                 status = status
                             )
                             runOnUiThread {
-                                syncingNumbers[entry.phone] = false
+                                syncingNumbers[syncKey] = false
                                 Toast.makeText(this@MainActivity, "Synced Resolved Details!", Toast.LENGTH_SHORT).show()
                                 refreshCallLogs()
                             }
                         }
                     } catch (e: Exception) {
                         runOnUiThread {
-                            syncingNumbers[entry.phone] = false
+                            syncingNumbers[syncKey] = false
                         }
                         e.printStackTrace()
                     }
                 } else {
                     runOnUiThread {
-                        syncingNumbers[entry.phone] = false
+                        syncingNumbers[syncKey] = false
                         CallLogManager.saveResolvedContact(
                             context = this@MainActivity,
                             phone = entry.phone,
@@ -1504,8 +1508,12 @@ class MainActivity : ComponentActivity() {
         val client = OkHttpClient()
         val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
         
-        val escapedName = name.replace("\"", "\\\"")
-        val json = "{\"phone\":\"$cleanPhone\",\"name\":\"$escapedName\"}"
+        val token = sharedPreferences.getString("terminal_token", "") ?: ""
+        val json = JSONObject().apply {
+            put("phone", cleanPhone)
+            put("name", name)
+            put("terminalToken", token)
+        }.toString()
         val body = json.toRequestBody(mediaType)
 
         val request = Request.Builder()
