@@ -172,16 +172,19 @@ class CallOverlayService : Service() {
         if (formattedUrl.isEmpty()) return
         val targetUrl = if (formattedUrl.endsWith("/")) "${formattedUrl}api/incoming-call" else "$formattedUrl/api/incoming-call"
 
+        val localName = resolveContactName(this, phoneNumber)
+        val initialName = localName ?: "New Customer"
+        val existsLocally = localName != null
+
         try {
             val client = OkHttpClient()
             val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
             val sharedPrefs = getSharedPreferences("TechDineCallerIDPrefs", Context.MODE_PRIVATE)
             val token = sharedPrefs.getString("terminal_token", "") ?: ""
             
-            val contactName = resolveContactName(this, phoneNumber) ?: ""
             val json = JSONObject().apply {
                 put("phone", phoneNumber)
-                put("name", contactName)
+                put("name", localName ?: "")
                 put("terminalToken", token)
             }.toString()
             val body = json.toRequestBody(mediaType)
@@ -198,8 +201,8 @@ class CallOverlayService : Service() {
                         context = this@CallOverlayService,
                         phone = phoneNumber,
                         timestamp = timestamp,
-                        customerExists = false,
-                        customerName = "Sync Failed",
+                        customerExists = existsLocally,
+                        customerName = initialName,
                         status = "Failed"
                     )
                 }
@@ -238,8 +241,8 @@ class CallOverlayService : Service() {
                             context = this@CallOverlayService,
                             phone = phoneNumber,
                             timestamp = timestamp,
-                            customerExists = false,
-                            customerName = "Feature Disabled",
+                            customerExists = existsLocally,
+                            customerName = initialName,
                             status = "Failed"
                         )
                         Handler(Looper.getMainLooper()).post {
@@ -250,8 +253,8 @@ class CallOverlayService : Service() {
                             context = this@CallOverlayService,
                             phone = phoneNumber,
                             timestamp = timestamp,
-                            customerExists = false,
-                            customerName = "Sync Failed",
+                            customerExists = existsLocally,
+                            customerName = initialName,
                             status = "Failed"
                         )
                         Handler(Looper.getMainLooper()).post {

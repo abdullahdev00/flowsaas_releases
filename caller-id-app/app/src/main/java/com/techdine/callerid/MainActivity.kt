@@ -34,8 +34,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +96,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            val syncingNumbers = remember { mutableStateMapOf<String, Boolean>() }
             var selectedTab by remember { mutableStateOf(1) } // Default to Home (Connection)
             var serverUrl by remember { mutableStateOf(sharedPreferences.getString("server_url", "http://192.168.1.100:3001") ?: "http://192.168.1.100:3001") }
             var pairedToken by remember { mutableStateOf(sharedPreferences.getString("terminal_token", "") ?: "") }
@@ -144,7 +147,8 @@ class MainActivity : ComponentActivity() {
                         when (selectedTab) {
                             0 -> CallsHistoryTab(
                                 logs = callLogsList,
-                                onSyncLog = { entry -> syncSingleCallLog(entry, serverUrl) }
+                                syncingNumbers = syncingNumbers,
+                                onSyncLog = { entry -> syncSingleCallLog(entry, serverUrl, syncingNumbers) }
                             )
                             1 -> ConnectionTab(
                                 serverUrl = serverUrl,
@@ -352,7 +356,7 @@ class MainActivity : ComponentActivity() {
                     var customerName = resolved?.optString("customerName", cachedName ?: "") ?: (cachedName ?: "")
                     var status = resolved?.optString("status", if (cachedName != null) "Registered" else "Unresolved") ?: (if (cachedName != null) "Registered" else "Unresolved")
 
-                    if (customerName.isEmpty() || customerName == "Unknown Contact" || customerName == "New Customer" || customerName == "Checking...") {
+                    if (customerName.isEmpty() || customerName == "Unknown Contact" || customerName == "New Customer" || customerName == "Checking..." || customerName == "Sync Failed") {
                         val contactsName = resolveContactName(context, number)
                         if (!contactsName.isNullOrEmpty()) {
                             customerName = contactsName
@@ -515,7 +519,11 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    fun CallsHistoryTab(logs: List<CallLogEntry>, onSyncLog: (CallLogEntry) -> Unit) {
+    fun CallsHistoryTab(
+        logs: List<CallLogEntry>,
+        syncingNumbers: Map<String, Boolean>,
+        onSyncLog: (CallLogEntry) -> Unit
+    ) {
         if (logs.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -551,14 +559,14 @@ class MainActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(logs) { log ->
-                    CallRow(log, onSyncLog)
+                    CallRow(log, syncingNumbers[log.phone] == true, onSyncLog)
                 }
             }
         }
     }
 
     @Composable
-    fun CallRow(log: CallLogEntry, onSyncLog: (CallLogEntry) -> Unit) {
+    fun CallRow(log: CallLogEntry, isSyncing: Boolean, onSyncLog: (CallLogEntry) -> Unit) {
         Card(
             colors = CardDefaults.cardColors(containerColor = BrandSurface),
             border = BorderStroke(1.dp, BrandBorder),
@@ -580,7 +588,8 @@ class MainActivity : ComponentActivity() {
                         val hasName = !log.customerName.isNullOrEmpty() && 
                                       log.customerName != "New Customer" && 
                                       log.customerName != "Unknown Contact" && 
-                                      log.customerName != "Checking..."
+                                      log.customerName != "Checking..." &&
+                                      log.customerName != "Sync Failed"
                         val displayName = if (hasName) log.customerName else log.phone
                         val displayTitle = if (log.count > 1) "$displayName (${log.count})" else displayName
 
@@ -595,51 +604,31 @@ class MainActivity : ComponentActivity() {
                             fontSize = 11.sp,
                             color = TextMuted
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        val badgeColor = when (log.status) {
-                            "Registered" -> AccentEmerald
-                            "New" -> AccentAmber
-                            "Failed" -> AccentCrimson
-                            else -> TextMuted
-                        }
-                        val badgeText = when (log.status) {
-                            "Registered" -> if (hasName) "✓ Registered" else "✓ Registered: ${log.customerName}"
-                            "New" -> "New Customer"
-                            "Failed" -> "Sync Failed"
-                            else -> "Sync Pending"
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(badgeColor.copy(alpha = 0.15f))
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = badgeText.uppercase(),
-                                color = badgeColor,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 0.5.sp
-                            )
-                        }
                     }
                 }
 
                 IconButton(
                     onClick = { onSyncLog(log) },
+                    enabled = !isSyncing,
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(BrandBorder)
                 ) {
-                    Icon(
-                        Icons.Default.Send,
-                        contentDescription = "Sync Info",
-                        tint = AccentAmber,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    if (isSyncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = AccentAmber,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.Send,
+                            contentDescription = "Sync Info",
+                            tint = AccentAmber,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -708,13 +697,22 @@ class MainActivity : ComponentActivity() {
         Canvas(modifier = modifier) {
             val w = size.width
             val h = size.height
-            val path = Path().apply {
-                moveTo(w * 0.72f, h * 0.18f)
-                cubicTo(w * 0.32f, h * 0.22f, w * 0.28f, h * 0.72f, w * 0.72f, h * 0.82f)
-                cubicTo(w * 0.48f, h * 0.72f, w * 0.48f, h * 0.28f, w * 0.72f, h * 0.18f)
-                close()
+            
+            val path1 = Path().apply {
+                addOval(Rect(0f, 0f, w, h))
             }
-            drawPath(path = path, color = tint)
+            
+            val path2 = Path().apply {
+                addOval(Rect(w * 0.28f, -h * 0.02f, w * 1.28f, h * 0.98f))
+            }
+            
+            val crescentPath = Path.combine(
+                PathOperation.Difference,
+                path1,
+                path2
+            )
+            
+            drawPath(path = crescentPath, color = tint)
         }
     }
 
@@ -1235,13 +1233,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun syncSingleCallLog(entry: CallLogEntry, baseUrl: String) {
+    private fun syncSingleCallLog(
+        entry: CallLogEntry, 
+        baseUrl: String, 
+        syncingNumbers: MutableMap<String, Boolean>
+    ) {
         val formattedUrl = formatServerUrl(baseUrl)
         if (formattedUrl.isEmpty()) {
             Toast.makeText(this, "Configure Server Link First", Toast.LENGTH_SHORT).show()
             return
         }
         val targetUrl = if (formattedUrl.endsWith("/")) "${formattedUrl}api/incoming-call" else "$formattedUrl/api/incoming-call"
+
+        syncingNumbers[entry.phone] = true
 
         val client = OkHttpClient()
         val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
@@ -1261,12 +1265,13 @@ class MainActivity : ComponentActivity() {
         client.newCall(request).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 runOnUiThread {
+                    syncingNumbers[entry.phone] = false
                     Toast.makeText(this@MainActivity, "Sync failed: ${e.message}", Toast.LENGTH_SHORT).show()
                     CallLogManager.saveResolvedContact(
                         context = this@MainActivity,
                         phone = entry.phone,
-                        customerExists = false,
-                        customerName = "Sync Failed",
+                        customerExists = entry.customerExists,
+                        customerName = entry.customerName,
                         status = "Failed"
                     )
                     refreshCallLogs()
@@ -1291,15 +1296,28 @@ class MainActivity : ComponentActivity() {
                                 status = status
                             )
                             runOnUiThread {
+                                syncingNumbers[entry.phone] = false
                                 Toast.makeText(this@MainActivity, "Synced Resolved Details!", Toast.LENGTH_SHORT).show()
                                 refreshCallLogs()
                             }
                         }
                     } catch (e: Exception) {
+                        runOnUiThread {
+                            syncingNumbers[entry.phone] = false
+                        }
                         e.printStackTrace()
                     }
                 } else {
                     runOnUiThread {
+                        syncingNumbers[entry.phone] = false
+                        CallLogManager.saveResolvedContact(
+                            context = this@MainActivity,
+                            phone = entry.phone,
+                            customerExists = entry.customerExists,
+                            customerName = entry.customerName,
+                            status = "Failed"
+                        )
+                        refreshCallLogs()
                         if (response.code == 403) {
                             Toast.makeText(this@MainActivity, "Feature Disabled: Please upgrade your plan.", Toast.LENGTH_LONG).show()
                         } else {
