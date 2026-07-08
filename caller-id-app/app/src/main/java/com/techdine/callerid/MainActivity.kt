@@ -60,16 +60,18 @@ class MainActivity : ComponentActivity() {
     private val CONTACT_PICKER_REQUEST_CODE = 456
     private lateinit var sharedPreferences: android.content.SharedPreferences
 
-    // Refined HSL-tailored Modern Dark Palette
-    private val BrandDark = Color(0xFF09090B)       // Zinc 950
-    private val BrandSurface = Color(0xFF0F0F11)    // Deep Zinc
-    private val BrandCard = Color(0xFF18181B)       // Zinc 900
-    private val BrandBorder = Color(0xFF27272A)     // Zinc 800
-    private val AccentAmber = Color(0xFFF59E0B)     // Brand Amber/Gold
+    // Dynamic theme state and color properties based on index.css branding rules
+    private val isDarkMode = mutableStateOf(true)
+
+    private val BrandDark: Color get() = if (isDarkMode.value) Color(0xFF09090B) else Color(0xFFF4F6F8)
+    private val BrandSurface: Color get() = if (isDarkMode.value) Color(0xFF0F0F11) else Color(0xFFFFFFFF)
+    private val BrandCard: Color get() = if (isDarkMode.value) Color(0xFF18181B) else Color(0xFFF8FAFC)
+    private val BrandBorder: Color get() = if (isDarkMode.value) Color(0xFF27272A) else Color(0xFFE2E8F0)
+    private val AccentAmber: Color get() = if (isDarkMode.value) Color(0xFFF59E0B) else Color(0xFFD97706)
     private val AccentEmerald = Color(0xFF10B981)   // Status Green
     private val AccentCrimson = Color(0xFFEF4444)   // Alert Red
-    private val TextMain = Color(0xFFFAFAFA)
-    private val TextMuted = Color(0xFFA1A1AA)
+    private val TextMain: Color get() = if (isDarkMode.value) Color(0xFFFAFAFA) else Color(0xFF000000)
+    private val TextMuted: Color get() = if (isDarkMode.value) Color(0xFFA1A1AA) else Color(0xFF636E72)
 
     // Dynamic Permission states (refreshed in onResume)
     private val isOverlayGranted = mutableStateOf(false)
@@ -84,6 +86,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sharedPreferences = getSharedPreferences("TechDineCallerIDPrefs", Context.MODE_PRIVATE)
+        isDarkMode.value = sharedPreferences.getBoolean("is_dark_mode", true)
 
         val actionSelectContact = intent?.getBooleanExtra("action_select_contact", false) ?: false
         if (actionSelectContact) {
@@ -101,8 +104,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            MaterialTheme(
-                colorScheme = darkColorScheme(
+            val colorScheme = if (isDarkMode.value) {
+                darkColorScheme(
                     background = BrandDark,
                     surface = BrandSurface,
                     primary = AccentAmber,
@@ -110,6 +113,19 @@ class MainActivity : ComponentActivity() {
                     onBackground = TextMain,
                     onSurface = TextMain
                 )
+            } else {
+                lightColorScheme(
+                    background = BrandDark,
+                    surface = BrandSurface,
+                    primary = AccentAmber,
+                    secondary = AccentEmerald,
+                    onBackground = TextMain,
+                    onSurface = TextMain
+                )
+            }
+
+            MaterialTheme(
+                colorScheme = colorScheme
             ) {
                 Scaffold(
                     topBar = {
@@ -186,6 +202,27 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         refreshPermissionStates()
         refreshCallLogs()
+        
+        // Automatically start the persistent floating bubble if enabled and permission is granted
+        val showBubble = sharedPreferences.getBoolean("show_floating_bubble", true)
+        val serviceIntent = Intent(this, ScreenScraperAccessibilityService::class.java)
+        if (showBubble && checkOverlayPermission()) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(serviceIntent)
+                } else {
+                    startService(serviceIntent)
+                }
+            } catch (e: Exception) {
+                Log.e("MainActivity", "Failed to start ScreenScraperAccessibilityService: ${e.message}")
+            }
+        } else if (!showBubble) {
+            try {
+                stopService(serviceIntent)
+            } catch (e: Exception) {
+                Log.e("MainActivity", "Failed to stop ScreenScraperAccessibilityService: ${e.message}")
+            }
+        }
     }
 
     private fun refreshPermissionStates() {
@@ -315,7 +352,7 @@ class MainActivity : ComponentActivity() {
                     var customerName = resolved?.optString("customerName", cachedName ?: "") ?: (cachedName ?: "")
                     var status = resolved?.optString("status", if (cachedName != null) "Registered" else "Unresolved") ?: (if (cachedName != null) "Registered" else "Unresolved")
 
-                    if (customerName.isEmpty() || customerName == "Unknown Contact" || customerName == "New Customer") {
+                    if (customerName.isEmpty() || customerName == "Unknown Contact" || customerName == "New Customer" || customerName == "Checking...") {
                         val contactsName = resolveContactName(context, number)
                         if (!contactsName.isNullOrEmpty()) {
                             customerName = contactsName
@@ -403,7 +440,23 @@ class MainActivity : ComponentActivity() {
                         fontWeight = FontWeight.Bold
                     )
                 }
-                // Version badge removed as requested
+                IconButton(
+                    onClick = {
+                        val newValue = !isDarkMode.value
+                        isDarkMode.value = newValue
+                        sharedPreferences.edit().putBoolean("is_dark_mode", newValue).apply()
+                    },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(BrandBorder.copy(alpha = 0.2f))
+                ) {
+                    if (isDarkMode.value) {
+                        SunIcon(tint = AccentAmber, modifier = Modifier.size(20.dp))
+                    } else {
+                        MoonIcon(tint = AccentAmber, modifier = Modifier.size(20.dp))
+                    }
+                }
             }
             Divider(
                 modifier = Modifier.padding(top = 16.dp),
@@ -524,7 +577,10 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.weight(1f)
                 ) {
                     Column {
-                        val hasName = !log.customerName.isNullOrEmpty() && log.customerName != "New Customer" && log.customerName != "Unknown Contact"
+                        val hasName = !log.customerName.isNullOrEmpty() && 
+                                      log.customerName != "New Customer" && 
+                                      log.customerName != "Unknown Contact" && 
+                                      log.customerName != "Checking..."
                         val displayName = if (hasName) log.customerName else log.phone
                         val displayTitle = if (log.count > 1) "$displayName (${log.count})" else displayName
 
@@ -616,6 +672,49 @@ class MainActivity : ComponentActivity() {
                 center = Offset(w * 0.5f, h * 0.58f),
                 style = Stroke(width = 3.5f)
             )
+        }
+    }
+
+    @Composable
+    fun SunIcon(tint: Color, modifier: Modifier = Modifier) {
+        Canvas(modifier = modifier) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = size.minDimension / 4.5f
+            drawCircle(color = tint, radius = radius, center = center)
+            
+            val rayCount = 8
+            val rayLength = size.minDimension / 7f
+            val strokeWidth = 3.5f
+            
+            for (i in 0 until rayCount) {
+                val angle = i * (2 * Math.PI / rayCount)
+                val startX = (center.x + radius * 1.4f * Math.cos(angle)).toFloat()
+                val startY = (center.y + radius * 1.4f * Math.sin(angle)).toFloat()
+                val endX = (center.x + (radius * 1.4f + rayLength) * Math.cos(angle)).toFloat()
+                val endY = (center.y + (radius * 1.4f + rayLength) * Math.sin(angle)).toFloat()
+                
+                drawLine(
+                    color = tint,
+                    start = Offset(startX, startY),
+                    end = Offset(endX, endY),
+                    strokeWidth = strokeWidth
+                )
+            }
+        }
+    }
+
+    @Composable
+    fun MoonIcon(tint: Color, modifier: Modifier = Modifier) {
+        Canvas(modifier = modifier) {
+            val w = size.width
+            val h = size.height
+            val path = Path().apply {
+                moveTo(w * 0.72f, h * 0.18f)
+                cubicTo(w * 0.32f, h * 0.22f, w * 0.28f, h * 0.72f, w * 0.72f, h * 0.82f)
+                cubicTo(w * 0.48f, h * 0.72f, w * 0.48f, h * 0.28f, w * 0.72f, h * 0.18f)
+                close()
+            }
+            drawPath(path = path, color = tint)
         }
     }
 
@@ -909,6 +1008,63 @@ class MainActivity : ComponentActivity() {
                             onCheckedChange = { checked ->
                                 manualSendToggle = checked
                                 sharedPreferences.edit().putBoolean("manual_confirmation_send", checked).apply()
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.Black,
+                                checkedTrackColor = AccentAmber,
+                                uncheckedThumbColor = TextMuted,
+                                uncheckedTrackColor = BrandBorder
+                            )
+                        )
+                    }
+
+                    Divider(color = BrandBorder, thickness = 1.dp)
+
+                    // Show Floating Bubble Toggle Row
+                    var showBubbleToggle by remember { mutableStateOf(sharedPreferences.getBoolean("show_floating_bubble", true)) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Show Floating Bubble Dialer",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextMain
+                            )
+                            Text(
+                                text = "Persistent floating shortcut to manually dial or select contacts",
+                                fontSize = 10.sp,
+                                color = TextMuted
+                            )
+                        }
+                        Switch(
+                            checked = showBubbleToggle,
+                            onCheckedChange = { checked ->
+                                showBubbleToggle = checked
+                                sharedPreferences.edit().putBoolean("show_floating_bubble", checked).apply()
+                                val serviceIntent = Intent(this@MainActivity, ScreenScraperAccessibilityService::class.java)
+                                if (checked) {
+                                    if (checkOverlayPermission()) {
+                                        try {
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                                startForegroundService(serviceIntent)
+                                            } else {
+                                                startService(serviceIntent)
+                                            }
+                                        } catch (e: Exception) {
+                                            Log.e("MainActivity", "Failed to start service: ${e.message}")
+                                        }
+                                    }
+                                } else {
+                                    try {
+                                        stopService(serviceIntent)
+                                    } catch (e: Exception) {
+                                        Log.e("MainActivity", "Failed to stop service: ${e.message}")
+                                    }
+                                }
                             },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.Black,

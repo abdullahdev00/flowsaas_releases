@@ -1,9 +1,13 @@
 package com.techdine.callerid
 
-import android.accessibilityservice.AccessibilityService
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -17,21 +21,20 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 
-class ScreenScraperAccessibilityService : AccessibilityService() {
+class ScreenScraperAccessibilityService : Service() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var overlayContainer: FrameLayout
@@ -44,9 +47,21 @@ class ScreenScraperAccessibilityService : AccessibilityService() {
 
     private var isUiCreated = false
 
+    private val CHANNEL_ID = "FlowSassBubbleChannel"
+
+    override fun onBind(intent: Intent?): android.os.IBinder? {
+        return null
+    }
+
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        createNotificationChannel()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(2, createNotification("Floating bubble is active"), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(2, createNotification("Floating bubble is active"))
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -54,10 +69,24 @@ class ScreenScraperAccessibilityService : AccessibilityService() {
         return START_STICKY
     }
 
-    override fun onServiceConnected() {
-        super.onServiceConnected()
-        Log.d("FlowSassScraper", "Accessibility Service Connected!")
-        tryCreateOverlay()
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val serviceChannel = NotificationChannel(
+                CHANNEL_ID,
+                "Flow SaaS Floating Bubble Channel",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(serviceChannel)
+        }
+    }
+
+    private fun createNotification(message: String): Notification {
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("Flow SaaS Dialer")
+            .setContentText(message)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .build()
     }
 
     private fun tryCreateOverlay() {
@@ -76,14 +105,6 @@ class ScreenScraperAccessibilityService : AccessibilityService() {
                 Toast.makeText(this, "Please grant 'Display over other apps' permission to show the floating bubble.", Toast.LENGTH_LONG).show()
             }
         }
-    }
-
-    override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        // Keeps the service alive and listening to system window changes.
-    }
-
-    override fun onInterrupt() {
-        // Service interrupted.
     }
 
     override fun onDestroy() {
@@ -121,29 +142,12 @@ class ScreenScraperAccessibilityService : AccessibilityService() {
             y = (resources.displayMetrics.heightPixels / 3)
         }
 
-        // 1. Build Floating Bubble (Initial collapsed state)
+        // 1. Build Floating Bubble (Initial collapsed state using circular brand logo)
         val bubbleSize = (56 * density).toInt()
         val bubble = FrameLayout(this).apply {
-            val bg = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.parseColor("#10B981"), Color.parseColor("#059669")) // Emerald gradient
-            )
-            bg.shape = GradientDrawable.OVAL
-            bg.setStroke((2 * density).toInt(), Color.parseColor("#34D399")) // Light emerald border
-            background = bg
+            background = ContextCompat.getDrawable(this@ScreenScraperAccessibilityService, R.mipmap.ic_launcher_round)
             elevation = 10 * density
         }
-
-        val bubbleText = TextView(this).apply {
-            text = "⚡"
-            textSize = 22f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-        }
-        bubble.addView(bubbleText, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT
-        ))
         bubbleView = bubble
 
         // 2. Build Expanded Panel (Programmatic Layout for custom UI)

@@ -71,13 +71,18 @@ class CallOverlayService : Service() {
         if (!phoneNumber.isNullOrEmpty()) {
             val timestamp = System.currentTimeMillis()
             
-            // Add call log entry locally as Unresolved
+            // Resolve contact name locally if available before network sync completes
+            val localName = resolveContactName(this, phoneNumber)
+            val initialName = localName ?: "New Customer"
+            val existsLocally = localName != null
+
+            // Add call log entry locally as Unresolved but with the resolved local name
             CallLogManager.addLog(
                 context = this,
                 phone = phoneNumber,
                 timestamp = timestamp,
-                customerExists = false,
-                customerName = "Checking...",
+                customerExists = existsLocally,
+                customerName = initialName,
                 status = "Unresolved"
             )
 
@@ -268,12 +273,19 @@ class CallOverlayService : Service() {
     ) {
         removeFloatingOverlay()
 
+        val isDark = sharedPreferences.getBoolean("is_dark_mode", true)
+        val cardBgColor = if (isDark) "#0F0F11" else "#FFFFFF"
+        val cardBorderColor = if (isDark) "#27272A" else "#E2E8F0"
+        val titleTextColor = if (isDark) "#A1A1AA" else "#636E72"
+        val numberTextColor = if (isDark) Color.WHITE else Color.BLACK
+        val customerTextColor = if (isDark) "#71717A" else "#636E72"
+
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val bg = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.parseColor("#0F0F11")) // zinc 950 deep dark card
+                setColor(Color.parseColor(cardBgColor))
                 cornerRadius = 64f // highly rounded corner profile
-                setStroke(3, Color.parseColor("#27272A")) // zinc 800 premium subtle border
+                setStroke(3, Color.parseColor(cardBorderColor))
             }
             background = bg
             setPadding(52, 48, 52, 48) // modern spacious padding
@@ -283,7 +295,7 @@ class CallOverlayService : Service() {
         // Title TextView
         val titleText = TextView(this).apply {
             text = "📞 INCOMING CALL DETECTED"
-            setTextColor(Color.parseColor("#A1A1AA")) // Zinc 400
+            setTextColor(Color.parseColor(titleTextColor))
             textSize = 10f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, 12)
@@ -293,7 +305,7 @@ class CallOverlayService : Service() {
         // Number TextView
         val numberText = TextView(this).apply {
             text = phoneNumber
-            setTextColor(Color.WHITE)
+            setTextColor(numberTextColor)
             textSize = 24f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, 8)
@@ -303,7 +315,7 @@ class CallOverlayService : Service() {
         // Dynamic Customer status / name
         val customerTextView = TextView(this).apply {
             text = "CHECKING LOCAL RECORDS..."
-            setTextColor(Color.parseColor("#71717A")) // Zinc 500
+            setTextColor(Color.parseColor(customerTextColor))
             textSize = 11f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setPadding(0, 0, 0, 24)
@@ -356,10 +368,13 @@ class CallOverlayService : Service() {
         // Dismiss Button
         val dismissButton = Button(this).apply {
             text = "Dismiss"
-            setTextColor(Color.parseColor("#FAFAFA")) // White
+            val dismissTextColor = if (isDark) "#FAFAFA" else "#000000"
+            val dismissBgColor = if (isDark) "#27272A" else "#E2E8F0"
+            
+            setTextColor(Color.parseColor(dismissTextColor))
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             val btnBg = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.parseColor("#27272A")) // Zinc 800
+                setColor(Color.parseColor(dismissBgColor))
                 cornerRadius = 32f
             }
             background = btnBg
@@ -453,7 +468,7 @@ class CallOverlayService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Flow SaaS Caller")
             .setContentText(message)
-            .setSmallIcon(android.R.drawable.sym_call_incoming)
+            .setSmallIcon(R.mipmap.ic_launcher)
             .build()
     }
 
