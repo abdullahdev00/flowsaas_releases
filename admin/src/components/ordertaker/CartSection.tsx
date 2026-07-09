@@ -82,6 +82,8 @@ interface CartSectionProps {
     updateCartItemNote?: (cartItemKey: string, note: string) => void;
     generalNote: string;
     onChangeGeneralNote: (note: string) => void;
+    onOpenItemDiscountModal?: (cartItemKey: string) => void;
+    canAddDiscount?: boolean;
 }
 
 const CartSection: FC<CartSectionProps> = memo(({
@@ -143,7 +145,9 @@ const CartSection: FC<CartSectionProps> = memo(({
     onSwapItem,
     updateCartItemNote,
     generalNote,
-    onChangeGeneralNote
+    onChangeGeneralNote,
+    onOpenItemDiscountModal,
+    canAddDiscount
 }) => {
     const { features } = useConfig();
     const { plan } = usePlan();
@@ -700,6 +704,27 @@ const CartSection: FC<CartSectionProps> = memo(({
                                                     <span className="text-[7.5px] lg:text-[9px] text-text-main font-black uppercase tracking-widest bg-surface-lighter px-1.5 py-0.5 rounded-full border border-border-subtle">
                                                         Bundle
                                                     </span>
+                                                )}
+                                                {canAddDiscount && features.cartItemDiscount && (
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            onOpenItemDiscountModal?.(cartItemKey);
+                                                        }}
+                                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8px] font-bold uppercase transition-all cursor-pointer ${
+                                                            (item.cartDiscountValue && item.cartDiscountValue > 0)
+                                                                ? 'bg-primary/20 text-primary border border-primary/30 shadow-sm'
+                                                                : 'bg-surface-lighter text-text-muted hover:text-text-main hover:bg-surface-light border border-border-subtle'
+                                                        }`}
+                                                        title="Add/Edit Item Discount"
+                                                    >
+                                                        <Tag size={8} className="shrink-0" />
+                                                        {(item.cartDiscountValue && item.cartDiscountValue > 0) ? (
+                                                            item.cartDiscountType === 'percentage' ? `-${item.cartDiscountValue}%` : `-${item.cartDiscountValue} Off`
+                                                        ) : (
+                                                            'Discount'
+                                                        )}
+                                                    </button>
                                                 )}
                                             </div>
                                         </div>

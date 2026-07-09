@@ -120,6 +120,9 @@ export interface CartItem extends MenuItem {
     selectedVariant?: Variant;
     selectedFlavor?: Flavor;
     originalPrice?: number;
+    menuPrice?: number;
+    cartDiscountType?: 'percentage' | 'fixed' | null;
+    cartDiscountValue?: number;
     isReady?: boolean;
     readyQuantity?: number; // Internal counter for partial readiness
     readyAt?: any;

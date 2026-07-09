@@ -1,6 +1,7 @@
 import { useState, useEffect, memo, useRef } from 'react';
 import type { FC } from 'react';
-import { Barcode, Search, CornerDownLeft, Package, CheckCircle2, AlertTriangle, ArrowUpDown, Keyboard, Trash2 } from 'lucide-react';
+import { Barcode, Search, CornerDownLeft, Package, CheckCircle2, AlertTriangle, ArrowUpDown, Keyboard, Trash2, Tag } from 'lucide-react';
+import { useConfig } from '../../context/ConfigContext';
 import { useSearch } from '../../context/SearchContext';
 import type { MenuItem } from './types';
 
@@ -10,6 +11,8 @@ interface ScanCentricProductMenuProps {
     selectedPartner?: any | null;
     cart?: any[];
     updateQuantity?: (key: string, delta: number) => void;
+    onOpenItemDiscountModal?: (cartItemKey: string) => void;
+    canAddDiscount?: boolean;
 }
 
 const getCartItemKey = (i: any) => {
@@ -68,8 +71,11 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
     addToCart,
     selectedPartner,
     cart,
-    updateQuantity
+    updateQuantity,
+    onOpenItemDiscountModal,
+    canAddDiscount
 }) => {
+    const { features } = useConfig();
     const { searchQuery, setSearchQuery } = useSearch();
     const [highlightedIndex, setHighlightedIndex] = useState(0);
     const listContainerRef = useRef<HTMLDivElement>(null);
@@ -415,7 +421,7 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
 
                     <div className="flex-1 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
                         {/* Column Headers */}
-                        <div className="grid grid-cols-[140px_1fr_100px_130px_100px_100px] gap-4 px-4 py-2 text-[10px] font-black tracking-wider uppercase text-text-muted border-b border-border-subtle/50 mb-1 select-none">
+                        <div className="grid grid-cols-[140px_1fr_100px_130px_100px_190px] gap-4 px-4 py-2 text-[10px] font-black tracking-wider uppercase text-text-muted border-b border-border-subtle/50 mb-1 select-none">
                             <div>Code / Barcode</div>
                             <div>Product Title</div>
                             <div className="text-right">Price</div>
@@ -436,7 +442,7 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                             return (
                                 <div
                                     key={cartItemKey}
-                                    className="grid grid-cols-[140px_1fr_100px_130px_100px_100px] gap-4 items-center px-4 py-2.5 rounded-xl border border-border-subtle bg-surface-light/10 hover:bg-surface-light/30 hover:border-border-hover text-text-main transition-all duration-150"
+                                    className="grid grid-cols-[140px_1fr_100px_130px_100px_190px] gap-4 items-center px-4 py-2.5 rounded-xl border border-border-subtle bg-surface-light/10 hover:bg-surface-light/30 hover:border-border-hover text-text-main transition-all duration-150"
                                 >
                                     {/* Code Badge */}
                                     <div className="font-mono text-xs truncate max-w-full">
@@ -536,7 +542,25 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                     </div>
 
                                     {/* Action button */}
-                                    <div className="flex justify-center">
+                                    <div className="flex items-center justify-center gap-1.5">
+                                        {canAddDiscount && features.cartItemDiscount && (
+                                            <button
+                                                onClick={() => onOpenItemDiscountModal?.(cartItemKey)}
+                                                className={`px-2 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-lg border active:scale-95 cursor-pointer transition-all duration-150 flex items-center gap-1 ${
+                                                    (item.cartDiscountValue && item.cartDiscountValue > 0)
+                                                        ? 'bg-primary/15 text-primary border-primary/30 hover:bg-primary/25'
+                                                        : 'bg-surface-light text-text-muted hover:text-text-main border-border-subtle hover:border-primary/40'
+                                                }`}
+                                                title="Add/Edit Item Discount"
+                                            >
+                                                <Tag size={10} />
+                                                {(item.cartDiscountValue && item.cartDiscountValue > 0) ? (
+                                                    item.cartDiscountType === 'percentage' ? `-${item.cartDiscountValue}%` : `-${item.cartDiscountValue}`
+                                                ) : (
+                                                    <span className="hidden sm:inline">Discount</span>
+                                                )}
+                                            </button>
+                                        )}
                                         <button
                                             onClick={() => updateQuantity && updateQuantity(cartItemKey, -item.quantity)}
                                             className="px-2 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-500 text-[10px] font-black uppercase tracking-wider rounded-lg border border-red-500/20 hover:border-red-500/40 active:scale-95 cursor-pointer transition-all duration-150 flex items-center gap-1"

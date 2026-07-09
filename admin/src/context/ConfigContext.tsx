@@ -41,6 +41,7 @@ export interface Features {
     electronBridgeAllowed?: boolean;
     lockProtocolMode?: boolean;
     callerIdDetection?: boolean;
+    cartItemDiscount?: boolean;
 }
 
 interface ConfigContextType {
@@ -130,6 +131,7 @@ const DEFAULT_FEATURES: Features = {
     electronBridgeAllowed: true,
     lockProtocolMode: false,
     callerIdDetection: false,
+    cartItemDiscount: true,
 };
 
 import { useAuth } from './AuthContext';

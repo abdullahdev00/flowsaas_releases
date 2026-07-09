@@ -21,7 +21,7 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
-import { AlertTriangle, Info, CheckCircle2, Settings as SettingsIcon, HandCoins, Check, X, Globe, Plus, ChevronLeft, ChevronRight, Utensils } from 'lucide-react';
+import { AlertTriangle, Info, CheckCircle2, Settings as SettingsIcon, HandCoins, Check, X, Globe, Plus, ChevronLeft, ChevronRight, Utensils, Tag } from 'lucide-react';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 
 // Components
@@ -414,6 +414,25 @@ export default function OrderTaker() {
         originalProductTitle: string;
         originalPrice: number;
     } | null>(null);
+
+    const [discountingCartItem, setDiscountingCartItem] = useState<{
+        key: string;
+        item: CartItem;
+    } | null>(null);
+
+    const [discountModalType, setDiscountModalType] = useState<'percentage' | 'fixed'>('fixed');
+    const [discountModalVal, setDiscountModalVal] = useState<string>('');
+
+    useEffect(() => {
+        if (discountingCartItem) {
+            setDiscountModalType(discountingCartItem.item.cartDiscountType || 'fixed');
+            setDiscountModalVal(
+                discountingCartItem.item.cartDiscountValue !== undefined && discountingCartItem.item.cartDiscountValue > 0
+                    ? discountingCartItem.item.cartDiscountValue.toString()
+                    : ''
+            );
+        }
+    }, [discountingCartItem]);
 
     const isDynamicDeal = (item: MenuItem) => {
         return item.items?.some(i => i.selectionType === 'category' || i.isFlavorDynamic);
@@ -1892,6 +1911,31 @@ export default function OrderTaker() {
         }));
     }, [getCartItemKey]);
 
+    const updateCartItemDiscount = useCallback((cartItemKey: string, discountType: 'percentage' | 'fixed' | null, discountValue: number) => {
+        setCart(prev => prev.map(item => {
+            if (getCartItemKey(item) === cartItemKey) {
+                const menuPrice = item.menuPrice !== undefined ? item.menuPrice : item.price;
+                let newPrice = menuPrice;
+                if (discountType === 'percentage') {
+                    newPrice = menuPrice - (menuPrice * (discountValue / 100));
+                } else if (discountType === 'fixed') {
+                    newPrice = Math.max(0, menuPrice - discountValue);
+                }
+                const originalPrice = item.originalPrice !== undefined ? item.originalPrice : menuPrice;
+
+                return { 
+                    ...item, 
+                    price: newPrice, 
+                    originalPrice,
+                    menuPrice,
+                    cartDiscountType: discountType,
+                    cartDiscountValue: discountValue
+                };
+            }
+            return item;
+        }));
+    }, [getCartItemKey]);
+
     const handleDealConfigComplete = useCallback((selections: any[]) => {
         if (!configuringDeal) return;
         
@@ -3260,7 +3304,11 @@ export default function OrderTaker() {
                         items: i.items ? JSON.parse(JSON.stringify(i.items)) : null,
                         selectedSelections: i.selectedSelections ? JSON.parse(JSON.stringify(i.selectedSelections)) : null,
                         notes: i.notes || i.instructions || "",
-                        instructions: i.instructions || i.notes || ""
+                        instructions: i.instructions || i.notes || "",
+                        originalPrice: i.originalPrice !== undefined ? i.originalPrice : i.price,
+                        menuPrice: i.menuPrice !== undefined ? i.menuPrice : (i.originalPrice || i.price),
+                        cartDiscountType: i.cartDiscountType || null,
+                        cartDiscountValue: i.cartDiscountValue || 0
                     };
                 }),
                 categories: Array.from(new Set(cart.map(i => i.category).filter(Boolean))),
@@ -4963,6 +5011,11 @@ export default function OrderTaker() {
                             selectedPartner={selectedPartner}
                             cart={cart}
                             updateQuantity={updateQuantity}
+                            onOpenItemDiscountModal={(key) => {
+                                const item = cart.find(i => getCartItemKey(i) === key);
+                                if (item) setDiscountingCartItem({ key, item });
+                            }}
+                            canAddDiscount={canAddDiscount}
                         />
                     ) : (
                         <ProductMenu
@@ -5042,6 +5095,11 @@ export default function OrderTaker() {
                         onSwapItem={(cartItemKey, itemIndex, originalProductTitle, originalPrice) => {
                             setSwappingItem({ cartItemKey, itemIndex, originalProductTitle, originalPrice });
                         }}
+                        onOpenItemDiscountModal={(key) => {
+                            const item = cart.find(i => getCartItemKey(i) === key);
+                            if (item) setDiscountingCartItem({ key, item });
+                        }}
+                        canAddDiscount={canAddDiscount}
                     />
                 </div>
             </div>
@@ -5319,6 +5377,162 @@ export default function OrderTaker() {
                     </div>
                 </div>
             )}
+            {discountingCartItem && (() => {
+                const item = discountingCartItem.item;
+                const menuPrice = item.menuPrice !== undefined ? item.menuPrice : item.price;
+                const discountValNum = parseFloat(discountModalVal) || 0;
+                let calculatedDiscount = 0;
+                if (discountModalType === 'percentage') {
+                    calculatedDiscount = menuPrice * (discountValNum / 100);
+                } else {
+                    calculatedDiscount = discountValNum;
+                }
+                calculatedDiscount = Math.min(menuPrice, Math.max(0, calculatedDiscount));
+                const finalPrice = Math.max(0, menuPrice - calculatedDiscount);
+
+                const presets = discountModalType === 'percentage' 
+                    ? [5, 10, 15, 20, 25, 50] 
+                    : [10, 20, 50, 100, 200, 500];
+
+                return (
+                    <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md" onClick={() => setDiscountingCartItem(null)}>
+                        <div className="bg-surface border border-border-subtle w-full max-w-sm rounded-3xl p-6 shadow-2xl relative text-text-main" onClick={(e) => e.stopPropagation()}>
+                            <button
+                                onClick={() => setDiscountingCartItem(null)}
+                                className="absolute top-4 right-4 size-7 rounded-full bg-surface-lighter border border-border-subtle flex items-center justify-center text-text-muted hover:text-text-main hover:border-red-500/50 hover:bg-red-500/10 transition-all cursor-pointer"
+                            >
+                                <X size={14} />
+                            </button>
+                            <h3 className="text-lg font-black text-text-main uppercase tracking-widest mb-1 flex items-center gap-2">
+                                <Tag className="w-5 h-5 text-primary" /> Item Discount
+                            </h3>
+                            <p className="text-xs text-text-muted mb-4 uppercase font-bold tracking-wider truncate">
+                                {item.title} {item.selectedVariant ? `(${item.selectedVariant.label})` : ''}
+                            </p>
+
+                            {/* Type Toggle */}
+                            <div className="flex bg-surface-lighter p-1 rounded-xl border border-border-subtle/50 mb-4">
+                                <button
+                                    onClick={() => {
+                                        setDiscountModalType('percentage');
+                                        setDiscountModalVal('');
+                                    }}
+                                    className={`flex-1 py-2 text-center text-xs font-black uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
+                                        discountModalType === 'percentage'
+                                        ? 'bg-primary text-black shadow-md'
+                                            : 'text-text-muted hover:text-text-main'
+                                    }`}
+                                >
+                                    Percentage (%)
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setDiscountModalType('fixed');
+                                        setDiscountModalVal('');
+                                    }}
+                                    className={`flex-1 py-2 text-center text-xs font-black uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
+                                        discountModalType === 'fixed'
+                                            ? 'bg-primary text-black shadow-md'
+                                            : 'text-text-muted hover:text-text-main'
+                                    }`}
+                                >
+                                    Fixed Amount
+                                </button>
+                            </div>
+
+                            {/* Input Field */}
+                            <div className="relative mb-4">
+                                <input
+                                    autoFocus
+                                    type="number"
+                                    min="0"
+                                    placeholder={discountModalType === 'percentage' ? 'Enter percentage...' : 'Enter discount amount...'}
+                                    value={discountModalVal}
+                                    onChange={(e) => setDiscountModalVal(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                            updateCartItemDiscount(discountingCartItem.key, discountModalType, discountValNum);
+                                            setDiscountingCartItem(null);
+                                        } else if (e.key === 'Escape') {
+                                            setDiscountingCartItem(null);
+                                        }
+                                    }}
+                                    className={`w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 ${
+                                        discountModalType === 'percentage' ? 'pr-12' : ''
+                                    } text-text-main text-lg font-mono focus:ring-1 focus:ring-primary outline-none text-center`}
+                                />
+                                {discountModalType === 'percentage' && (
+                                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted font-bold">
+                                        %
+                                    </span>
+                                )}
+                            </div>
+
+                            {/* Presets */}
+                            <div className="grid grid-cols-3 gap-2 mb-6">
+                                {presets.map((preset) => (
+                                    <button
+                                        key={preset}
+                                        onClick={() => setDiscountModalVal(preset.toString())}
+                                        className="py-2 bg-surface-light border border-border-subtle rounded-xl text-[10px] font-black uppercase text-text-main hover:border-primary/50 cursor-pointer hover:bg-primary/5 active:scale-95 transition-all"
+                                    >
+                                        {discountModalType === 'percentage' ? `${preset}%` : preset}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* Summary Details */}
+                            <div className="bg-surface-lighter border border-border-subtle/50 rounded-2xl p-4 space-y-2 mb-6 text-xs font-bold uppercase tracking-wider">
+                                <div className="flex justify-between text-text-muted">
+                                    <span>Base Price</span>
+                                    <span className="font-mono text-text-main">{menuPrice.toFixed(0)}</span>
+                                </div>
+                                <div className="flex justify-between text-red-500">
+                                    <span>Discount</span>
+                                    <span className="font-mono">-{calculatedDiscount.toFixed(0)}</span>
+                                </div>
+                                <div className="h-[1px] bg-border-subtle/50" />
+                                <div className="flex justify-between text-green-500 font-extrabold text-sm">
+                                    <span>Final Price</span>
+                                    <span className="font-mono">{finalPrice.toFixed(0)}</span>
+                                </div>
+                            </div>
+
+                            {/* Actions */}
+                            <div className="flex flex-col gap-2">
+                                <div className="flex gap-2">
+                                    <button
+                                        onClick={() => setDiscountingCartItem(null)}
+                                        className="flex-1 py-3 rounded-xl bg-surface-lighter border border-border-subtle text-text-muted hover:text-text-main font-bold uppercase tracking-wider text-[10px] cursor-pointer"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        onClick={() => {
+                                            updateCartItemDiscount(discountingCartItem.key, discountModalType, discountValNum);
+                                            setDiscountingCartItem(null);
+                                        }}
+                                        className="flex-[2] py-3 rounded-xl bg-primary text-black font-black uppercase tracking-wider text-[10px] hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-lg shadow-primary/20 flex items-center justify-center gap-1.5"
+                                    >
+                                        <Check size={12} /> Apply Discount
+                                    </button>
+                                </div>
+                                {item.cartDiscountValue !== undefined && item.cartDiscountValue > 0 && (
+                                    <button
+                                        onClick={() => {
+                                            updateCartItemDiscount(discountingCartItem.key, null, 0);
+                                            setDiscountingCartItem(null);
+                                        }}
+                                        className="w-full py-2.5 rounded-xl border border-red-500/20 text-red-500 hover:bg-red-500/20 hover:text-white transition-all text-[9px] font-black uppercase tracking-wider cursor-pointer bg-red-500/5"
+                                    >
+                                        Clear Discount
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
             {alertModal.isOpen && (
                 <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-dark/95 backdrop-blur-xl animate-in fade-in duration-300">
                     <div className="w-full max-w-sm bg-surface border border-border-subtle rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
