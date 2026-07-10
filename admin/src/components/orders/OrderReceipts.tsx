@@ -94,9 +94,14 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
         showQRCode: getFlag('showQRCode'),
         showCashierName: getFlag('showCashierName'),
         showRiderName: getFlag('showRiderName'),
+        showLedgerBalance: getFlag('showLedgerBalance', false),
         footerMessage: typeSettings.footerMessage || receiptSettings?.showFooterMessage || receiptSettings?.footerMessage || receiptSettings?.common?.footerMessage || 'Thank you! Visit again.',
         design: typeSettings?.receiptDesign || receiptSettings?.receiptDesign || 'classic'
     };
+
+    const isLedgerOrder = order.paymentMethod === 'ledger' || 
+                          order.paymentStatus === 'ledger' || 
+                          (order.paymentMethod === 'split' && order.paymentSplits?.ledger > 0);
 
     const groupSubItems = (items: any[]) => {
         const groups: { item: any; quantity: number; key: string }[] = [];
@@ -434,6 +439,12 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                         <span style={getTypoStyle('modern', 'totalRow')} className="tracking-tighter">Total:</span>
                                         <span style={getTypoStyle('modern', 'totalRow')}>{(total || 0).toFixed(0)}</span>
                                     </div>
+                                    {s.showLedgerBalance && isLedgerOrder && order.customerLedgerBalance !== undefined && (
+                                        <div className="flex justify-between border-t border-dashed border-black pt-2 mt-2 text-black">
+                                            <span style={getTypoStyle('modern', 'financialRows')} className="font-bold">Remaining:</span>
+                                            <span style={getTypoStyle('modern', 'financialRows')} className="font-bold">{order.customerLedgerBalance.toLocaleString()}</span>
+                                        </div>
+                                    )}
                                 </div>
                             )}
 
@@ -680,6 +691,12 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                             <span style={getTypoStyle('classic', 'totalRow')} className="tracking-tighter shrink-0">TOTAL:</span>
                                             <span style={getTypoStyle('classic', 'totalRow')} className="text-right">{(total || 0).toFixed(0)}</span>
                                         </div>
+                                        {s.showLedgerBalance && isLedgerOrder && order.customerLedgerBalance !== undefined && (
+                                            <div className="flex justify-between border-t border-dashed border-black pt-1.5 !mt-2">
+                                                <span style={getTypoStyle('classic', 'financialRows')} className="shrink-0 font-bold">Remaining:</span>
+                                                <span style={getTypoStyle('classic', 'financialRows')} className="text-right font-bold">{order.customerLedgerBalance.toLocaleString()}</span>
+                                            </div>
+                                        )}
                                     </div>
                                 )}
 

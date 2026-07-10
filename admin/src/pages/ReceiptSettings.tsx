@@ -54,6 +54,7 @@ interface ReceiptSectionSettings {
     showQRCode: boolean;
     showCashierName: boolean;
     showRiderName: boolean;
+    showLedgerBalance: boolean;
     footerMessage: string;
 }
 
@@ -137,6 +138,7 @@ const DEFAULT_SECTION_SETTINGS: ReceiptSectionSettings = {
     showQRCode: true,
     showCashierName: true,
     showRiderName: true,
+    showLedgerBalance: false,
     footerMessage: '',
 };
 
@@ -173,6 +175,9 @@ const MOCK_ORDER = {
     status: 'pending',
     deliveryMethod: 'delivery', // dynamic
     paymentStatus: 'paid',
+    paymentMethod: 'ledger',
+    uid: 'mock-customer-123',
+    customerLedgerBalance: 2500,
     subtotal: 1200,
     deliveryFee: 150,
     packagingCharges: 50,
@@ -478,6 +483,7 @@ export default function ReceiptSettings() {
                                     { id: 'showQRCode', label: 'QR Code' },
                                     { id: 'showCashierName', label: 'Cashier' },
                                     { id: 'showRiderName', label: 'Rider' },
+                                    { id: 'showLedgerBalance', label: 'Khata Balance' },
                                 ].map((item) => (
                                     <button
                                         key={item.id}

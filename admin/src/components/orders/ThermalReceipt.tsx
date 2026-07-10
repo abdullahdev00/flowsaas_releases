@@ -168,7 +168,12 @@ export const generateThermalReceiptData = async (
     const showQRCode = getFlag('showQRCode');
     const showCashierName = getFlag('showCashierName');
     const showRiderName = getFlag('showRiderName');
+    const showLedgerBalance = getFlag('showLedgerBalance', false);
     
+    const isLedgerOrder = order.paymentMethod === 'ledger' || 
+                          order.paymentStatus === 'ledger' || 
+                          (order.paymentMethod === 'split' && order.paymentSplits?.ledger > 0);
+
     const footerMessage = typeSettings.footerMessage || receiptSettings?.showFooterMessage || receiptSettings?.footerMessage || receiptSettings?.common?.footerMessage || 'Thank you! Visit again.';
     const printerWidth = 46; // Hardcoded to 80mm (Approx 46-48 characters)
 
@@ -297,6 +302,9 @@ export const generateThermalReceiptData = async (
                                 left={<Text bold size={{ width: 1, height: 1 }}>TOTAL</Text>}
                                 right={<Text bold size={{ width: 1, height: 1 }}>{`${order.total?.toFixed(0)}`}</Text>}
                             />
+                            {showLedgerBalance && isLedgerOrder && order.customerLedgerBalance !== undefined && (
+                                <Row left="REMAINING" right={`${order.customerLedgerBalance.toLocaleString()}`} />
+                            )}
                             <Br />
                         </>
                     )}
@@ -559,6 +567,9 @@ export const generateThermalReceiptData = async (
                                 left={<Text bold>TOTAL</Text>}
                                 right={<Text bold>{`${order.total?.toFixed(0)}`}</Text>}
                             />
+                            {showLedgerBalance && isLedgerOrder && order.customerLedgerBalance !== undefined && (
+                                <Row left="REMAINING" right={`${order.customerLedgerBalance.toLocaleString()}`} />
+                            )}
                             <Line />
                             {showFooter ? <Text align="center">{footerMessage}</Text> : null}
                             <Br />

@@ -3260,11 +3260,25 @@ export default function OrderTaker() {
                 });
             }
 
+            const calculatedLedgerBalance = (function() {
+                if (!selectedCustomer) return undefined;
+                const newLedgerAmount = (paymentMethod === 'ledger' && !['cancelled', 'refunded', 'void'].includes(tempStatus || 'pending')) 
+                    ? total 
+                    : (isPartial ? (partialAmounts.ledger || 0) : 0);
+                if (editingOrderId && originalOrder) {
+                    const wasLedgerLiability = originalOrder.paymentMethod === 'ledger' && originalOrder.paymentStatus !== 'paid' && !['cancelled', 'refunded', 'void'].includes(originalOrder.status || '');
+                    const oldLedgerAmount = wasLedgerLiability ? (originalOrder.total || 0) : (originalOrder.paymentSplits?.ledger || 0);
+                    return (selectedCustomer.ledgerBalance || 0) + newLedgerAmount - oldLedgerAmount;
+                }
+                return (selectedCustomer.ledgerBalance || 0) + newLedgerAmount;
+            })();
+
             const baseOrderData = {
                 id: finalId,
                 contactInfo: { fullName: finalFullName, phoneNumber: finalPhone, whatsappNumber: finalWhatsapp },
                 shippingAddress: orderType === 'delivery' ? formData.address : (orderType === 'dine_in' ? `Table No: ${tableNumber}` : 'Pickup at Counter'),
                 uid: selectedCustomer?.id || originalOrder?.uid || null,
+                customerLedgerBalance: calculatedLedgerBalance,
                 items: cart.map(i => {
                     const originalItem = originalOrder?.items?.find((oi: any) =>
                         oi.id === i.id &&

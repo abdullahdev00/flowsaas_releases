@@ -140,9 +140,14 @@ export class ReceiptGenerator {
       showQRCode: getFlag('showQRCode'),
       showCashierName: getFlag('showCashierName'),
       showRiderName: getFlag('showRiderName'),
+      showLedgerBalance: getFlag('showLedgerBalance', false),
       design: typeSettings?.receiptDesign || options.receiptSettings?.receiptDesign || 'classic',
       footerMessage: typeSettings?.footerMessage || options.receiptSettings?.showFooterMessage || options.receiptSettings?.footerMessage || options.receiptSettings?.common?.footerMessage || 'Thank you! Visit again.'
     };
+
+    const isLedgerOrder = order.paymentMethod === 'ledger' || 
+                          order.paymentStatus === 'ledger' || 
+                          (order.paymentMethod === 'split' && order.paymentSplits?.ledger > 0);
 
     // 1. Restaurant Branding - Controlled by showRestaurantInfo
     if (s.showRestaurantInfo) {
@@ -433,6 +438,9 @@ export class ReceiptGenerator {
         res += this.formatTwoCols('TOTAL:', (order.total || 0).toFixed(0), chars);
       }
       res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_OFF;
+      if (s.showLedgerBalance && isLedgerOrder && order.customerLedgerBalance !== undefined) {
+        res += this.formatTwoCols('Remaining:', order.customerLedgerBalance.toLocaleString(), chars);
+      }
       res += this.drawLine(options.width, '=');
     }
 
