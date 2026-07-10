@@ -2273,6 +2273,27 @@ export default function Settings() {
                         </div>
                     </div>
 
+                    {/* Rider Location Pinning Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Rider GPS Pinning</span>
+                                    <p className="text-[9px] text-text-muted font-medium">Allow riders to pin customer coordinates during active delivery.</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('riderLocationPinning')}
+                                        onChange={(e) => handleFeatureChange('riderLocationPinning', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
                     {/* Order Cutoff Toggle */}
                     <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
                         <div className="space-y-4">

@@ -42,6 +42,7 @@ export interface Features {
     lockProtocolMode?: boolean;
     callerIdDetection?: boolean;
     cartItemDiscount?: boolean;
+    riderLocationPinning?: boolean;
 }
 
 interface ConfigContextType {
@@ -132,6 +133,7 @@ const DEFAULT_FEATURES: Features = {
     lockProtocolMode: false,
     callerIdDetection: false,
     cartItemDiscount: true,
+    riderLocationPinning: true,
 };
 
 import { useAuth } from './AuthContext';

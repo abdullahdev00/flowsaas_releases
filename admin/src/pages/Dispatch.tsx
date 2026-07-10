@@ -6,7 +6,12 @@ import {
     updateDoc,
     serverTimestamp,
     arrayUnion,
-    increment
+    increment,
+    collection,
+    query,
+    where,
+    getDocs,
+    limit
 } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
 import { DispatchHeader } from '../components/dispatch/DispatchHeader';
@@ -415,6 +420,185 @@ export default function Dispatch() {
         } catch (error: any) { alert(error.message || "Failed to update status."); }
     };
 
+    const handleUpdateCustomerLocation = async (orderId: string, customerUid: string | undefined, customerPhone: string | undefined, coordinates: { lat: number; lng: number }) => {
+        try {
+            const currentOrder = allOrders.find(o => o.id === orderId);
+            if (!currentOrder) return;
+
+            const orderRef = doc(db, 'orders', orderId);
+            const staffInfo = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff', at: new Date() };
+
+            const timelineEvent = { 
+                action: 'location_pin',
+                value: `${coordinates.lat.toFixed(6)}, ${coordinates.lng.toFixed(6)}`,
+                at: new Date().toISOString(), 
+                user: { ...staffInfo, email: user?.email || '', role: 'rider' } 
+            };
+
+            // Optimistic Update order locally in Zustand
+            useOrderStore.getState().updateLocalOrder(orderId, { 
+                coordinates, 
+                timeline: [...(currentOrder.timeline || []), timelineEvent] 
+            });
+
+            // --- 1. Cloud Firestore / Firebase Update ---
+            const orderSource = currentOrder._source;
+            const targetMongoIp = mongoIp || 'localhost';
+            const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
+
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    
+                    // Update Order in SQLite
+                    const updatedOrder = {
+                        ...currentOrder,
+                        coordinates,
+                        timeline: [...(currentOrder.timeline || []), timelineEvent]
+                    };
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            await updateDoc(orderRef, { 
+                                coordinates, 
+                                updatedAt: serverTimestamp(), 
+                                timeline: arrayUnion(timelineEvent) 
+                            });
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Location SQLite Sync] Firestore Order upload failed:', fbErr);
+                        }
+                    }
+                    await sqliteService.run(
+                        'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                    );
+
+                    // Update Customer in SQLite
+                    let targetCustId = customerUid;
+                    if (!targetCustId && customerPhone) {
+                        const cleanPhone = customerPhone.replace(/\D/g, '');
+                        const custRows = await sqliteService.query('SELECT id, data FROM customers');
+                        const foundCust = custRows.find((r: any) => {
+                            const cData = JSON.parse(r.data);
+                            const p1 = String(cData.phoneNumber || '').replace(/\D/g, '');
+                            const p2 = String(cData.whatsappNumber || '').replace(/\D/g, '');
+                            return (p1 && p1.includes(cleanPhone)) || (p2 && p2.includes(cleanPhone)) || (cleanPhone && (p1.includes(cleanPhone) || p2.includes(cleanPhone)));
+                        });
+                        if (foundCust) {
+                            targetCustId = foundCust.id;
+                        }
+                    }
+
+                    if (targetCustId) {
+                        const custRows = await sqliteService.query('SELECT data FROM customers WHERE id = ?', [targetCustId]);
+                        if (custRows.length > 0) {
+                            const custData = JSON.parse(custRows[0].data);
+                            custData.coordinates = coordinates;
+                            custData.updatedAt = new Date().toISOString();
+                            
+                            let custSync = 'pending';
+                            if (isSqliteCloudSyncEnabled && isOnline) {
+                                try {
+                                    const custRef = doc(db, 'users', targetCustId);
+                                    await updateDoc(custRef, { coordinates, updatedAt: serverTimestamp() });
+                                    custSync = 'synced';
+                                } catch (fbErr) {
+                                    console.error('[Location SQLite Sync] Firestore Customer upload failed:', fbErr);
+                                }
+                            }
+                            await sqliteService.run(
+                                'INSERT INTO customers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [targetCustId, JSON.stringify(custData), custData.updatedAt, custSync]
+                            );
+                        }
+                    }
+
+                } catch (sqliteErr) {
+                    console.error('[Location SQLite] Local save failed:', sqliteErr);
+                }
+            } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
+                try {
+                    // Update Order in Mongo/Local Server
+                    await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ coordinates, timeline: [...(currentOrder.timeline || []), timelineEvent] })
+                    });
+
+                    // Update Customer in Mongo/Local Server
+                    let targetCustId = customerUid;
+                    if (!targetCustId && customerPhone) {
+                        const cleanPhone = customerPhone.replace(/\D/g, '');
+                        const res = await fetch(`http://${targetIp}:3001/api/customers`);
+                        if (res.ok) {
+                            const { data: customers } = await res.json();
+                            const found = customers.find((c: any) => {
+                                const p1 = String(c.phoneNumber || '').replace(/\D/g, '');
+                                const p2 = String(c.whatsappNumber || '').replace(/\D/g, '');
+                                return p1.includes(cleanPhone) || p2.includes(cleanPhone);
+                            });
+                            if (found) targetCustId = found.id || found._id;
+                        }
+                    }
+
+                    if (targetCustId) {
+                        await fetch(`http://${targetIp}:3001/api/customers/${targetCustId}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ coordinates })
+                        });
+                    }
+
+                } catch (err) {
+                    console.error("[Location] Hybrid update failed, falling back to Firebase:", err);
+                    await updateFirebaseLocation(orderId, customerUid, customerPhone, coordinates, timelineEvent);
+                }
+            } else {
+                await updateFirebaseLocation(orderId, customerUid, customerPhone, coordinates, timelineEvent);
+            }
+
+            addNotification({
+                title: 'Location Saved',
+                message: `GPS Coordinates pinned for customer profile & order #${currentOrder.orderNumber || orderId.slice(-6).toUpperCase()}`,
+                type: 'success'
+            });
+        } catch (error: any) {
+            console.error('Failed to update location:', error);
+            alert(error.message || "Failed to update location.");
+        }
+    };
+
+    const updateFirebaseLocation = async (orderId: string, customerUid: string | undefined, customerPhone: string | undefined, coordinates: { lat: number; lng: number }, timelineEvent: any) => {
+        const orderRef = doc(db, 'orders', orderId);
+        await updateDoc(orderRef, { 
+            coordinates, 
+            updatedAt: serverTimestamp(), 
+            timeline: arrayUnion(timelineEvent) 
+        });
+
+        let targetCustId = customerUid;
+        if (!targetCustId && customerPhone) {
+            const cleanPhone = customerPhone.replace(/\D/g, '');
+            // Query Firestore users collection for matching phone number variations
+            const variations = [cleanPhone, '0' + cleanPhone, '+92' + cleanPhone, '92' + cleanPhone];
+            const q = query(collection(db, 'users'), where('phoneNumber', 'in', variations), limit(1));
+            const snap = await getDocs(q);
+            if (!snap.empty) {
+                targetCustId = snap.docs[0].id;
+            }
+        }
+
+        if (targetCustId) {
+            const userRef = doc(db, 'users', targetCustId);
+            await updateDoc(userRef, {
+                coordinates,
+                updatedAt: serverTimestamp()
+            });
+        }
+    };
+
     const handleUpdatePaymentStatus = async (orderId: string, newPaymentStatus: 'paid' | 'unpaid') => {
         try {
             const order = allOrders.find(o => o.id === orderId);
@@ -709,7 +893,7 @@ export default function Dispatch() {
                     <button onClick={() => { setShowHeader(true); localStorage.setItem('dispatch_header_visible', 'true'); }} className="flex items-center gap-2 px-6 py-3 bg-surface-light border border-border-subtle rounded-2xl text-[10px] font-black uppercase tracking-widest hover:text-primary transition-all cursor-pointer shadow-sm hover:shadow-primary/10"><Eye size={16} />Show Header</button>
                 </div>
             )}
-            {storeLoading ? <div className="flex items-center justify-center py-32"><div className="size-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div></div> : activeTab === 'queue' ? <DispatchGrid orders={filteredOrders} onUpdateStatus={handleUpdateStatus} onToggleItemServed={handleToggleItemServed} riders={riders} ridersActiveCounts={ridersActiveCounts} dispatchSettings={dispatchSettings} currentRiderActiveCount={currentRiderActiveCount} selectedIndex={selectedIndex} searchQuery={searchQuery} /> : <RiderLedger orders={ledgerOrders} riders={ledgerRiders} onSettle={handleSettleCash} />}
+            {storeLoading ? <div className="flex items-center justify-center py-32"><div className="size-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div></div> : activeTab === 'queue' ? <DispatchGrid orders={filteredOrders} onUpdateStatus={handleUpdateStatus} onToggleItemServed={handleToggleItemServed} riders={riders} ridersActiveCounts={ridersActiveCounts} dispatchSettings={dispatchSettings} currentRiderActiveCount={currentRiderActiveCount} selectedIndex={selectedIndex} searchQuery={searchQuery} onUpdateCustomerLocation={handleUpdateCustomerLocation} /> : <RiderLedger orders={ledgerOrders} riders={ledgerRiders} onSettle={handleSettleCash} />}
         </div>
     );
 }

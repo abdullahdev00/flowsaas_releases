@@ -5,6 +5,8 @@ import ConfirmationModal from '../ui/ConfirmationModal';
 import { DispatchOrderDetailsModal } from './DispatchOrderDetailsModal';
 import { useAuth } from '../../context/AuthContext';
 import { PartnerBadge } from '../orders/PartnerBadge';
+import { useConfig } from '../../context/ConfigContext';
+import LocationPickerModal from './LocationPickerModal';
 
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 
@@ -42,6 +44,7 @@ interface DispatchOrderCardProps {
     dispatchSettings?: any;
     currentRiderActiveCount?: number;
     isFocused?: boolean;
+    onUpdateCustomerLocation?: (orderId: string, customerUid: string | undefined, customerPhone: string | undefined, coordinates: { lat: number; lng: number }) => Promise<void>;
 }
 
 export const DispatchOrderCard = memo(({
@@ -52,7 +55,8 @@ export const DispatchOrderCard = memo(({
     ridersActiveCounts = {},
     dispatchSettings,
     currentRiderActiveCount = 0,
-    isFocused = false
+    isFocused = false,
+    onUpdateCustomerLocation
 }: DispatchOrderCardProps) => {
     const { user, role } = useAuth();
     const [confirmModal, setConfirmModal] = useState<{
@@ -72,6 +76,8 @@ export const DispatchOrderCard = memo(({
     const [isUpdating, setIsUpdating] = useState(false);
     const [selectedRider, setSelectedRider] = useState<any>(null);
     const selectRef = React.useRef<HTMLSelectElement>(null);
+    const { features } = useConfig();
+    const [isMapOpen, setIsMapOpen] = useState(false);
 
     // Keyboard shortcuts for the FOCUSED card
     useKeyboardShortcuts({
@@ -161,7 +167,13 @@ export const DispatchOrderCard = memo(({
 
     return (
         <div
-            onClick={() => setIsDetailModalOpen(true)}
+            onClick={(e) => {
+                const target = e.target as HTMLElement;
+                if (target.closest('button') || target.closest('a') || target.closest('select') || target.closest('input')) {
+                    return;
+                }
+                setIsDetailModalOpen(true);
+            }}
             className={`bg-surface border rounded-3xl overflow-hidden flex flex-col transition-all duration-500 hover:shadow-2xl hover:shadow-primary/5 cursor-pointer ${order.status === 'out_for_delivery' ? 'border-blue-500/40' : 'border-border-subtle'
                 } ${isDelayed ? 'ring-1 ring-danger/30' : ''} ${isMyOrder ? 'ring-2 ring-primary/50 shadow-xl shadow-primary/10' : ''} ${isFocused ? 'ring-2 ring-primary scale-[1.02] shadow-2xl shadow-primary/20 z-10' : ''}`}
         >
@@ -256,40 +268,80 @@ export const DispatchOrderCard = memo(({
                     </div>
                 </div>
                 {(order.deliveryMethod === 'delivery') && (order.shippingAddress || order.contactInfo?.address) && (
-                    <div className="flex items-start gap-3 mt-3 p-3 bg-surface border border-border-subtle rounded-xl">
+                    <div 
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex items-start gap-3 mt-3 p-3 bg-surface border border-border-subtle rounded-xl"
+                    >
                         <MapPin className="size-4 text-primary mt-0.5" />
                         <span className="text-[10px] text-text-muted font-medium leading-relaxed italic line-clamp-2 flex-1">
                             {order.shippingAddress || order.contactInfo?.address}
                         </span>
-                        {order.coordinates && (
-                            <button
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    window.open(`https://www.google.com/maps/dir/?api=1&destination=${order.coordinates!.lat},${order.coordinates!.lng}`, '_blank');
-                                }}
-                                className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-500 border border-blue-500/20 rounded-lg transition-all text-[9px] font-black uppercase tracking-wider whitespace-nowrap cursor-pointer shrink-0"
-                                title="Open in Google Maps"
-                            >
-                                <Navigation className="size-3" />
-                                Directions
-                            </button>
+                        {order.coordinates ? (
+                            <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                <button
+                                    onClick={() => {
+                                        window.open(`https://www.google.com/maps/dir/?api=1&destination=${order.coordinates!.lat},${order.coordinates!.lng}`, '_blank');
+                                    }}
+                                    className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-500 border border-blue-500/20 rounded-lg transition-all text-[9px] font-black uppercase tracking-wider whitespace-nowrap cursor-pointer"
+                                    title="Open in Google Maps"
+                                >
+                                    <Navigation className="size-3" />
+                                    Directions
+                                </button>
+                                {features.riderLocationPinning && (
+                                    <button
+                                        onClick={() => setIsMapOpen(true)}
+                                        className="p-1.5 bg-surface-lighter hover:bg-surface-light border border-border-subtle text-text-muted hover:text-text-main rounded-lg transition-all cursor-pointer flex items-center justify-center"
+                                        title="Re-pin GPS Location"
+                                    >
+                                        <MapPin className="size-3 text-primary" />
+                                    </button>
+                                )}
+                            </div>
+                        ) : (
+                            features.riderLocationPinning && (
+                                <button
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setIsMapOpen(true);
+                                    }}
+                                    className="flex items-center gap-1 px-3 py-1.5 bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-500 border border-yellow-500/20 rounded-lg transition-all text-[9px] font-black uppercase tracking-wider whitespace-nowrap cursor-pointer shrink-0"
+                                    title="Pin GPS Location"
+                                >
+                                    <MapPin className="size-3" />
+                                    Pin GPS
+                                </button>
+                            )
                         )}
                     </div>
                 )}
                 {(order.deliveryMethod === 'delivery') && order.coordinates && !(order.shippingAddress || order.contactInfo?.address) && (
-                    <div className="flex items-center gap-3 mt-3 p-3 bg-blue-500/5 border border-blue-500/20 rounded-xl">
+                    <div 
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex items-center gap-3 mt-3 p-3 bg-blue-500/5 border border-blue-500/20 rounded-xl"
+                    >
                         <Navigation className="size-4 text-blue-500" />
                         <span className="text-[10px] text-blue-500 font-bold uppercase tracking-wider flex-1">GPS Location Available</span>
-                        <button
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                window.open(`https://www.google.com/maps/dir/?api=1&destination=${order.coordinates!.lat},${order.coordinates!.lng}`, '_blank');
-                            }}
-                            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-all text-[9px] font-black uppercase tracking-wider whitespace-nowrap cursor-pointer"
-                        >
-                            <Navigation className="size-3" />
-                            Get Directions
-                        </button>
+                        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                            <button
+                                onClick={() => {
+                                    window.open(`https://www.google.com/maps/dir/?api=1&destination=${order.coordinates!.lat},${order.coordinates!.lng}`, '_blank');
+                                }}
+                                className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-all text-[9px] font-black uppercase tracking-wider whitespace-nowrap cursor-pointer"
+                            >
+                                <Navigation className="size-3" />
+                                Get Directions
+                            </button>
+                            {features.riderLocationPinning && (
+                                <button
+                                    onClick={() => setIsMapOpen(true)}
+                                    className="p-1.5 bg-surface-lighter hover:bg-surface-light border border-border-subtle text-text-muted hover:text-text-main rounded-lg transition-all cursor-pointer flex items-center justify-center"
+                                    title="Re-pin GPS Location"
+                                >
+                                    <MapPin className="size-3 text-primary" />
+                                </button>
+                            )}
+                        </div>
                     </div>
                 )}
             </div>
@@ -464,6 +516,21 @@ export const DispatchOrderCard = memo(({
                     order={order}
                     onClose={() => setIsDetailModalOpen(false)}
                     onToggleItemServed={onToggleItemServed}
+                    onUpdateCustomerLocation={onUpdateCustomerLocation}
+                />
+            )}
+
+            {isMapOpen && (
+                <LocationPickerModal
+                    isOpen={isMapOpen}
+                    onClose={() => setIsMapOpen(false)}
+                    initialCoords={order.coordinates}
+                    onConfirm={async (coords) => {
+                        if (onUpdateCustomerLocation) {
+                            const phone = order.contactInfo?.phone || (order.contactInfo as any)?.phoneNumber;
+                            await onUpdateCustomerLocation(order.id, order.uid, phone, coords);
+                        }
+                    }}
                 />
             )}
         </div>
@@ -480,6 +547,9 @@ export const DispatchOrderCard = memo(({
         if (prev.order.paymentStatus !== next.order.paymentStatus) return false;
         if (prev.order.riderPaymentStatus !== next.order.riderPaymentStatus) return false;
         
+        // Check if coordinates changed
+        if (JSON.stringify(prev.order.coordinates) !== JSON.stringify(next.order.coordinates)) return false;
+
         // CRITICAL FIX: Check if items changed (e.g. servedQuantity, isServed)
         if (JSON.stringify(prev.order.items) !== JSON.stringify(next.order.items)) return false;
         
