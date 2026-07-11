@@ -25,10 +25,56 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
 
 
 
-        const { isLocalFirst, localServerUrl, isServerOnline, isMongoLocalEnabled } = useLocalServerStore.getState();
+        const { isLocalFirst, localServerUrl, isServerOnline, isMongoLocalEnabled, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
         let orders: any[] = [];
 
-        if (isMongoLocalEnabled) {
+        if (isSqliteLocalEnabled) {
+            try {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+                const rows = await sqliteService.query('SELECT data FROM orders');
+                const localOrders = rows.map((r: any) => JSON.parse(r.data));
+
+                orders = localOrders.filter((o: any) => {
+                    if (branchId && branchId !== 'all') {
+                        if (o.branchId !== branchId) return false;
+                    }
+                    if (businessDate) {
+                        if (o.businessDate === businessDate) return true;
+                    }
+                    // Optional Fallback: collect legacy orders (without a businessDate) that fall in the timestamp range.
+                    if (!o.businessDate && o.createdAt) {
+                        const t = new Date(o.createdAt).getTime();
+                        return t >= startTime.getTime() && t <= endTime.getTime();
+                    }
+                    return false;
+                });
+
+                // Normalize SQLite orders to Firestore POJO format so aggregation functions don't crash
+                const normalizeDate = (val: any) => {
+                    if (!val) return val;
+                    if (typeof val === 'object' && typeof val.toDate === 'function') return val;
+                    const d = new Date(val);
+                    if (isNaN(d.getTime())) return val;
+                    return {
+                        seconds: Math.floor(d.getTime() / 1000),
+                        nanoseconds: 0,
+                        toDate: () => d
+                    };
+                };
+
+                orders = orders.map(o => ({
+                    ...o,
+                    createdAt: normalizeDate(o.createdAt),
+                    updatedAt: normalizeDate(o.updatedAt),
+                    sessionStartDate: normalizeDate(o.sessionStartDate),
+                    _source: 'sqlite_local'
+                }));
+            } catch (err) {
+                console.error('Failed to fetch orders from local SQLite:', err);
+                throw err;
+            }
+        } else if (isMongoLocalEnabled) {
             try {
                 let url = `${localServerUrl}/api/orders?limit=2000`;
                 if (branchId && branchId !== 'all') {
@@ -383,7 +429,33 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
 
         // 4. Save to Vault (Overwrite)
         if (saveToVault) {
-            if (isMongoLocalEnabled) {
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const now = new Date().toISOString();
+                    let syncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+
+                    if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                        try {
+                            const vaultRef = doc(db, 'analytics_vault', effectiveVaultKey);
+                            await setDoc(vaultRef, data);
+                            syncStatus = 'synced';
+                        } catch (firebaseErr) {
+                            console.error('Failed to save analytics vault to Firebase, saving locally as pending:', firebaseErr);
+                            // syncStatus remains 'pending'
+                        }
+                    }
+
+                    await sqliteService.run(
+                        'INSERT INTO analyticsvaults (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [effectiveVaultKey, JSON.stringify(data), now, syncStatus]
+                    );
+                } catch (err) {
+                    console.error('Failed to save report to local SQLite:', err);
+                    throw err;
+                }
+            } else if (isMongoLocalEnabled) {
                 try {
                     const { localServerUrl } = useLocalServerStore.getState();
                     const res = await fetch(`${localServerUrl}/api/analytics_vault/${effectiveVaultKey}`, {

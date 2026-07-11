@@ -35,15 +35,22 @@ export function getExpectedBusinessDate(resetTimeStr: string): string {
 }
 
 export function useAutoBusinessDate() {
-    const { activeBranchId, businessId } = useAuth();
+    const { activeBranchId, businessId, loading } = useAuth();
     const { settings } = useConfig();
     const isRunningRef = useRef(false);
 
     useEffect(() => {
-        if (!settings) return;
+        if (!settings || loading) return;
 
         const checkAndTriggerTransition = async () => {
             if (isRunningRef.current) return;
+
+            // Guard: Ensure settings are fully matched with activeBranchId/businessId to avoid mount race conditions
+            if (activeBranchId && activeBranchId !== 'all') {
+                if ((settings as any)?.id !== activeBranchId) return;
+            } else if (businessId) {
+                if ((settings as any)?.id !== businessId && (settings as any)?.businessId !== businessId) return;
+            }
 
             const typedSettings = settings as NonNullable<typeof settings> & {
                 businessDateMode?: 'manual' | 'auto';
@@ -128,7 +135,7 @@ export function useAutoBusinessDate() {
                         businessDate: expectedDate,
                         updatedAt: now
                     };
-                    const docId = businessId || 'default';
+                    const docId = (settings as any)?.businessId || businessId || 'default';
                     await sqliteService.run(
                         'INSERT INTO restaurantsettings (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
                         [docId, JSON.stringify(settingsPayload), now, syncStatus]
@@ -182,7 +189,7 @@ export function useAutoBusinessDate() {
 
                 } else if (isMongoLocalEnabled) {
                     const now = new Date().toISOString();
-                    const docId = businessId || 'default';
+                    const docId = (settings as any)?.businessId || businessId || 'default';
 
                     if (isAllBranches) {
                         await fetch(`${localServerUrl}/api/restaurant_settings/${docId}`, {
@@ -307,5 +314,5 @@ export function useAutoBusinessDate() {
         return () => {
             clearInterval(intervalId);
         };
-    }, [settings, activeBranchId, businessId]);
+    }, [settings, activeBranchId, businessId, loading]);
 }

@@ -2384,6 +2384,17 @@ app.get('/api/branches', async (req, res) => {
     }
 });
 
+app.get('/api/branches/:id', async (req, res) => {
+    try {
+        const branch = await Branch.findOne({ id: req.params.id });
+        if (!branch) return res.status(404).json({ success: false, error: 'Branch not found' });
+        res.json({ success: true, data: branch });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+
 app.post('/api/branches', async (req, res) => {
     try {
         const data = req.body;
