@@ -1,31 +1,33 @@
 const admin = require('firebase-admin');
-const Order = require('./models/Order');
-const Inventory = require('./models/Inventory');
-const InventoryHistory = require('./models/InventoryHistory');
-const DeletionLog = require('./models/DeletionLog');
-const Product = require('./models/Product');
-const Category = require('./models/Category');
-const Deal = require('./models/Deal');
-const Table = require('./models/Table');
-const Expense = require('./models/Expense');
-const Supplier = require('./models/Supplier');
-const SupplierTransaction = require('./models/SupplierTransaction');
-const Admin = require('./models/Admin');
-const StaffAttendance = require('./models/StaffAttendance');
-const FinanceAccount = require('./models/FinanceAccount');
-const FinanceTransaction = require('./models/FinanceTransaction');
-const Shift = require('./models/Shift');
-const ReceiptSetting = require('./models/ReceiptSetting');
-const Branch = require('./models/Branch');
-const Counter = require('./models/Counter');
-const Coupon = require('./models/Coupon');
-const KitchenSection = require('./models/KitchenSection');
-const ClientConfig = require('./models/ClientConfig');
-const RestaurantSetting = require('./models/RestaurantSetting');
-const SecurityConfig = require('./models/SecurityConfig');
-const LedgerSettlement = require('./models/LedgerSettlement');
-const WalletLog = require('./models/WalletLog');
-const AnalyticsVault = require('./models/AnalyticsVault');
+const { getModel } = require('./utils/dbAdapter');
+
+const Order = getModel('Order');
+const Inventory = getModel('Inventory');
+const InventoryHistory = getModel('InventoryHistory');
+const DeletionLog = getModel('DeletionLog');
+const Product = getModel('Product');
+const Category = getModel('Category');
+const Deal = getModel('Deal');
+const Table = getModel('Table');
+const Expense = getModel('Expense');
+const Supplier = getModel('Supplier');
+const SupplierTransaction = getModel('SupplierTransaction');
+const Admin = getModel('Admin');
+const StaffAttendance = getModel('StaffAttendance');
+const FinanceAccount = getModel('FinanceAccount');
+const FinanceTransaction = getModel('FinanceTransaction');
+const Shift = getModel('Shift');
+const ReceiptSetting = getModel('ReceiptSetting');
+const Branch = getModel('Branch');
+const Counter = getModel('Counter');
+const Coupon = getModel('Coupon');
+const KitchenSection = getModel('KitchenSection');
+const ClientConfig = getModel('ClientConfig');
+const RestaurantSetting = getModel('RestaurantSetting');
+const SecurityConfig = getModel('SecurityConfig');
+const LedgerSettlement = getModel('LedgerSettlement');
+const WalletLog = getModel('WalletLog');
+const AnalyticsVault = getModel('AnalyticsVault');
 const fs = require('fs');
 const path = require('path');
 
@@ -711,6 +713,111 @@ const startCloudToLocalSync = async () => {
   }
 };
 
+const syncSqliteToCloud = async () => {
+  if (!syncEnabled || !db) return;
+  
+  let sqliteDb;
+  try {
+    const { getSqliteDb } = require('./utils/sqliteDb');
+    sqliteDb = getSqliteDb();
+  } catch (e) {
+    return; // SQLite not initialized yet
+  }
+
+  // Table to Firestore collection mappings
+  const syncMappings = [
+    { table: 'deletionlogs', coll: 'deletions', isDeletion: true },
+    { table: 'orders', coll: 'orders' },
+    { table: 'inventories', coll: 'inventory' },
+    { table: 'inventoryhistories', coll: 'inventory_history' },
+    { table: 'products', coll: 'products' },
+    { table: 'categories', coll: 'categories' },
+    { table: 'deals', coll: 'deals' },
+    { table: 'tables', coll: 'tables' },
+    { table: 'expenses', coll: 'expenses' },
+    { table: 'suppliers', coll: 'suppliers' },
+    { table: 'suppliertransactions', coll: 'supplier_transactions' },
+    { table: 'admins', coll: 'admins' },
+    { table: 'staffattendances', coll: 'staff_attendance' },
+    { table: 'financeaccounts', coll: 'finance_accounts' },
+    { table: 'financetransactions', coll: 'finance_transactions' },
+    { table: 'shifts', coll: 'shifts' },
+    { table: 'cashsettlements', coll: 'cash_settlements' },
+    { table: 'walletlogs', coll: 'wallet_logs' },
+    { table: 'customers', coll: 'customers' },
+    { table: 'deliverypartners', coll: 'delivery-partners' },
+    { table: 'receiptsettings', coll: 'receiptSettings' },
+    { table: 'branches', coll: 'branches' },
+    { table: 'counters', coll: 'branch_counters' },
+    { table: 'coupons', coll: 'coupons' },
+    { table: 'kitchensections', coll: 'kitchen_sections' },
+    { table: 'clientconfigs', coll: 'clientConfigs' },
+    { table: 'restaurantsettings', coll: 'restaurantSettings' },
+    { table: 'securityconfigs', coll: 'securityConfigs' },
+    { table: 'ledgersettlements', coll: 'ledger_settlements' },
+    { table: 'analyticsvaults', coll: 'analytics_vault' }
+  ];
+
+  for (const mapping of syncMappings) {
+    try {
+      if (mapping.isDeletion) {
+        const rows = await sqliteDb.all(`SELECT * FROM deletionlogs WHERE syncStatus = 'pending' LIMIT 10`);
+        for (const row of rows) {
+          const logData = JSON.parse(row.data);
+          console.log(`🗑️ Syncing SQLite deletion for ${logData.collectionName}/${logData.itemId}...`);
+          try {
+            await db.collection(logData.collectionName).doc(logData.itemId).delete();
+            await sqliteDb.run(`UPDATE deletionlogs SET syncStatus = 'synced' WHERE id = ?`, [row.id]);
+            console.log(`✅ Deleted from Cloud (SQLite path): ${logData.collectionName}/${logData.itemId}`);
+          } catch (error) {
+            if (error.code === 5 || error.message.includes('NOT_FOUND')) {
+              await sqliteDb.run(`UPDATE deletionlogs SET syncStatus = 'synced' WHERE id = ?`, [row.id]);
+            } else {
+              throw error;
+            }
+          }
+        }
+        continue;
+      }
+
+      const rows = await sqliteDb.all(
+        `SELECT * FROM ${mapping.table} WHERE syncStatus = 'pending' LIMIT 10`
+      );
+      if (rows.length === 0) continue;
+
+      for (const row of rows) {
+        const id = row.id;
+        const dataObj = JSON.parse(row.data);
+
+        // Remove local/mongo fields
+        delete dataObj._id;
+        delete dataObj.__v;
+        delete dataObj.isSynced;
+
+        if (mapping.table === 'products' && dataObj.name && !dataObj.title) {
+          dataObj.title = dataObj.name;
+        }
+        if (mapping.table === 'walletlogs' && dataObj.timestamp) {
+          dataObj.timestamp = new Date(dataObj.timestamp);
+        }
+
+        await db.collection(mapping.coll).doc(id).set({
+          ...dataObj,
+          syncedAt: admin.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+
+        await sqliteDb.run(
+          `UPDATE ${mapping.table} SET syncStatus = 'synced' WHERE id = ?`,
+          [id]
+        );
+        console.log(`✅ Synced SQLite ${mapping.table} record: ${id}`);
+      }
+    } catch (err) {
+      console.error(`❌ SQLite Sync Error for ${mapping.table}:`, err.message);
+    }
+  }
+};
+
 const startSyncEngine = () => {
   console.log('⚡ Sync Engine Monitor Started...');
   
@@ -721,34 +828,38 @@ const startSyncEngine = () => {
   }
 
   setInterval(async () => {
-    await syncOrdersToCloud();
-    await syncInventoryToCloud();
-    await syncHistoryToCloud();
-    await syncProductsToCloud();
-    await syncCategoriesToCloud();
-    await syncDealsToCloud();
-    await syncTablesToCloud();
-    await syncExpensesToCloud();
-    await syncSuppliersToCloud();
-    await syncSupplierTransactionsToCloud();
-    await syncStaffToCloud();
-    await syncAttendanceToCloud();
-    await syncFinanceAccountsToCloud();
-    await syncFinanceTransactionsToCloud();
-    await syncShiftsToCloud();
-    await syncReceiptSettingsToCloud();
-    // Phase 1: New collections
-    await syncBranchesToCloud();
-    await syncBranchCountersToCloud();
-    await syncCouponsToCloud();
-    await syncKitchenSectionsToCloud();
-    await syncClientConfigsToCloud();
-    await syncRestaurantSettingsToCloud();
-    await syncSecurityConfigsToCloud();
-    await syncLedgerSettlementsToCloud();
-    await syncWalletLogsToCloud();
-    await syncAnalyticsVaultToCloud();
-    await processDeletions();
+    const dbType = process.env.DATABASE_TYPE || 'mongodb';
+    if (dbType === 'sqlite') {
+      await syncSqliteToCloud();
+    } else {
+      await syncOrdersToCloud();
+      await syncInventoryToCloud();
+      await syncHistoryToCloud();
+      await syncProductsToCloud();
+      await syncCategoriesToCloud();
+      await syncDealsToCloud();
+      await syncTablesToCloud();
+      await syncExpensesToCloud();
+      await syncSuppliersToCloud();
+      await syncSupplierTransactionsToCloud();
+      await syncStaffToCloud();
+      await syncAttendanceToCloud();
+      await syncFinanceAccountsToCloud();
+      await syncFinanceTransactionsToCloud();
+      await syncShiftsToCloud();
+      await syncReceiptSettingsToCloud();
+      await syncBranchesToCloud();
+      await syncBranchCountersToCloud();
+      await syncCouponsToCloud();
+      await syncKitchenSectionsToCloud();
+      await syncClientConfigsToCloud();
+      await syncRestaurantSettingsToCloud();
+      await syncSecurityConfigsToCloud();
+      await syncLedgerSettlementsToCloud();
+      await syncWalletLogsToCloud();
+      await syncAnalyticsVaultToCloud();
+      await processDeletions();
+    }
   }, 10000); // 10 seconds interval
 };
 

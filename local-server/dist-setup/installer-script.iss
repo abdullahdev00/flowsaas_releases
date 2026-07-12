@@ -26,6 +26,7 @@ Source: "D:\hafizsons\local-server\dist-setup\TechDineService.exe"; DestDir: "{a
 Source: "D:\hafizsons\local-server\dist-setup\.env"; DestDir: "{app}"; Flags: ignoreversion
 Source: "D:\hafizsons\local-server\RawPrinterHelper.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "D:\hafizsons\local-server\public\*"; DestDir: "{app}\public"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "D:\hafizsons\local-server\node_modules\sqlite3\build\Release\node_sqlite3.node"; DestDir: "{app}\node_modules\sqlite3\build\Release"; Flags: ignoreversion
 
 [Run]
 ; Remove old service just in case

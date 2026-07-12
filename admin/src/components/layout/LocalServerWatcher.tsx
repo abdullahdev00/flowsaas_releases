@@ -48,7 +48,8 @@ export default function LocalServerWatcher() {
         autoSync,
         setBroadcastedIp, setLastBroadcastTime, setDetectedInterface, setDetectedIps,
         deviceRole, isLocalFirst,
-        printBridgeIp, isPrintBridgeEnabled, setPrintBridgeOnline
+        printBridgeIp, isPrintBridgeEnabled, setPrintBridgeOnline,
+        databaseType
     } = useLocalServerStore();
     const activeLocalIp = isMongoLocalEnabled 
         ? (mongoIp || 'localhost')
@@ -256,7 +257,7 @@ export default function LocalServerWatcher() {
                     const targetIp = (localServerIp === 'localhost' || localServerIp === '127.0.0.1')
                         ? 'localhost'
                         : localServerIp;
-                    const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId || ''}`, { signal: controller.signal });
+                    const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId || ''}&databaseType=${databaseType}`, { signal: controller.signal });
                     clearTimeout(timeoutId);
                     if (res.ok) {
                         serverReachable = true;
@@ -283,12 +284,12 @@ export default function LocalServerWatcher() {
                     const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1')
                         ? 'localhost'
                         : mongoIp;
-                    const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId || ''}`, { signal: controller.signal });
+                    const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId || ''}&databaseType=${databaseType}`, { signal: controller.signal });
                     clearTimeout(timeoutId);
                     if (res.ok) {
                         serverReachable = true;
                         const data = await res.json();
-                        const mongoConnected = data.mongo === 'connected';
+                        const mongoConnected = data.mongo === 'connected' || data.mongo === 'connected (sqlite)';
                         setMongoOnline(mongoConnected);
                         if (mongoConnected) {
                             setStatus('synced');

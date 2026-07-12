@@ -93,7 +93,9 @@ export default function LocalServerConfigModal({
         isSqliteCloudSyncEnabled,
         setSqliteCloudSyncEnabled,
         connectionMode,
-        setConnectionMode
+        setConnectionMode,
+        databaseType,
+        setDatabaseType
     } = useLocalServerStore();
     const { features } = useConfig();
     const [showSyncViewer, setShowSyncViewer] = useState(false);
@@ -120,7 +122,7 @@ export default function LocalServerConfigModal({
             const fetchActiveTunnel = async () => {
                 const targetIp = tempMongoIp || mongoIp || tempIp || 'localhost';
                 try {
-                    const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId}`, { signal: AbortSignal.timeout(1500) });
+                    const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId}&databaseType=${databaseType}`, { signal: AbortSignal.timeout(1500) });
                     if (res.ok) {
                         const data = await res.json();
                         if (data.tunnelUrl) {
@@ -152,6 +154,11 @@ export default function LocalServerConfigModal({
     const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
     const [isRestoring, setIsRestoring] = useState(false);
     const restoreFileInputRef = useRef<HTMLInputElement | null>(null);
+
+    const [localServerRestoreFile, setLocalServerRestoreFile] = useState<File | null>(null);
+    const [showLocalServerRestoreConfirm, setShowLocalServerRestoreConfirm] = useState(false);
+    const [isLocalServerRestoring, setIsLocalServerRestoring] = useState(false);
+    const localServerRestoreFileInputRef = useRef<HTMLInputElement | null>(null);
 
     const [showSqliteBackupOptions, setShowSqliteBackupOptions] = useState(false);
     const [backupLoadingState, setBackupLoadingState] = useState<'download' | 'share' | null>(null);
@@ -272,6 +279,49 @@ export default function LocalServerConfigModal({
                 message: err.message || 'Could not restore database file.',
                 type: 'error'
             });
+        }
+    };
+
+    const handleLocalServerRestoreFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files && e.target.files.length > 0) {
+            setLocalServerRestoreFile(e.target.files[0]);
+            setShowLocalServerRestoreConfirm(true);
+        }
+    };
+
+    const handleLocalServerConfirmRestore = async () => {
+        if (!localServerRestoreFile) return;
+        setIsLocalServerRestoring(true);
+        const targetIp = tempMongoIp || mongoIp || 'localhost';
+        try {
+            const res = await fetch(`http://${targetIp}:3001/api/system/db/restore`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/octet-stream' },
+                body: localServerRestoreFile
+            });
+            if (res.ok) {
+                addNotification({
+                    title: 'Local Server Restored! 🎉',
+                    message: 'SQLite database restored successfully on the local server.',
+                    type: 'success'
+                });
+                setShowLocalServerRestoreConfirm(false);
+                setLocalServerRestoreFile(null);
+            } else {
+                const data = await res.json();
+                throw new Error(data.error || 'Server rejected the database restore.');
+            }
+        } catch (err: any) {
+            addNotification({
+                title: 'Restore Failed ❌',
+                message: err.message || 'Could not restore local server database.',
+                type: 'error'
+            });
+        } finally {
+            setIsLocalServerRestoring(false);
+            if (localServerRestoreFileInputRef.current) {
+                localServerRestoreFileInputRef.current.value = '';
+            }
         }
     };
 
@@ -1241,10 +1291,10 @@ export default function LocalServerConfigModal({
                         {/* Mode Cards - Compact Style */}
                         <div className="grid gap-2">
                             {/* 1. Dedicated MongoDB Mode */}
-                            <div className={`p-3 rounded-2xl border transition-all ${isMongoLocalEnabled ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
+                            <div className={`p-3 rounded-2xl border transition-all ${isMongoLocalEnabled && databaseType === 'mongodb' ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">
-                                        <div className={`size-8 rounded-xl flex items-center justify-center ${isMongoLocalEnabled ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'}`}>
+                                        <div className={`size-8 rounded-xl flex items-center justify-center ${isMongoLocalEnabled && databaseType === 'mongodb' ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'}`}>
                                             <Database size={16} />
                                         </div>
                                         <div>
@@ -1257,18 +1307,30 @@ export default function LocalServerConfigModal({
                                     </div>
                                     <button
                                         disabled={!!features.lockProtocolMode || features.mongoProtocolAllowed === false}
-                                        onClick={() => setMongoLocalEnabled(!isMongoLocalEnabled)}
+                                        onClick={() => {
+                                            const isActive = isMongoLocalEnabled && databaseType === 'mongodb';
+                                            if (isActive) {
+                                                setMongoLocalEnabled(false);
+                                            } else {
+                                                setMongoLocalEnabled(true);
+                                                setDatabaseType('mongodb');
+                                                setSqliteLocalEnabled(false);
+                                                setLocalServerEnabled(false);
+                                                setPrintBridgeEnabled(false);
+                                                handleModeToggle(true);
+                                            }
+                                        }}
                                         className={`relative w-8 h-4 rounded-full transition-all ${
                                             features.lockProtocolMode || features.mongoProtocolAllowed === false
                                                 ? 'opacity-40 cursor-not-allowed'
                                                 : 'cursor-pointer active:scale-95'
-                                        } ${isMongoLocalEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                        } ${isMongoLocalEnabled && databaseType === 'mongodb' ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
                                     >
-                                        <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isMongoLocalEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
+                                        <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isMongoLocalEnabled && databaseType === 'mongodb' ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
                                     </button>
                                 </div>
 
-                                {isMongoLocalEnabled && (
+                                {isMongoLocalEnabled && databaseType === 'mongodb' && (
                                     <>
                                         <div className="mt-3 pl-11 flex items-center gap-2">
                                             <div className="flex-1 space-y-1">
@@ -1451,6 +1513,176 @@ export default function LocalServerConfigModal({
                                     </>
                                 )}
                             </div>
+
+                            {/* 1.1 Dedicated SQLite Local Server Mode */}
+                            <div className={`p-3 rounded-2xl border transition-all ${isMongoLocalEnabled && databaseType === 'sqlite' ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <div className={`size-8 rounded-xl flex items-center justify-center ${isMongoLocalEnabled && databaseType === 'sqlite' ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'}`}>
+                                            <Database size={16} />
+                                        </div>
+                                        <div>
+                                            <div className="flex items-center gap-1.5">
+                                                <h4 className="text-xs font-black uppercase tracking-tight text-text-main">SQLite Local Server</h4>
+                                            </div>
+                                            <p className="text-[9px] font-medium text-text-muted">Local Server SQLite Database Integration</p>
+                                        </div>
+                                    </div>
+                                    <button
+                                        disabled={!!features.lockProtocolMode}
+                                        onClick={() => {
+                                            const isActive = isMongoLocalEnabled && databaseType === 'sqlite';
+                                            if (isActive) {
+                                                setMongoLocalEnabled(false);
+                                            } else {
+                                                setMongoLocalEnabled(true);
+                                                setDatabaseType('sqlite');
+                                                setSqliteLocalEnabled(false);
+                                                setLocalServerEnabled(false);
+                                                setPrintBridgeEnabled(false);
+                                                handleModeToggle(true);
+                                            }
+                                        }}
+                                        className={`relative w-8 h-4 rounded-full transition-all ${
+                                            features.lockProtocolMode
+                                                ? 'opacity-40 cursor-not-allowed'
+                                                : 'cursor-pointer active:scale-95'
+                                        } ${isMongoLocalEnabled && databaseType === 'sqlite' ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                    >
+                                        <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isMongoLocalEnabled && databaseType === 'sqlite' ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
+                                    </button>
+                                </div>
+
+                                {isMongoLocalEnabled && databaseType === 'sqlite' && (
+                                    <>
+                                        <div className="mt-3 pl-11 flex items-center gap-2">
+                                             <div className="flex-1 space-y-1">
+                                                <div className="bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2 group/input">
+                                                    <Monitor size={10} className="text-text-muted" />
+                                                    <input
+                                                        type="text"
+                                                        value={tempMongoIp}
+                                                        onChange={(e) => setTempMongoIp(e.target.value)}
+                                                        className="bg-transparent border-none outline-none text-[10px] font-mono font-bold text-text-main w-full"
+                                                        placeholder="localhost"
+                                                    />
+                                                    <button 
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const isLinked = isLocalServerOnline || isMongoOnline;
+                                                            setQrMode(isLinked ? 'show' : 'scan');
+                                                            setShowQrConnector(true);
+                                                        }}
+                                                        className="p-1.5 rounded-lg hover:bg-primary/10 text-text-muted hover:text-primary transition-all cursor-pointer"
+                                                        title="Connect via QR"
+                                                    >
+                                                        <QrCode size={14} />
+                                                    </button>
+                                                </div>
+                                             </div>
+                                             <button
+                                                disabled={isValidatingMongo}
+                                                onClick={async () => {
+                                                    setIsValidatingMongo(true);
+                                                    const targetIp = tempMongoIp || 'localhost';
+                                                    try {
+                                                        const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId}&databaseType=sqlite`, { signal: AbortSignal.timeout(3000) });
+                                                        if (res.ok) {
+                                                            setMongoIp(targetIp);
+                                                            setMongoOnline(true);
+                                                            addNotification({ title: 'Protocol Linked', message: `Connected to SQLite Local Server at ${targetIp}`, type: 'success' });
+                                                        } else {
+                                                            throw new Error();
+                                                        }
+                                                    } catch (e) {
+                                                        setMongoIp(targetIp);
+                                                        setMongoOnline(false);
+                                                        addNotification({ title: 'Link Failed', message: `Could not reach ${targetIp}. Check if server is running.`, type: 'error' });
+                                                    } finally {
+                                                        setIsValidatingMongo(false);
+                                                    }
+                                                }}
+                                                title="Validate and Save"
+                                                className={`px-3 py-1.5 bg-primary text-black text-[9px] font-black uppercase rounded-lg hover:scale-105 active:scale-95 transition-all flex items-center gap-2 ${isValidatingMongo ? 'opacity-70' : ''}`}
+                                             >
+                                                {isValidatingMongo ? <RefreshCcw size={10} className="animate-spin" /> : null}
+                                                {isValidatingMongo ? 'Checking...' : 'Save'}
+                                             </button>
+                                         </div>
+                                         <div className="mt-2 pl-11">
+                                             <p className="text-[7px] text-text-muted font-bold uppercase tracking-widest leading-relaxed">
+                                                 {tempMongoIp === 'localhost' || !tempMongoIp 
+                                                     ? (selectedQrIp 
+                                                         ? <>Local Server IP: <span className="text-primary">{selectedQrIp}</span></>
+                                                         : 'Connect via Machine IP')
+                                                     : <>Connected to <span className="text-primary">{tempMongoIp}</span></>}
+                                             </p>
+                                         </div>
+                                         <div className="mt-3 pl-11 flex items-center justify-between border-t border-border-subtle/30 pt-3">
+                                             <div>
+                                                 <h5 className="text-[10px] font-black uppercase tracking-wider text-text-main flex items-center gap-1.5">
+                                                     Connection Mode
+                                                 </h5>
+                                                 <p className="text-[8px] font-medium text-text-muted mt-0.5">
+                                                     Choose Direct IP or Remote Tunnel
+                                                 </p>
+                                             </div>
+                                             <button
+                                                 type="button"
+                                                 onClick={() => setConnectionMode(connectionMode === 'tunnel' ? 'direct' : 'tunnel')}
+                                                 className={`px-3 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer border flex items-center gap-1.5 hover:scale-[1.02] active:scale-[0.98] ${
+                                                     connectionMode === 'tunnel'
+                                                         ? 'bg-primary/20 text-primary border-primary/30'
+                                                         : 'bg-green-500/10 text-green-500 border-green-500/20'
+                                                 }`}
+                                             >
+                                                 {connectionMode === 'tunnel' ? (
+                                                     <>
+                                                         <Cloud size={12} />
+                                                         Remote Tunnel
+                                                     </>
+                                                 ) : (
+                                                     <>
+                                                         <Zap size={12} />
+                                                         Direct LAN
+                                                     </>
+                                                 )}
+                                             </button>
+                                         </div>
+
+                                         <div className="mt-4 pl-11 border-t border-border-subtle/30 pt-3 grid grid-cols-2 gap-2">
+                                             <button
+                                                 type="button"
+                                                 onClick={() => {
+                                                     const targetIp = tempMongoIp || mongoIp || 'localhost';
+                                                     window.open(`http://${targetIp}:3001/api/system/db/download`, '_blank');
+                                                 }}
+                                                 className="px-3 py-2 bg-primary/15 hover:bg-primary/25 border border-primary/20 text-primary text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
+                                             >
+                                                 <DatabaseBackup size={12} />
+                                                 Download / Share
+                                             </button>
+
+                                             <button
+                                                 type="button"
+                                                 onClick={() => localServerRestoreFileInputRef.current?.click()}
+                                                 className="px-3 py-2 bg-primary/15 hover:bg-primary/25 border border-primary/20 text-primary text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
+                                             >
+                                                 <DatabaseBackup size={12} className="rotate-180" />
+                                                 Restore (.db)
+                                             </button>
+                                         </div>
+
+                                         <input
+                                             type="file"
+                                             ref={localServerRestoreFileInputRef}
+                                             onChange={handleLocalServerRestoreFileChange}
+                                             accept=".db"
+                                             className="hidden"
+                                         />
+                                     </>
+                                 )}
+                             </div>
 
                             {/* 1.5 Dedicated SQLite Embedded Mode */}
                             <div className={`p-3 rounded-2xl border transition-all ${isSqliteLocalEnabled ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
@@ -2192,6 +2424,24 @@ export default function LocalServerConfigModal({
                  confirmText={isRestoring ? "Restoring..." : "Restore"}
                  variant="danger"
              />
+
+             {/* Local Server SQLite Restore Confirmation Modal */}
+             <ConfirmationModal
+                  isOpen={showLocalServerRestoreConfirm}
+                  onClose={() => {
+                      setShowLocalServerRestoreConfirm(false);
+                      setLocalServerRestoreFile(null);
+                      if (localServerRestoreFileInputRef.current) {
+                          localServerRestoreFileInputRef.current.value = '';
+                      }
+                  }}
+                  onConfirm={handleLocalServerConfirmRestore}
+                  title="Restore SQLite Database on Local Server?"
+                  message="Are you sure you want to restore the SQLite database ON THE LOCAL SERVER? This will overwrite all data on the server with this backup file."
+                  confirmText={isLocalServerRestoring ? "Restoring..." : "Restore Server DB"}
+                  variant="danger"
+                  isLoading={isLocalServerRestoring}
+              />
 
             {/* Cloud Restore Confirmation Modal */}
             <ConfirmationModal

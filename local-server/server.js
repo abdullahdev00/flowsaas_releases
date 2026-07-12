@@ -262,36 +262,39 @@ let PORT = process.env.PORT || 3001;
 let MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/techdine_local';
 
 
-const Order = require('./models/Order');
-const Counter = require('./models/Counter');
-const Inventory = require('./models/Inventory');
-const InventoryHistory = require('./models/InventoryHistory');
-const Product = require('./models/Product');
-const Category = require('./models/Category');
-const Deal = require('./models/Deal');
-const Table = require('./models/Table');
-const DeletionLog = require('./models/DeletionLog');
-const Expense = require('./models/Expense');
-const Supplier = require('./models/Supplier');
-const SupplierTransaction = require('./models/SupplierTransaction');
-const Admin = require('./models/Admin');
-const StaffAttendance = require('./models/StaffAttendance');
-const FinanceAccount = require('./models/FinanceAccount');
-const FinanceTransaction = require('./models/FinanceTransaction');
-const Shift = require('./models/Shift');
-const CashSettlement = require('./models/CashSettlement');
-const WalletLog = require('./models/WalletLog');
-const Customer = require('./models/Customer');
-const DeliveryPartner = require('./models/DeliveryPartner');
-const ReceiptSetting = require('./models/ReceiptSetting');
-const Branch = require('./models/Branch');
-const Coupon = require('./models/Coupon');
-const KitchenSection = require('./models/KitchenSection');
-const LedgerSettlement = require('./models/LedgerSettlement');
-const ClientConfig = require('./models/ClientConfig');
-const RestaurantSetting = require('./models/RestaurantSetting');
-const SecurityConfig = require('./models/SecurityConfig');
-const AnalyticsVault = require('./models/AnalyticsVault');
+const { getModel } = require('./utils/dbAdapter');
+
+const Order = getModel('Order');
+const Counter = getModel('Counter');
+const Inventory = getModel('Inventory');
+const InventoryHistory = getModel('InventoryHistory');
+const Product = getModel('Product');
+const Category = getModel('Category');
+const Deal = getModel('Deal');
+const Table = getModel('Table');
+const DeletionLog = getModel('DeletionLog');
+const Expense = getModel('Expense');
+const Supplier = getModel('Supplier');
+const SupplierTransaction = getModel('SupplierTransaction');
+const Admin = getModel('Admin');
+const StaffAttendance = getModel('StaffAttendance');
+const FinanceAccount = getModel('FinanceAccount');
+const FinanceTransaction = getModel('FinanceTransaction');
+const Shift = getModel('Shift');
+const CashSettlement = getModel('CashSettlement');
+const WalletLog = getModel('WalletLog');
+const Customer = getModel('Customer');
+const DeliveryPartner = getModel('DeliveryPartner');
+const ReceiptSetting = getModel('ReceiptSetting');
+const Branch = getModel('Branch');
+const Coupon = getModel('Coupon');
+const KitchenSection = getModel('KitchenSection');
+const LedgerSettlement = getModel('LedgerSettlement');
+const ClientConfig = getModel('ClientConfig');
+const RestaurantSetting = getModel('RestaurantSetting');
+const SecurityConfig = getModel('SecurityConfig');
+const AnalyticsVault = getModel('AnalyticsVault');
+
 
 const app = express();
 
@@ -425,58 +428,131 @@ app.post('/api/system/start-mongo', (req, res) => {
     }
 });
 
-// MongoDB Connection
-if (!MONGO_URI) MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/techdine_local';
+// SQLite Local Server Database Download & Restore endpoints
+app.get('/api/system/db/download', (req, res) => {
+    try {
+        const dbPath = path.join(__dirname, 'flowsaas_pos_db.db');
+        if (!fs.existsSync(dbPath)) {
+            return res.status(404).json({ success: false, error: 'SQLite database file not found on local server.' });
+        }
+        res.download(dbPath, 'flowsaas_pos_db.db');
+    } catch (err) {
+        console.error('❌ Failed to download database:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
 
-if (MONGO_URI.includes('?')) {
-    if (!MONGO_URI.includes('retryWrites=')) MONGO_URI += '&retryWrites=false';
-    else MONGO_URI = MONGO_URI.replace(/retryWrites=[^&]*/, 'retryWrites=false');
-    
-    if (!MONGO_URI.includes('directConnection=')) MONGO_URI += '&directConnection=true';
-    else MONGO_URI = MONGO_URI.replace(/directConnection=[^&]*/, 'directConnection=true');
+app.post('/api/system/db/restore', express.raw({ type: 'application/octet-stream', limit: '150mb' }), async (req, res) => {
+    try {
+        const dbPath = path.join(__dirname, 'flowsaas_pos_db.db');
+        
+        if (!req.body || !Buffer.isBuffer(req.body) || req.body.length === 0) {
+            return res.status(400).json({ success: false, error: 'Empty database payload. Please upload a valid .db file.' });
+        }
+
+        console.log(`🔄 [Restore DB] Received binary payload of size: ${req.body.length} bytes.`);
+
+        // Close SQLite connection before writing to the file
+        const { getSqliteDb } = require('./utils/sqliteDb');
+        const dbInstance = getSqliteDb();
+        if (dbInstance) {
+            await dbInstance.close();
+            console.log('🔒 Closed active SQLite connection.');
+        }
+
+        // Backup existing database just in case
+        if (fs.existsSync(dbPath)) {
+            fs.copyFileSync(dbPath, dbPath + '.bak');
+        }
+
+        // Overwrite database file
+        fs.writeFileSync(dbPath, req.body);
+        console.log('💾 Overwrote flowsaas_pos_db.db with uploaded backup.');
+
+        // Re-initialize SQLite connection
+        const { initSqlite } = require('./utils/sqliteDb');
+        await initSqlite();
+        console.log('✅ SQLite connection re-initialized.');
+
+        res.json({ success: true, message: 'SQLite database restored successfully on local server.' });
+    } catch (err) {
+        console.error('❌ Failed to restore database:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// MongoDB / SQLite Connection
+const dbType = process.env.DATABASE_TYPE || 'mongodb';
+
+if (dbType === 'mongodb') {
+    if (!MONGO_URI) MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/techdine_local';
+
+    if (MONGO_URI.includes('?')) {
+        if (!MONGO_URI.includes('retryWrites=')) MONGO_URI += '&retryWrites=false';
+        else MONGO_URI = MONGO_URI.replace(/retryWrites=[^&]*/, 'retryWrites=false');
+        
+        if (!MONGO_URI.includes('directConnection=')) MONGO_URI += '&directConnection=true';
+        else MONGO_URI = MONGO_URI.replace(/directConnection=[^&]*/, 'directConnection=true');
+    } else {
+        MONGO_URI += '?retryWrites=false&directConnection=true';
+    }
+
+    console.log('🚀 Attempting to connect to MongoDB at: ' + MONGO_URI);
+
+    mongoose.connect(MONGO_URI, {
+      serverSelectionTimeoutMS: 5000,
+      retryWrites: false,
+      directConnection: true
+    })
+      .then(() => console.log('✅ Connected to Local MongoDB'))
+      .catch(err => {
+        console.error('❌ MongoDB Connection Error: ' + err.message);
+      });
 } else {
-    MONGO_URI += '?retryWrites=false&directConnection=true';
+    console.log('⚡ Running in SQLite database mode, skipping MongoDB connection.');
+    const { initSqlite } = require('./utils/sqliteDb');
+    initSqlite().catch(err => {
+        console.error('❌ SQLite startup initialization failed:', err.message);
+    });
 }
-
-console.log('🚀 Attempting to connect to MongoDB at: ' + MONGO_URI);
-
-mongoose.connect(MONGO_URI, {
-  serverSelectionTimeoutMS: 5000,
-  retryWrites: false,
-  directConnection: true
-})
-  .then(() => console.log('✅ Connected to Local MongoDB'))
-  .catch(err => {
-    console.error('❌ MongoDB Connection Error: ' + err.message);
-  });
 
 // Health Check Endpoint (polled by frontend LocalServerWatcher)
 app.get('/status', async (req, res) => {
-  const dbState = mongoose.connection.readyState;
-  const isDbConnected = dbState === 1 || dbState === 2;
+  const dbType = process.env.DATABASE_TYPE || 'mongodb';
+  const dbState = dbType === 'sqlite' ? 1 : mongoose.connection.readyState;
+  const isDbConnected = dbType === 'sqlite' ? true : (dbState === 1 || dbState === 2);
 
   // Handshake Logic
   const branchId = req.query.branchId;
-  if (branchId && branchId !== 'all') {
+  const clientDbType = req.query.databaseType; // e.g. 'sqlite'
+  
+  if ((branchId && branchId !== 'all') || (clientDbType && clientDbType !== dbType)) {
     const currentBranchId = process.env.BRANCH_ID;
-    if (branchId !== currentBranchId) {
-      console.log(`🤝 [Handshake] Setting active branch ID to: ${branchId}`);
-      process.env.BRANCH_ID = branchId;
+    const currentDbType = process.env.DATABASE_TYPE || 'mongodb';
+    
+    const targetBranchId = branchId && branchId !== 'all' ? branchId : (currentBranchId || '');
+    const targetDbType = clientDbType || currentDbType;
+    
+    if (targetBranchId !== currentBranchId || targetDbType !== currentDbType) {
+      console.log(`🤝 [Handshake] Updating active branch ID to: ${targetBranchId}, DB: ${targetDbType}`);
+      process.env.BRANCH_ID = targetBranchId;
+      process.env.DATABASE_TYPE = targetDbType;
       
       // Update .env file to persist across restarts
       try {
         const envPath = path.join(rootDir, '.env');
         const mongoUri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/techdine_local';
         const port = process.env.PORT || 3001;
-        const content = `MONGO_URI=${mongoUri}\nPORT=${port}\nBRANCH_ID=${branchId}`;
+        const content = `MONGO_URI=${mongoUri}\nPORT=${port}\nBRANCH_ID=${targetBranchId}\nDATABASE_TYPE=${targetDbType}`;
         fs.writeFileSync(envPath, content);
       } catch (err) {
-        console.warn('⚠️ [Handshake] Failed to write new branchId to .env:', err.message);
+        console.warn('⚠️ [Handshake] Failed to write new branchId/DATABASE_TYPE to .env:', err.message);
       }
     }
 
-    // Update local MongoDB Branch document if tunnel URL is active and not already synced
-    if (global.activeTunnelUrl && global.lastSyncedTunnelUrl !== global.activeTunnelUrl) {
+    // Update local Branch document (if tunnel URL is active and not already synced)
+    // Only attempts if database is active
+    if (isDbConnected && global.activeTunnelUrl && global.lastSyncedTunnelUrl !== global.activeTunnelUrl) {
       const { updateBranchTunnelUrl } = require('./syncEngine');
       if (typeof updateBranchTunnelUrl === 'function') {
         updateBranchTunnelUrl(global.activeTunnelUrl)
@@ -491,12 +567,13 @@ app.get('/status', async (req, res) => {
   res.json({
     success: true,
     server: 'online',
-    mongo: isDbConnected ? 'connected' : 'disconnected',
+    mongo: dbType === 'sqlite' ? 'connected (sqlite)' : (isDbConnected ? 'connected' : 'disconnected'),
     mongoState: dbState,
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
     tunnelUrl: global.activeTunnelUrl || "",
-    branchId: process.env.BRANCH_ID || ""
+    branchId: process.env.BRANCH_ID || "",
+    databaseType: dbType
   });
 });
 

@@ -332,5 +332,142 @@ await sqliteService.execute(`
   DELETE FROM suppliertransactions;
   DELETE FROM tables;
 `);
+```
 console.log("Alhumdullilah, all local tables cleared successfully!");
+```
+
+---
+
+## 💻 Ready-to-Run Node CLI Commands for Every Table
+
+You can run these commands directly in your Windows Terminal / PowerShell (inside the `local-server` directory) to query the database tables instantly.
+
+### 1. Admins / Staff Users
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM admins LIMIT 10')); })"
+```
+
+### 2. Analytics Vaults
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM analyticsvaults LIMIT 10')); })"
+```
+
+### 3. Branches
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM branches LIMIT 10')); })"
+```
+
+### 4. Categories
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM categories LIMIT 10')); })"
+```
+
+### 5. Client Configs
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM clientconfigs LIMIT 10')); })"
+```
+
+### 6. Companies
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM companies LIMIT 10')); })"
+```
+
+### 7. Counters
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM counters LIMIT 10')); })"
+```
+
+### 8. Coupons
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM coupons LIMIT 10')); })"
+```
+
+### 9. Customers
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM customers LIMIT 10')); })"
+```
+
+### 10. Deals
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM deals LIMIT 10')); })"
+```
+
+### 11. Expenses
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM expenses LIMIT 10')); })"
+```
+
+### 12. Finance Accounts
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM financeaccounts LIMIT 10')); })"
+```
+
+### 13. Finance Transactions
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM financetransactions LIMIT 10')); })"
+```
+
+### 14. Inventories
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM inventories LIMIT 10')); })"
+```
+
+### 15. Inventory Histories
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM inventoryhistories LIMIT 10')); })"
+```
+
+### 16. Kitchen Sections
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM kitchensections LIMIT 10')); })"
+```
+
+### 17. Ledger Settlements
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM ledgersettlements LIMIT 10')); })"
+```
+
+### 18. Orders
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM orders LIMIT 10')); })"
+```
+
+### 19. Products
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM products LIMIT 10')); })"
+```
+
+### 20. Receipt Settings
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM receiptsettings LIMIT 10')); })"
+```
+
+### 21. Restaurant Settings
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM restaurantsettings LIMIT 10')); })"
+```
+
+### 22. Security Configs
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM securityconfigs LIMIT 10')); })"
+```
+
+### 23. Staff Attendances
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM staffattendances LIMIT 10')); })"
+```
+
+### 24. Suppliers
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM suppliers LIMIT 10')); })"
+```
+
+### 25. Supplier Transactions
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM suppliertransactions LIMIT 10')); })"
+```
+
+### 26. Dining Tables
+```bash
+node -e "const { open } = require('sqlite'); const sqlite3 = require('sqlite3'); open({ filename: 'flowsaas_pos_db.db', driver: sqlite3.Database }).then(async db => { console.table(await db.all('SELECT id, updatedAt, syncStatus FROM tables LIMIT 10')); })"
 ```

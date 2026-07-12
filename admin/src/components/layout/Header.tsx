@@ -88,7 +88,8 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         setBroadcastedIp,
         setLastBroadcastTime,
         detectedIps: storeDetectedIps,
-        isSqliteLocalEnabled
+        isSqliteLocalEnabled,
+        databaseType
     } = useLocalServerStore();
 
     const [sqliteWalletBalance, setSqliteWalletBalance] = useState<number | null>(null);
@@ -128,7 +129,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
             // 2. Fetch active tunnel URL (from local server /status, or Firestore branch doc)
             const fetchActiveTunnel = async () => {
                 try {
-                    const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId}`, { signal: AbortSignal.timeout(1500) });
+                    const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId}&databaseType=${databaseType}`, { signal: AbortSignal.timeout(1500) });
                     if (res.ok) {
                         const data = await res.json();
                         if (data.tunnelUrl) {

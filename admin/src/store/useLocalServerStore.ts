@@ -31,7 +31,9 @@ interface LocalServerState {
     isSqliteLocalEnabled: boolean;
     isSqliteCloudSyncEnabled: boolean;
     connectionMode: 'direct' | 'tunnel';
+    databaseType: 'mongodb' | 'sqlite';
     setConnectionMode: (mode: 'direct' | 'tunnel') => void;
+    setDatabaseType: (type: 'mongodb' | 'sqlite') => void;
     setForceLocal: (enabled: boolean) => void;
     setLocalServerEnabled: (enabled: boolean) => void;
     setMongoLocalEnabled: (enabled: boolean) => void;
@@ -88,10 +90,16 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
         : (typeof window !== 'undefined' && !!(window as any).isElectron),
     isSqliteCloudSyncEnabled: localStorage.getItem('sqlite_cloud_sync_enabled') !== 'false',
     connectionMode: (localStorage.getItem('techdine_connection_mode') as 'direct' | 'tunnel') || 'direct',
+    databaseType: (localStorage.getItem('local_database_type') as 'mongodb' | 'sqlite') || 'mongodb',
     setConnectionMode: (mode) => {
         if (get().connectionMode === mode) return;
         localStorage.setItem('techdine_connection_mode', mode);
         set({ connectionMode: mode });
+    },
+    setDatabaseType: (type) => {
+        if (get().databaseType === type) return;
+        localStorage.setItem('local_database_type', type);
+        set({ databaseType: type });
     },
     
     setLocalFirst: (enabled) => {
