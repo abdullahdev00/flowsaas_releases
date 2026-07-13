@@ -294,6 +294,7 @@ const ClientConfig = getModel('ClientConfig');
 const RestaurantSetting = getModel('RestaurantSetting');
 const SecurityConfig = getModel('SecurityConfig');
 const AnalyticsVault = getModel('AnalyticsVault');
+const Company = getModel('Company');
 
 
 const app = express();
@@ -519,6 +520,10 @@ if (dbType === 'mongodb') {
 // Health Check Endpoint (polled by frontend LocalServerWatcher)
 app.get('/status', async (req, res) => {
   const dbType = process.env.DATABASE_TYPE || 'mongodb';
+  if (dbType === 'sqlite') {
+    const { initSqlite } = require('./utils/sqliteDb');
+    await initSqlite().catch(err => console.error('❌ Failed to initialize SQLite on status check:', err.message));
+  }
   const dbState = dbType === 'sqlite' ? 1 : mongoose.connection.readyState;
   const isDbConnected = dbType === 'sqlite' ? true : (dbState === 1 || dbState === 2);
 
@@ -537,6 +542,13 @@ app.get('/status', async (req, res) => {
       console.log(`🤝 [Handshake] Updating active branch ID to: ${targetBranchId}, DB: ${targetDbType}`);
       process.env.BRANCH_ID = targetBranchId;
       process.env.DATABASE_TYPE = targetDbType;
+
+      if (targetDbType === 'sqlite') {
+        const { initSqlite } = require('./utils/sqliteDb');
+        await initSqlite().catch(err => {
+            console.error('❌ Failed to initialize SQLite during handshake:', err.message);
+        });
+      }
       
       // Update .env file to persist across restarts
       try {
@@ -4609,6 +4621,46 @@ app.get('/api/inventory', async (req, res) => {
     const inventory = await Inventory.find({});
     res.json({ success: true, data: inventory });
   } catch (error) { res.status(500).json({ error: error.message }); }
+});
+
+// --- Company Management Endpoints ---
+app.get('/api/companies', async (req, res) => {
+  try {
+    const companies = await Company.find({}).sort({ name: 1 });
+    res.json({ success: true, data: companies });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+app.post('/api/companies', async (req, res) => {
+  try {
+    const { id, name, branchId, branchIds, businessId } = req.body;
+    if (!id || !name) {
+      return res.status(400).json({ success: false, error: 'id and name are required' });
+    }
+    const company = await Company.findOneAndUpdate(
+      { id },
+      { id, name, branchId, branchIds, businessId, isSynced: false },
+      { upsert: true, new: true }
+    );
+    res.json({ success: true, data: company });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+app.delete('/api/companies/:id', async (req, res) => {
+  try {
+    const company = await Company.findOneAndDelete({ id: req.params.id });
+    if (!company) {
+      return res.status(404).json({ success: false, error: 'Company not found' });
+    }
+    await DeletionLog.create({ collectionName: 'companies', itemId: req.params.id, isSynced: false });
+    res.json({ success: true, data: company });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
 });
 
 app.get('/api/admins/:email', async (req, res) => {

@@ -2,3 +2,7 @@ node_modules/
 *.log
 *.exe
 *.txt
+flowsaas_pos_db.db
+*.db
+*.db.bak
+*.bak

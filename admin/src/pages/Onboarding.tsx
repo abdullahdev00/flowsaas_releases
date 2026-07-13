@@ -16,7 +16,7 @@ import { listCloudBackups, restoreFromCloudBackup, type BackupRecord } from '../
 export default function Onboarding() {
     const { businessId, isDeveloper } = useAuth();
     const navigate = useNavigate();
-    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, databaseType } = useLocalServerStore();
     const { addNotification } = useNotificationStore();
     const { theme, toggleTheme } = useTheme();
     const { features } = useConfig();
@@ -562,9 +562,9 @@ export default function Onboarding() {
                                 </div>
                                 <div className="h-4 bg-slate-50 dark:bg-neutral-800/40 rounded flex items-center px-2 justify-between">
                                     <span>System Database</span>
-                                    <span className="text-slate-900 dark:text-white uppercase font-bold text-[8px]" style={{ color: selectedColor }}>
-                                        {selectedDbMode === 'sqlite' ? 'SQLite' : 'MongoDB'}
-                                    </span>
+                                     <span className="text-slate-900 dark:text-white uppercase font-bold text-[8px]" style={{ color: selectedColor }}>
+                                         {selectedDbMode === 'sqlite' ? 'SQLite (Embedded)' : (databaseType === 'sqlite' ? 'SQLite (Local Server)' : 'MongoDB')}
+                                     </span>
                                 </div>
                             </div>
                         </div>
@@ -666,11 +666,15 @@ export default function Onboarding() {
                                                     style={{ color: selectedDbMode === 'mongo' ? selectedColor : undefined }} 
                                                 />
                                                 <div className="text-left space-y-1">
-                                                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">MongoDB Mode</h4>
-                                                    <p className="text-[9px] text-slate-500 dark:text-neutral-400 font-medium leading-relaxed">
-                                                        Mongoose local server database. Perfect for multi-device synchronization over Local Wi-Fi or remote tunnel.
-                                                    </p>
-                                                </div>
+                                                     <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                                                         {databaseType === 'sqlite' ? 'SQLite Local Server' : 'MongoDB Mode'}
+                                                     </h4>
+                                                     <p className="text-[9px] text-slate-500 dark:text-neutral-400 font-medium leading-relaxed">
+                                                         {databaseType === 'sqlite' 
+                                                             ? 'Local server SQLite database. Perfect for multi-device synchronization over Local Wi-Fi or remote tunnel.' 
+                                                             : 'Mongoose local server database. Perfect for multi-device synchronization over Local Wi-Fi or remote tunnel.'}
+                                                     </p>
+                                                 </div>
                                             </div>
                                         </div>
                                     </div>
@@ -680,9 +684,11 @@ export default function Onboarding() {
                                         <div className="p-4 bg-slate-50 dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 rounded-2xl space-y-2 animate-in fade-in slide-in-from-top-2 duration-200">
                                             <div className="flex items-center justify-between">
                                                 <label className="text-[9px] font-black uppercase tracking-wider text-slate-500 dark:text-neutral-400">
-                                                    MongoDB Local Server IP
+                                                    {databaseType === 'sqlite' ? 'SQLite Local Server IP' : 'MongoDB Local Server IP'}
                                                 </label>
-                                                <span className="text-[8px] font-bold text-amber-500 uppercase">Required for Mongoose clients</span>
+                                                <span className="text-[8px] font-bold text-amber-500 uppercase">
+                                                    {databaseType === 'sqlite' ? 'Required for Local clients' : 'Required for Mongoose clients'}
+                                                </span>
                                             </div>
                                             <input
                                                 type="text"

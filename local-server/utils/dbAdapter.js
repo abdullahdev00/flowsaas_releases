@@ -6,6 +6,7 @@ class MongooseQueryChain {
     this.promiseFn = promiseFn;
     this._sort = null;
     this._limit = null;
+    this._skip = null;
   }
 
   sort(sortOpt) {
@@ -18,8 +19,21 @@ class MongooseQueryChain {
     return this;
   }
 
+  skip(skipOpt) {
+    this._skip = skipOpt;
+    return this;
+  }
+
+  select() {
+    return this;
+  }
+
+  populate() {
+    return this;
+  }
+
   async execute() {
-    return this.promiseFn(this._sort, this._limit);
+    return this.promiseFn(this._sort, this._limit, this._skip);
   }
 
   then(onFulfilled, onRejected) {
@@ -46,7 +60,8 @@ function getTableName(modelName) {
     'SupplierTransaction': 'suppliertransactions',
     'FinanceAccount': 'financeaccounts',
     'FinanceTransaction': 'financetransactions',
-    'InventoryHistory': 'inventoryhistories'
+    'InventoryHistory': 'inventoryhistories',
+    'Branch': 'branches'
   };
 
   if (map[modelName]) return map[modelName];
@@ -155,7 +170,7 @@ function wrapDoc(doc, modelName) {
   if (!doc) return null;
   
   Object.defineProperty(doc, 'toObject', {
-    value: function() { return this; },
+    value: function() { return { ...this }; },
     writable: true,
     configurable: true,
     enumerable: false
@@ -186,7 +201,7 @@ function wrapDoc(doc, modelName) {
   return doc;
 }
 
-async function findSqlite(tableName, query, sortOpt, limitOpt) {
+async function findSqlite(tableName, query, sortOpt, limitOpt, skipOpt, modelName) {
   const sqliteDb = getSqliteDb();
   let rows = [];
   let singleId = query.id || query._id;
@@ -208,7 +223,7 @@ async function findSqlite(tableName, query, sortOpt, limitOpt) {
       doc.isSynced = row.syncStatus === 'synced';
 
       if (matchesQuery(doc, query)) {
-        results.push(doc);
+        results.push(wrapDoc(doc, modelName));
       }
     } catch (e) {
       console.error(`Error parsing row data in table ${tableName}:`, e.message);
@@ -216,6 +231,10 @@ async function findSqlite(tableName, query, sortOpt, limitOpt) {
   }
 
   results = sortData(results, sortOpt);
+
+  if (typeof skipOpt === 'number') {
+    results = results.slice(skipOpt);
+  }
 
   if (typeof limitOpt === 'number') {
     results = results.slice(0, limitOpt);
@@ -259,6 +278,23 @@ async function findOneAndUpdateSqlite(tableName, query, updatePayload, options =
     if (!options.upsert) {
       return null;
     }
+    
+    // Seed new document with query fields
+    for (const key of Object.keys(query)) {
+      if (!key.startsWith('$') && query[key] !== undefined) {
+        const val = query[key];
+        if (val === null || typeof val !== 'object' || Array.isArray(val)) {
+          docData[key] = val;
+        } else {
+          const subKeys = Object.keys(val);
+          const hasOp = subKeys.some(sk => sk.startsWith('$'));
+          if (!hasOp) {
+            docData[key] = val;
+          }
+        }
+      }
+    }
+
     const queryId = query.id || query._id;
     const fallbackId = `id_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
     docData.id = updatePayload.id || updatePayload.$set?.id || queryId || fallbackId;
@@ -402,9 +438,9 @@ function getSqliteMockModel(modelName) {
     return wrapDoc(this, modelName);
   };
 
-  MockModel.find = (query) => new MongooseQueryChain((sort, limit) => findSqlite(tableName, query || {}, sort, limit));
-  MockModel.findOne = (query) => new MongooseQueryChain(async (sort, limit) => {
-    const docs = await findSqlite(tableName, query || {}, sort, 1);
+  MockModel.find = (query) => new MongooseQueryChain((sort, limit, skip) => findSqlite(tableName, query || {}, sort, limit, skip, modelName));
+  MockModel.findOne = (query) => new MongooseQueryChain(async (sort, limit, skip) => {
+    const docs = await findSqlite(tableName, query || {}, sort, 1, skip, modelName);
     return docs.length > 0 ? wrapDoc(docs[0], modelName) : null;
   });
   MockModel.findOneAndUpdate = (query, update, options) => findOneAndUpdateSqlite(tableName, query, update, options, modelName);
@@ -416,6 +452,31 @@ function getSqliteMockModel(modelName) {
   MockModel.updateMany = (query, update) => updateManySqlite(tableName, query, update);
   MockModel.bulkWrite = (operations) => bulkWriteSqlite(tableName, operations, modelName);
   MockModel.countDocuments = (query) => countDocumentsSqlite(tableName, query);
+  MockModel.create = async function(payload) {
+    if (Array.isArray(payload)) {
+      const results = [];
+      for (const item of payload) {
+        const doc = new MockModel(item);
+        await doc.save();
+        results.push(doc);
+      }
+      return results;
+    } else {
+      const doc = new MockModel(payload);
+      await doc.save();
+      return doc;
+    }
+  };
+  MockModel.insertMany = async function(payloads) {
+    if (!Array.isArray(payloads)) payloads = [payloads];
+    const results = [];
+    for (const item of payloads) {
+      const doc = new MockModel(item);
+      await doc.save();
+      results.push(doc);
+    }
+    return results;
+  };
   MockModel.modelName = modelName;
 
   sqliteModels[modelName] = MockModel;

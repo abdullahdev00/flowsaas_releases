@@ -28,6 +28,7 @@ const SecurityConfig = getModel('SecurityConfig');
 const LedgerSettlement = getModel('LedgerSettlement');
 const WalletLog = getModel('WalletLog');
 const AnalyticsVault = getModel('AnalyticsVault');
+const Company = getModel('Company');
 const fs = require('fs');
 const path = require('path');
 
@@ -197,6 +198,33 @@ const syncCategoriesToCloud = async () => {
     }
   } catch (error) {
     console.error('❌ Category Sync Error:', error.message);
+  }
+};
+
+const syncCompaniesToCloud = async () => {
+  if (!syncEnabled) return;
+
+  try {
+    const unsyncedCompanies = await Company.find({ isSynced: false }).limit(10);
+    for (const company of unsyncedCompanies) {
+      const companyData = company.toObject();
+      const id = companyData.id;
+      
+      delete companyData._id;
+      delete companyData.__v;
+      delete companyData.isSynced;
+
+      await db.collection('companies').doc(id).set({
+        ...companyData,
+        syncedAt: admin.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+
+      company.isSynced = true;
+      await company.save();
+      console.log(`✅ Synced Company: ${companyData.name || id}`);
+    }
+  } catch (error) {
+    console.error('❌ Company Sync Error:', error.message);
   }
 };
 
@@ -755,7 +783,8 @@ const syncSqliteToCloud = async () => {
     { table: 'restaurantsettings', coll: 'restaurantSettings' },
     { table: 'securityconfigs', coll: 'securityConfigs' },
     { table: 'ledgersettlements', coll: 'ledger_settlements' },
-    { table: 'analyticsvaults', coll: 'analytics_vault' }
+    { table: 'analyticsvaults', coll: 'analytics_vault' },
+    { table: 'companies', coll: 'companies' }
   ];
 
   for (const mapping of syncMappings) {
@@ -837,6 +866,7 @@ const startSyncEngine = () => {
       await syncHistoryToCloud();
       await syncProductsToCloud();
       await syncCategoriesToCloud();
+      await syncCompaniesToCloud();
       await syncDealsToCloud();
       await syncTablesToCloud();
       await syncExpensesToCloud();

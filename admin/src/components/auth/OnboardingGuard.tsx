@@ -7,7 +7,7 @@ import { useLocalServerStore } from '../../store/useLocalServerStore';
 export default function OnboardingGuard({ children }: { children: React.ReactNode }) {
     const { user, role, loading: authLoading, businessId, isFirebaseLegacy, isDeveloper } = useAuth();
     const { branches, loading: branchesLoading, isSynced, sync, unsync } = useBranchStore();
-    const { isMongoLocalEnabled } = useLocalServerStore();
+    const { isMongoLocalEnabled, databaseType } = useLocalServerStore();
     const location = useLocation();
 
     useEffect(() => {
@@ -45,12 +45,14 @@ export default function OnboardingGuard({ children }: { children: React.ReactNod
 
     const isLocalhost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-    if (user && isSuperAdmin && hasNoBranches && !isDeveloper && !isMongoLocalEnabled && location.pathname !== '/onboarding') {
+    const isMongoDirect = isMongoLocalEnabled && databaseType === 'mongodb';
+
+    if (user && isSuperAdmin && hasNoBranches && !isDeveloper && !isMongoDirect && location.pathname !== '/onboarding') {
         return <Navigate to="/onboarding" replace />;
     }
 
     // On localhost, allow superadmins to manually navigate to onboarding (for dev/testing)
-    if (user && (!isSuperAdmin || !hasNoBranches || isDeveloper || isMongoLocalEnabled) && location.pathname === '/onboarding' && !isLocalhost) {
+    if (user && (!isSuperAdmin || !hasNoBranches || isDeveloper || isMongoDirect) && location.pathname === '/onboarding' && !isLocalhost) {
         return <Navigate to="/" replace />;
     }
 
