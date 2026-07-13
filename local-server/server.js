@@ -790,6 +790,40 @@ app.get('/api/orders/next-number', async (req, res) => {
   }
 });
 
+// --- TAX COMPLIANCE PROXY ROUTE ---
+const axios = require('axios');
+app.post('/api/tax/proxy', async (req, res) => {
+    const { url, method, headers, data } = req.body;
+    if (!url) {
+        return res.status(400).json({ success: false, error: 'url is required' });
+    }
+
+    try {
+        console.log(`[TaxProxy] Relaying ${method || 'POST'} request to: ${url}`);
+        const response = await axios({
+            url,
+            method: method || 'POST',
+            headers: headers || {},
+            data: data || {},
+            timeout: 10000 // 10 second timeout
+        });
+
+        res.json({
+            success: true,
+            status: response.status,
+            data: response.data
+        });
+    } catch (error) {
+        console.error(`[TaxProxy] Error relaying to ${url}:`, error.message);
+        res.status(error.response?.status || 500).json({
+            success: false,
+            error: error.message,
+            status: error.response?.status,
+            data: error.response?.data
+        });
+    }
+});
+
 // --- API ROUTES ---
 
 // 0.3 Inventory Management is handled below in the CORE INVENTORY PROCESSING section.

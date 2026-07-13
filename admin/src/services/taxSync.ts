@@ -2,6 +2,7 @@
 import { db } from '../firebase';
 import { doc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { useNotificationStore } from '../store/useNotificationStore';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 
 /**
  * Service to handle Tax Compliance Synchronization (FBR/PRA)
@@ -96,23 +97,52 @@ export const syncOrderWithTaxAuthority = async (order: any, taxConfig: any) => {
                 QRData: `SIMULATED_AUTHORITY_VERIFICATION_DATA_${Date.now()}`
             };
         } else {
-            // WARNING: Browser-side calls may fail due to CORS or IP Whitelisting (Error 104).
-            // In production, this should ideally be routed through a Proxy or Cloud Function.
-            const response = await fetch(apiUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${licenseKey}`
-                },
-                body: JSON.stringify(payload)
-            });
+            // Relaying via local server if available to avoid CORS and IP Whitelisting issues
+            const { localServerUrl, isServerOnline } = useLocalServerStore.getState();
+            if (isServerOnline && localServerUrl) {
+                const proxyResponse = await fetch(`${localServerUrl}/api/tax/proxy`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        url: apiUrl,
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${licenseKey}`
+                        },
+                        data: payload
+                    })
+                });
 
-            if (!response.ok) {
-                const errorText = await response.text();
-                throw new Error(`Authority API Error: ${response.status} - ${errorText}`);
+                if (!proxyResponse.ok) {
+                    const errorText = await proxyResponse.text();
+                    throw new Error(`Local Proxy Error: ${proxyResponse.status} - ${errorText}`);
+                }
+
+                const proxyResult = await proxyResponse.json();
+                if (!proxyResult.success) {
+                    throw new Error(proxyResult.error || 'Proxy request failed');
+                }
+                result = proxyResult.data;
+            } else {
+                // WARNING: Browser-side calls may fail due to CORS or IP Whitelisting (Error 104).
+                // In production, this should ideally be routed through a Proxy or Cloud Function.
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${licenseKey}`
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    throw new Error(`Authority API Error: ${response.status} - ${errorText}`);
+                }
+
+                result = await response.json();
             }
-
-            result = await response.json();
         }
 
 
