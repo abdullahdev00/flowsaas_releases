@@ -199,6 +199,7 @@ export default function Orders() {
         return 'Last 24 Hours';
     });
     const [selectedPaymentStatus, setSelectedPaymentStatus] = useState('All');
+    const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('All');
     const [selectedDiscountFilter, setSelectedDiscountFilter] = useState('All');
     const [selectedEditFilter, setSelectedEditFilter] = useState('All');
     const { searchQuery } = useSearch();
@@ -311,7 +312,7 @@ export default function Orders() {
         setLimitCount(20);
         setHasMore(true);
         setSelectedIndex(0);
-    }, [selectedTimeRange, selectedMethod, selectedStatus, selectedPaymentStatus, activeBranchId]);
+    }, [selectedTimeRange, selectedMethod, selectedStatus, selectedPaymentStatus, selectedPaymentMethod, activeBranchId]);
 
     // 🌐 GLOBAL STORE CONNECTION (For Current / 12H / 16H / 24H)
     const isWithinPulseRange = useMemo(() => {
@@ -518,7 +519,7 @@ export default function Orders() {
 
     const filteredOrders = useMemo(() => {
         // Optimization: Handle sorting-only path correctly with sourceFilter
-        if (!searchQuery && sourceFilter === 'all' && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All' && selectedDiscountFilter === 'All' && selectedEditFilter === 'All') {
+        if (!searchQuery && sourceFilter === 'all' && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All' && selectedPaymentMethod === 'All' && selectedDiscountFilter === 'All' && selectedEditFilter === 'All') {
             return [...effectiveOrders].sort((a, b) => {
                 if (sortType === 'number') {
                     const orderA = getNumeric(a.orderNumber);
@@ -564,7 +565,23 @@ export default function Orders() {
 
             const orderPaymentStatus = (order.paymentStatus || 'unpaid').toLowerCase();
             const filterPaymentStatus = selectedPaymentStatus.toLowerCase();
-            const matchesPayment = selectedPaymentStatus === 'All' || orderPaymentStatus === filterPaymentStatus;
+            let matchesPayment = selectedPaymentStatus === 'All' || orderPaymentStatus === filterPaymentStatus;
+
+            if (matchesPayment && selectedPaymentStatus === 'Paid' && selectedPaymentMethod !== 'All') {
+                const method = (order.paymentMethod || 'cash').toLowerCase();
+                const filterMethod = selectedPaymentMethod.toLowerCase();
+                const splits = order.paymentSplits || order.partialAmounts || {};
+                const splitCash = Number(splits.cash) || 0;
+                const splitCard = Number(splits.card) || 0;
+
+                if (filterMethod === 'cash') {
+                    matchesPayment = method === 'cash' || (method === 'split' && splitCash > 0);
+                } else if (filterMethod === 'online') {
+                    matchesPayment = method === 'card' || (method === 'split' && splitCard > 0);
+                } else if (filterMethod === 'split') {
+                    matchesPayment = method === 'split';
+                }
+            }
 
             const dVal = typeof order.discount === 'number' ? order.discount :
                 (typeof order.discount === 'object' ? (Number(order.discount?.calculatedValue) || 0) : Number(order.discount || 0));
@@ -625,7 +642,26 @@ export default function Orders() {
             const timeB = extractTime(b);
             return sortDirection === 'asc' ? timeA - timeB : timeB - timeA;
         });
-    }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, selectedDiscountFilter, selectedEditFilter, searchQuery, sortDirection, sortType, sourceFilter]);
+    }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, selectedPaymentMethod, selectedDiscountFilter, selectedEditFilter, searchQuery, sortDirection, sortType, sourceFilter]);
+
+    const filteredTotalAmount = useMemo(() => {
+        return filteredOrders.reduce((sum, order) => {
+            const total = Number(order.total) || 0;
+            if (selectedPaymentStatus === 'Paid') {
+                const method = (order.paymentMethod || 'cash').toLowerCase();
+                const filterMethod = selectedPaymentMethod.toLowerCase();
+                const splits = order.paymentSplits || order.partialAmounts || {};
+
+                if (filterMethod === 'cash' && method === 'split') {
+                    return sum + (Number(splits.cash) || 0);
+                }
+                if (filterMethod === 'online' && method === 'split') {
+                    return sum + (Number(splits.card) || 0);
+                }
+            }
+            return sum + total;
+        }, 0);
+    }, [filteredOrders, selectedPaymentStatus, selectedPaymentMethod]);
 
     // --- RENDER PAGINATION (Virtualization alternative for 400+ orders) ---
     const [renderLimit, setRenderLimit] = useState(() => {
@@ -638,7 +674,7 @@ export default function Orders() {
     useEffect(() => {
         if (batchSize === 'All') setRenderLimit(1000);
         else setRenderLimit(Number(batchSize));
-    }, [selectedMethod, selectedStatus, selectedPaymentStatus, searchQuery, selectedTimeRange, batchSize]);
+    }, [selectedMethod, selectedStatus, selectedPaymentStatus, selectedPaymentMethod, searchQuery, selectedTimeRange, batchSize]);
 
     const handleInitialLoadMore = useCallback(() => {
         if (renderLimit < filteredOrders.length) {
@@ -1543,7 +1579,14 @@ export default function Orders() {
                         else if (val === 'Last 24 Hours') setPulseHours(24);
                     }}
                     selectedPaymentStatus={selectedPaymentStatus}
-                    onPaymentStatusChange={setSelectedPaymentStatus}
+                    onPaymentStatusChange={(val) => {
+                        setSelectedPaymentStatus(val);
+                        if (val !== 'Paid') {
+                            setSelectedPaymentMethod('All');
+                        }
+                    }}
+                    selectedPaymentMethod={selectedPaymentMethod}
+                    onPaymentMethodChange={setSelectedPaymentMethod}
                     selectedDiscountFilter={selectedDiscountFilter}
                     onDiscountFilterChange={setSelectedDiscountFilter}
                     selectedEditFilter={selectedEditFilter}
@@ -1551,6 +1594,29 @@ export default function Orders() {
                     onScrollToBottom={scrollToBottom}
                     onOpenSettings={() => setIsSettingsModalOpen(true)}
                 />}
+
+                {/* Filter Summary / Total Bar */}
+                {!showAnalytics && filteredOrders.length > 0 && (
+                    <div className="mx-3 lg:mx-8 my-3 p-3.5 bg-primary/5 border border-primary/20 rounded-2xl flex items-center justify-between gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
+                        <div className="flex items-center gap-2">
+                            <div className="size-2 rounded-full bg-primary animate-pulse" />
+                            <span className="text-[9px] font-black uppercase tracking-wider text-text-main">
+                                Filtered Result Matrix
+                            </span>
+                            <span className="px-2 py-0.5 bg-dark/40 text-text-muted rounded-md text-[8px] font-black border border-border-subtle tracking-normal">
+                                {filteredOrders.length} {filteredOrders.length === 1 ? 'Order' : 'Orders'}
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">
+                                Total Valuation:
+                            </span>
+                            <span className="text-xs md:text-sm font-black text-primary tracking-tight">
+                                {filteredTotalAmount.toLocaleString()}
+                            </span>
+                        </div>
+                    </div>
+                )}
 
                 {showAnalytics ? (
                     <div className="flex-1 min-w-0 overflow-hidden">

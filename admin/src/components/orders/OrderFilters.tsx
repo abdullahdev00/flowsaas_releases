@@ -12,6 +12,8 @@ interface OrderFiltersProps {
     onTimeRangeChange: (range: string) => void;
     selectedPaymentStatus: string;
     onPaymentStatusChange: (status: string) => void;
+    selectedPaymentMethod: string;
+    onPaymentMethodChange: (method: string) => void;
     selectedDiscountFilter: string;
     onDiscountFilterChange: (filter: string) => void;
     selectedEditFilter: string;
@@ -29,6 +31,8 @@ const OrderFilters = memo(({
     onTimeRangeChange,
     selectedPaymentStatus,
     onPaymentStatusChange,
+    selectedPaymentMethod,
+    onPaymentMethodChange,
     selectedDiscountFilter,
     onDiscountFilterChange,
     selectedEditFilter,
@@ -45,6 +49,7 @@ const OrderFilters = memo(({
         onStatusChange('All');
         onTimeRangeChange('Last 24 Hours');
         onPaymentStatusChange('All');
+        onPaymentMethodChange('All');
         onDiscountFilterChange('All');
         onEditFilterChange('All');
         setIsExpanded(false);
@@ -199,6 +204,26 @@ const OrderFilters = memo(({
                                 </button>
                             ))}
                         </div>
+
+                        {selectedPaymentStatus === 'Paid' && (
+                            <div className="flex items-center gap-1 p-1 bg-dark/20 rounded-lg border border-border-subtle shadow-inner overflow-x-auto no-scrollbar shrink-0 animate-in fade-in zoom-in-95 duration-200">
+                                {['All', 'Cash', 'Online', 'Split'].map(method => (
+                                    <button
+                                        key={method}
+                                        onClick={() => onPaymentMethodChange?.(method)}
+                                        className={`px-3 md:px-5 py-2 md:py-2 rounded-md text-[8px] md:text-[10px] font-black uppercase tracking-tight transition-all duration-300 whitespace-nowrap cursor-pointer ${selectedPaymentMethod === method
+                                            ? method === 'Cash' ? 'bg-green-600 text-white shadow-lg shadow-green-600/20' :
+                                                method === 'Online' ? 'bg-orange-500 text-white shadow-lg shadow-orange-500/20' :
+                                                    method === 'Split' ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' :
+                                                        'bg-primary text-black shadow-lg shadow-primary/20'
+                                            : 'text-text-muted/60 hover:text-text-main hover:bg-surface-light/40'
+                                            }`}
+                                    >
+                                        {method === 'All' ? 'All Paid' : method}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
 
                         {/* Discount Filter Segmented Control */}
                         <div className="flex items-center gap-1 p-1 bg-dark/20 rounded-lg border border-border-subtle shadow-inner overflow-x-auto no-scrollbar shrink-0">
