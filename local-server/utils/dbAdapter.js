@@ -483,13 +483,47 @@ function getSqliteMockModel(modelName) {
   return MockModel;
 }
 
+const modelsMap = {
+  'Order': require('../models/Order'),
+  'Counter': require('../models/Counter'),
+  'Inventory': require('../models/Inventory'),
+  'InventoryHistory': require('../models/InventoryHistory'),
+  'Product': require('../models/Product'),
+  'Category': require('../models/Category'),
+  'Deal': require('../models/Deal'),
+  'Table': require('../models/Table'),
+  'DeletionLog': require('../models/DeletionLog'),
+  'Expense': require('../models/Expense'),
+  'Supplier': require('../models/Supplier'),
+  'SupplierTransaction': require('../models/SupplierTransaction'),
+  'Admin': require('../models/Admin'),
+  'StaffAttendance': require('../models/StaffAttendance'),
+  'FinanceAccount': require('../models/FinanceAccount'),
+  'FinanceTransaction': require('../models/FinanceTransaction'),
+  'Shift': require('../models/Shift'),
+  'CashSettlement': require('../models/CashSettlement'),
+  'WalletLog': require('../models/WalletLog'),
+  'Customer': require('../models/Customer'),
+  'DeliveryPartner': require('../models/DeliveryPartner'),
+  'ReceiptSetting': require('../models/ReceiptSetting'),
+  'Branch': require('../models/Branch'),
+  'Coupon': require('../models/Coupon'),
+  'KitchenSection': require('../models/KitchenSection'),
+  'LedgerSettlement': require('../models/LedgerSettlement'),
+  'ClientConfig': require('../models/ClientConfig'),
+  'RestaurantSetting': require('../models/RestaurantSetting'),
+  'SecurityConfig': require('../models/SecurityConfig'),
+  'AnalyticsVault': require('../models/AnalyticsVault'),
+  'Company': require('../models/Company')
+};
+
 function getModel(modelName) {
   const dbType = process.env.DATABASE_TYPE || 'mongodb';
   
   if (dbType === 'sqlite') {
     return getSqliteMockModel(modelName);
   } else {
-    return require(path.join(__dirname, '..', 'models', modelName));
+    return modelsMap[modelName];
   }
 }
 

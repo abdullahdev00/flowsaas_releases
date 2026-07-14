@@ -1,3 +1,45 @@
+const path = require('path');
+const fs = require('fs');
+const Module = require('module');
+
+const isPkg = typeof process.pkg !== 'undefined';
+const rootDir = isPkg ? path.dirname(process.execPath) : __dirname;
+const logFile = path.join(rootDir, 'local-server-log.txt');
+
+function logToFile(msg) {
+    const timestamp = new Date().toISOString();
+    const formattedMsg = `[${timestamp}] ${msg}\n`;
+    try {
+        fs.appendFileSync(logFile, formattedMsg);
+    } catch (e) {
+        // Fallback if file system is read-only or error
+    }
+}
+
+// Global Exception Loggers
+process.on('uncaughtException', (err) => {
+    logToFile('FATAL UNCAUGHT EXCEPTION: ' + (err.stack || err.message || err));
+    process.exit(1);
+});
+process.on('unhandledRejection', (reason, promise) => {
+    logToFile('FATAL UNHANDLED REJECTION: ' + (reason?.stack || reason || ''));
+});
+
+// Interceptor for loading native sqlite3 bindings in pkg executable
+const originalRequire = Module.prototype.require;
+Module.prototype.require = function (id) {
+    if (id === 'bindings' && typeof process.pkg !== 'undefined') {
+        return function (bindingName) {
+            if (bindingName === 'node_sqlite3.node') {
+                const externalPath = path.join(rootDir, 'node_modules', 'sqlite3', 'build', 'Release', 'node_sqlite3.node');
+                return originalRequire.call(this, externalPath);
+            }
+            return originalRequire.call(this, id)(bindingName);
+        };
+    }
+    return originalRequire.apply(this, arguments);
+};
+
 const nodeCrypto = require('crypto');
 if (typeof globalThis.crypto === 'undefined') {
     globalThis.crypto = nodeCrypto.webcrypto || nodeCrypto;
@@ -70,23 +112,7 @@ mongoose.plugin((schema) => {
 
 const express = require('express');
 const cors = require('cors');
-const path = require('path');
-const fs = require('fs');
 const os = require('os');
-
-const isPkg = typeof process.pkg !== 'undefined';
-const rootDir = isPkg ? path.dirname(process.execPath) : __dirname;
-
-const logFile = path.join(rootDir, 'local-server-log.txt');
-function logToFile(msg) {
-    const timestamp = new Date().toISOString();
-    const formattedMsg = `[${timestamp}] ${msg}\n`;
-    try {
-        fs.appendFileSync(logFile, formattedMsg);
-    } catch (e) {
-        // Fallback if file system is read-only or error
-    }
-}
 
 const util = require('util');
 

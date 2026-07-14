@@ -1680,6 +1680,71 @@ export default function LocalServerConfigModal({
                                              accept=".db"
                                              className="hidden"
                                          />
+
+                                         {/* Remote Access Tunnel Override */}
+                                         <div className="mt-4 pl-11 border-t border-border-subtle/50 pt-4 space-y-3">
+                                             <div className="flex items-center justify-between">
+                                                 <div>
+                                                     <h5 className="text-[10px] font-black uppercase tracking-wider text-text-main flex items-center gap-1.5">
+                                                         <Share2 size={12} className="text-primary" />
+                                                         Remote Access Tunnel
+                                                     </h5>
+                                                     <p className="text-[8px] font-medium text-text-muted mt-0.5">Access local SQLite Server from home/remotely</p>
+                                                 </div>
+                                             </div>
+
+                                             {/* Live Cloud URL Display */}
+                                             {activeTunnelUrl && (
+                                                 <div className="p-2.5 bg-surface-lighter rounded-xl border border-border-subtle flex items-center justify-between gap-4 text-[9px]">
+                                                     <div className="flex-1 min-w-0 flex flex-col gap-1">
+                                                         <span className="font-bold text-text-muted uppercase text-[7px] tracking-widest">Active Cloud Tunnel URL:</span>
+                                                         <a 
+                                                             href={activeTunnelUrl} 
+                                                             target="_blank" 
+                                                             rel="noopener noreferrer" 
+                                                             className="font-mono font-bold text-primary hover:underline break-all"
+                                                         >
+                                                             {activeTunnelUrl}
+                                                         </a>
+                                                     </div>
+                                                     <button 
+                                                         type="button"
+                                                         onClick={() => {
+                                                             setConnectionMode('tunnel');
+                                                             setQrMode('show');
+                                                             setShowQrConnector(true);
+                                                         }}
+                                                         className="shrink-0 p-1.5 rounded-lg hover:bg-primary/10 text-text-muted hover:text-primary transition-all cursor-pointer"
+                                                         title="Show Tunnel QR"
+                                                     >
+                                                         <QrCode size={14} />
+                                                     </button>
+                                                 </div>
+                                             )}
+
+                                             {/* Manual Override Input */}
+                                             <div className="space-y-1">
+                                                 <label className="text-[8px] font-black text-text-muted uppercase tracking-wider">
+                                                     Manual Tunnel Override (Optional)
+                                                 </label>
+                                                 <div className="bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2">
+                                                     <input
+                                                         type="text"
+                                                         value={customTunnelUrl}
+                                                         onChange={(e) => {
+                                                             setCustomTunnelUrl(e.target.value);
+                                                             if (e.target.value.trim() === '') {
+                                                                 localStorage.removeItem('techdine_custom_tunnel_url');
+                                                             } else {
+                                                                 localStorage.setItem('techdine_custom_tunnel_url', e.target.value.trim());
+                                                             }
+                                                         }}
+                                                         className="bg-transparent border-none outline-none text-[10px] font-mono font-bold text-text-main w-full"
+                                                         placeholder="https://your-tunnel.loca.lt"
+                                                     />
+                                                 </div>
+                                             </div>
+                                         </div>
                                      </>
                                  )}
                              </div>
