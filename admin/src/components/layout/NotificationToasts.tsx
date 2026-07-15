@@ -50,6 +50,10 @@ export default function NotificationToasts() {
                                                 key={idx}
                                                 onClick={(e) => {
                                                     e.stopPropagation();
+                                                    if (action.type === 'link' && action.payload?.url) {
+                                                        window.open(action.payload.url, '_blank');
+                                                        return;
+                                                    }
                                                     window.dispatchEvent(new CustomEvent('notification-action', {
                                                         detail: {
                                                             type: action.type,

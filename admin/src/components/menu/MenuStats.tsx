@@ -1,6 +1,7 @@
 
 import { Utensils, Layers, CircleOff } from 'lucide-react';
 import { usePlan } from '../../context/PlanContext';
+import { useConfig } from '../../context/ConfigContext';
 import { getPageOverrides } from '../../config/sidebarConfig';
 
 interface MenuStatsProps {
@@ -15,7 +16,8 @@ interface MenuStatsProps {
 
 export default function MenuStats({ total, categories, soldOut, isAnalyticsMode, onAnalyticsToggle, layout, onLayoutChange }: MenuStatsProps) {
     const { plan } = usePlan();
-    const pageOverrides = getPageOverrides(plan?.businessType);
+    const { features } = useConfig();
+    const pageOverrides = getPageOverrides(plan?.businessType, features?.scanCentricMode);
 
     return (
         <div className="flex flex-col gap-6">

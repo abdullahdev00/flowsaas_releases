@@ -159,7 +159,8 @@ const OrderActionMenu = ({
 
 export default function Orders() {
     const { plan } = usePlan();
-    const pageOverrides = getPageOverrides(plan?.businessType);
+    const { settings, features, receiptSettings, branding } = useConfig();
+    const pageOverrides = getPageOverrides(plan?.businessType, features?.scanCentricMode);
     const { addNotification } = useNotificationStore();
     const [isPageMounted, setIsPageMounted] = useState(false);
     const [orders, setOrders] = useState<any[]>([]);
@@ -236,7 +237,6 @@ export default function Orders() {
     const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
     const [isOnline, setIsOnline] = useState(navigator.onLine);
     const { user, name, role, permissions, categoryAccess, deliveryMethodAccess, canAddDiscount, activeBranchId, canDeleteOrder, websiteOrdersOnly } = useAuth();
-    const { settings, features, receiptSettings, branding } = useConfig();
 
     const handleViewDetails = useCallback((order: any) => setSelectedOrder(order), []);
 

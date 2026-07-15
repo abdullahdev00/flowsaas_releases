@@ -21,6 +21,7 @@ import { useConfig } from '../../context/ConfigContext';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 import { useAuth } from '../../context/AuthContext';
 import OrderDetailsModal from '../orders/OrderDetailsModal';
+import { usePlan } from '../../context/PlanContext';
 
 interface ActiveOrdersModalProps {
     orders: any[];
@@ -38,6 +39,8 @@ interface ActiveOrdersModalProps {
 
 const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit, onPrint, config, onUpdateConfig, canEditOrder }) => {
     const { role, deliveryMethodAccess } = useAuth();
+    const { plan } = usePlan();
+    const isRestaurant = !plan?.businessType || plan?.businessType.toLowerCase() === 'restaurant';
     const { pulseHours, setPulseHours, currentResetTimestamp } = useOrderStore();
     const isSuperAdmin = role === 'superadmin';
 
@@ -190,7 +193,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                 }
             } else if (ctrl && key === 'k') {
                 const selected = filteredOrders[selectedIndex];
-                if (selected) {
+                if (selected && isRestaurant) {
                     e.preventDefault();
                     onPrint(selected, 'kot');
                 }
@@ -607,21 +610,25 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                                                     <Printer size={12} />
                                                                     <span>Receipt</span>
                                                                 </button>
-                                                                <button
-                                                                    onClick={(e) => { e.stopPropagation(); handlePrintClick(order, 'kot'); }}
-                                                                    className="w-full text-left py-2 px-3 rounded-xl text-[9px] font-black uppercase tracking-wider hover:bg-primary hover:text-black hover:border-transparent transition-all flex items-center gap-2 cursor-pointer text-text-main hover:shadow-[0_2px_8px_rgba(var(--primary-rgb),0.2)]"
-                                                                >
-                                                                    <Utensils size={12} />
-                                                                    <span>Kitchen KOT</span>
-                                                                </button>
-                                                                <div className="h-px bg-border-subtle my-0.5" />
-                                                                <button
-                                                                    onClick={(e) => { e.stopPropagation(); handlePrintClick(order, 'all'); }}
-                                                                    className="w-full text-left py-2 px-3 rounded-xl text-[9px] font-black uppercase tracking-wider hover:bg-primary hover:text-black hover:border-transparent transition-all flex items-center gap-2 cursor-pointer text-text-main hover:shadow-[0_2px_8px_rgba(var(--primary-rgb),0.2)]"
-                                                                >
-                                                                    <LayoutGrid size={12} />
-                                                                    <span>Print Both</span>
-                                                                </button>
+                                                                {isRestaurant && (
+                                                                    <>
+                                                                        <button
+                                                                            onClick={(e) => { e.stopPropagation(); handlePrintClick(order, 'kot'); }}
+                                                                            className="w-full text-left py-2 px-3 rounded-xl text-[9px] font-black uppercase tracking-wider hover:bg-primary hover:text-black hover:border-transparent transition-all flex items-center gap-2 cursor-pointer text-text-main hover:shadow-[0_2px_8px_rgba(var(--primary-rgb),0.2)]"
+                                                                        >
+                                                                            <Utensils size={12} />
+                                                                            <span>Kitchen KOT</span>
+                                                                        </button>
+                                                                        <div className="h-px bg-border-subtle my-0.5" />
+                                                                        <button
+                                                                            onClick={(e) => { e.stopPropagation(); handlePrintClick(order, 'all'); }}
+                                                                            className="w-full text-left py-2 px-3 rounded-xl text-[9px] font-black uppercase tracking-wider hover:bg-primary hover:text-black hover:border-transparent transition-all flex items-center gap-2 cursor-pointer text-text-main hover:shadow-[0_2px_8px_rgba(var(--primary-rgb),0.2)]"
+                                                                        >
+                                                                            <LayoutGrid size={12} />
+                                                                            <span>Print Both</span>
+                                                                        </button>
+                                                                    </>
+                                                                )}
                                                             </div>
                                                         </>
                                                     )}

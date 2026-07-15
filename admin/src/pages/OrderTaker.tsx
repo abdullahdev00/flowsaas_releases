@@ -39,6 +39,7 @@ import AssignStaffModal from '../components/ordertaker/AssignStaffModal';
 import StationSettingsModal from '../components/ordertaker/StationSettingsModal';
 import { ChargeAdjustmentModal } from '../components/ordertaker/ChargeAdjustmentModal';
 import { WebsiteOrderAlertModal } from '../components/ordertaker/WebsiteOrderAlertModal';
+import OrderDetailsModal from '../components/orders/OrderDetailsModal';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { useConfig } from '../context/ConfigContext';
@@ -70,7 +71,7 @@ export default function OrderTaker() {
     const callerName = searchParams.get('callerName');
     const processedCallRef = useRef<string | null>(null);
     const { searchQuery, setSearchQuery } = useSearch();
-    const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canUpdateOrderStatus, canAddDiscount, staffRoleAccess, financeAccountAccess, defaultFinanceAccount, requireOnlineVerification, activeBranchId, stationId, allowedStatusUpdates, allowedQuantityReductionStatuses } = useAuth();
+    const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canUpdateOrderStatus, canAddDiscount, staffRoleAccess, financeAccountAccess, defaultFinanceAccount, requireOnlineVerification, activeBranchId, stationId, allowedStatusUpdates, allowedQuantityReductionStatuses, businessId, websiteOrdersOnly } = useAuth();
     const { features, settings: globalSettings, receiptSettings } = useConfig();
     const {
         products: storeProducts,
@@ -360,6 +361,7 @@ export default function OrderTaker() {
     const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
     const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
     const [originalOrder, setOriginalOrder] = useState<any>(null);
+    const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
     const [variantSelectionItem, setVariantSelectionItem] = useState<MenuItem | null>(null);
     const [showStationSettings, setShowStationSettings] = useState(false);
     const [showServeQueue, setShowServeQueue] = useState(false);
@@ -1055,6 +1057,13 @@ export default function OrderTaker() {
 
     const handleSavePrintSettings = useCallback((s: any) => { setPrintSettings(s); localStorage.setItem('pos_print_settings', JSON.stringify(s)); }, []);
 
+    const handleViewWebsiteOrderDetails = useCallback((orderId: string) => {
+        const fullOrder = allOrders.find(o => o.id === orderId);
+        if (fullOrder) {
+            setSelectedOrder(fullOrder);
+        }
+    }, [allOrders]);
+
     const handleManualPrint = useCallback((o: any, forceTarget?: 'customer' | 'kot' | 'all') => {
         if (forceTarget) {
             handlePrint(o, forceTarget);
@@ -1160,10 +1169,12 @@ export default function OrderTaker() {
             categoryAccess: categoryAccess || [],
             deliveryMethodAccess: deliveryMethodAccess || [],
             activeBranchId,
-            businessDate: globalSettings?.businessDate
+            businessDate: globalSettings?.businessDate,
+            businessId,
+            websiteOrdersOnly
         }); // FORCE Business Date pulse for POS terminal consistency
         return () => unsync('order-taker');
-    }, [user?.uid, role, JSON.stringify(permissions || []), JSON.stringify(categoryAccess || []), JSON.stringify(deliveryMethodAccess || []), sync, unsync, activeBranchId, globalSettings?.businessDate]);
+    }, [user?.uid, role, JSON.stringify(permissions || []), JSON.stringify(categoryAccess || []), JSON.stringify(deliveryMethodAccess || []), sync, unsync, activeBranchId, globalSettings?.businessDate, businessId, websiteOrdersOnly]);
 
     // 🌐 Staff Sync Logic
     useEffect(() => {
@@ -1247,79 +1258,157 @@ export default function OrderTaker() {
             }
 
             if (type === 'print_order') {
-                handleManualPrint(order, 'all');
+                handleManualPrint(order, payload.target || 'all');
                 // Optional: Auto-dismiss on print? Usually good to keep it open until accepted.
             } else if (type === 'accept_order') {
+                const timelineEntry = {
+                    action: 'status_change',
+                    value: 'pending',
+                    at: new Date().toISOString(),
+                    user: { 
+                        uid: user?.uid, 
+                        name: name || user?.displayName || user?.email?.split('@')[0],
+                        email: user?.email || '',
+                        role: role || 'staff'
+                    },
+                    note: 'Accepted via Website Notification Action'
+                };
+
+                let syncStatus = 'pending';
                 try {
                     const orderRef = doc(db, 'orders', order.id);
                     await updateDoc(orderRef, {
                         status: 'pending',
                         updatedAt: serverTimestamp(),
-                        timeline: arrayUnion({
-                            action: 'status_change',
-                            value: 'pending',
-                            at: new Date().toISOString(),
-                            user: { 
-                                uid: user?.uid, 
-                                name: name || user?.displayName || user?.email?.split('@')[0],
-                                email: user?.email || '',
-                                role: role || 'staff'
-                            },
-                            note: 'Accepted via Website Notification Action'
-                        })
+                        timeline: arrayUnion(timelineEntry)
                     });
-                    
-                    addNotification({
-                        title: 'Success',
-                        message: `Order #${order.orderNumber} has been accepted.`,
-                        type: 'success'
-                    });
-
-                    // Dismiss the original notification
-                    if (notificationId) {
-                        removeNotification(notificationId);
-                    }
+                    syncStatus = 'synced';
                 } catch (error) {
-                    console.error('Failed to accept order:', error);
-                    addNotification({
-                        title: 'Error',
-                        message: 'Failed to update order status. Please try manually.',
-                        type: 'error'
-                    });
+                    console.error('Failed to accept order in Firestore:', error);
+                }
+
+                // Write locally in SQLite/Mongo modes
+                if (isSqliteLocalEnabled) {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+                        const updatedOrder = {
+                            ...order,
+                            status: 'pending',
+                            updatedAt: new Date().toISOString(),
+                            timeline: [...(order.timeline || []), timelineEntry]
+                        };
+                        await sqliteService.run(
+                            'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [order.id, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                        );
+                    } catch (sqliteErr) {
+                        console.error('[SQLite Alert Action] Local save failed:', sqliteErr);
+                    }
+                } else if (isMongoLocalEnabled) {
+                    try {
+                        let targetIp = mongoIp || '127.0.0.1';
+                        if (targetIp === 'localhost') targetIp = '127.0.0.1';
+
+                        const updatedOrder = {
+                            ...order,
+                            status: 'pending',
+                            timeline: [...(order.timeline || []), timelineEntry],
+                            updatedAt: new Date().toISOString()
+                        };
+
+                        await fetch(`http://${targetIp}:3001/api/orders`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(updatedOrder)
+                        });
+                    } catch (mongoErr) {
+                        console.warn('[Mongo Alert Action] Local update failed:', mongoErr);
+                    }
+                }
+
+                addNotification({
+                    title: 'Success',
+                    message: `Order #${order.orderNumber} has been accepted.`,
+                    type: 'success'
+                });
+
+                // Dismiss the original notification
+                if (notificationId) {
+                    removeNotification(notificationId);
                 }
             } else if (type === 'cancel_order') {
+                const timelineEntry = {
+                    action: 'status_change',
+                    value: 'cancelled',
+                    at: new Date().toISOString(),
+                    user: { 
+                        uid: user?.uid, 
+                        name: name || user?.displayName || user?.email?.split('@')[0],
+                        email: user?.email || '',
+                        role: role || 'staff'
+                    },
+                    note: 'Cancelled via Website Notification Action'
+                };
+
+                let syncStatus = 'pending';
                 try {
                     const orderRef = doc(db, 'orders', order.id);
                     await updateDoc(orderRef, {
                         status: 'cancelled',
                         updatedAt: serverTimestamp(),
-                        timeline: arrayUnion({
-                            action: 'status_change',
-                            value: 'cancelled',
-                            at: new Date().toISOString(),
-                            user: { 
-                                uid: user?.uid, 
-                                name: name || user?.displayName || user?.email?.split('@')[0],
-                                email: user?.email || '',
-                                role: role || 'staff'
-                            },
-                            note: 'Cancelled via Website Notification Action'
-                        })
+                        timeline: arrayUnion(timelineEntry)
                     });
-                    
-                    addNotification({
-                        title: 'Cancelled',
-                        message: `Order #${order.orderNumber} has been cancelled.`,
-                        type: 'info'
-                    });
+                    syncStatus = 'synced';
                 } catch (error) {
-                    console.error('Failed to cancel order:', error);
-                    addNotification({
-                        title: 'Error',
-                        message: 'Failed to cancel order. Please try manually.',
-                        type: 'error'
-                    });
+                    console.error('Failed to cancel order in Firestore:', error);
                 }
+
+                // Write locally in SQLite/Mongo modes
+                if (isSqliteLocalEnabled) {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+                        const updatedOrder = {
+                            ...order,
+                            status: 'cancelled',
+                            updatedAt: new Date().toISOString(),
+                            timeline: [...(order.timeline || []), timelineEntry]
+                        };
+                        await sqliteService.run(
+                            'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [order.id, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                        );
+                    } catch (sqliteErr) {
+                        console.error('[SQLite Alert Action] Local cancel failed:', sqliteErr);
+                    }
+                } else if (isMongoLocalEnabled) {
+                    try {
+                        let targetIp = mongoIp || '127.0.0.1';
+                        if (targetIp === 'localhost') targetIp = '127.0.0.1';
+
+                        const updatedOrder = {
+                            ...order,
+                            status: 'cancelled',
+                            timeline: [...(order.timeline || []), timelineEntry],
+                            updatedAt: new Date().toISOString()
+                        };
+
+                        await fetch(`http://${targetIp}:3001/api/orders`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(updatedOrder)
+                        });
+                    } catch (mongoErr) {
+                        console.warn('[Mongo Alert Action] Local cancel failed:', mongoErr);
+                    }
+                }
+
+                addNotification({
+                    title: 'Cancelled',
+                    message: `Order #${order.orderNumber} has been cancelled.`,
+                    type: 'info'
+                });
             }
         };
 
@@ -3368,6 +3457,7 @@ export default function OrderTaker() {
                 isProvisional: String(confirmedNumber).includes('-'),
                 offlineRef: String(confirmedNumber).includes('-') ? confirmedNumber : null,
                 branchId: activeBranchId,
+                businessId: businessId || null,
                 businessDate: localBusinessDate || globalSettings?.businessDate || new Date().toISOString().split('T')[0],
                 isPrinted: overridePrintTarget !== undefined 
                     ? (overridePrintTarget === 'customer' || overridePrintTarget === 'all')
@@ -5633,12 +5723,21 @@ export default function OrderTaker() {
                     }}
                 />
             )}
-            <WebsiteOrderAlertModal
+             <WebsiteOrderAlertModal
                 pendingOrders={pendingWebsiteOrders}
                 onAccept={(id) => window.dispatchEvent(new CustomEvent('notification-action', { detail: { type: 'accept_order', payload: { orderId: id } } }))}
                 onCancel={(id) => window.dispatchEvent(new CustomEvent('notification-action', { detail: { type: 'cancel_order', payload: { orderId: id } } }))}
-                onPrint={(id) => window.dispatchEvent(new CustomEvent('notification-action', { detail: { type: 'print_order', payload: { orderId: id } } }))}
+                onPrint={(id, target) => window.dispatchEvent(new CustomEvent('notification-action', { detail: { type: 'print_order', payload: { orderId: id, target } } }))}
+                onViewDetails={handleViewWebsiteOrderDetails}
             />
+
+            {selectedOrder && (
+                <OrderDetailsModal
+                    order={selectedOrder}
+                    onClose={() => setSelectedOrder(null)}
+                    canAddDiscount={canAddDiscount}
+                />
+            )}
 
             {showCheckoutModal && (
                 <div 

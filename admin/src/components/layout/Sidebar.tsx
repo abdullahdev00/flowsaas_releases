@@ -117,7 +117,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
             {/* Nav Items */}
             <nav className="flex-1 py-6 px-3 flex flex-col gap-2 overflow-y-auto no-scrollbar overflow-x-hidden">
                 {(() => {
-                    const overrides = getSidebarOverrides(plan?.businessType);
+                    const overrides = getSidebarOverrides(plan?.businessType, features?.scanCentricMode);
                     return filteredNavItems.map((item) => {
                         const isActive = location.pathname === item.path;
                         const override = overrides[item.id];

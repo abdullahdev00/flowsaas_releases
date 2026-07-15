@@ -1026,7 +1026,7 @@ export default function StaffManagement() {
                 staffData.staffRoleAccess = ['superadmin', 'admin', 'manager', 'general_manager', 'cashier', 'waiter', 'chef', 'rider'];
                 staffData.financeAccountAccess = financeAccounts.map(a => a.id);
                 staffData.branchAccess = branches.map(b => b.id);
-                staffData.websiteOrdersOnly = false;
+                staffData.websiteOrdersOnly = formData.websiteOrdersOnly || false;
             }
 
             // Optimistic Update

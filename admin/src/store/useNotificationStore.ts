@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
 export type NotificationType = 'info' | 'success' | 'warning' | 'error';
-export type NotificationActionType = 'print_order' | 'accept_order' | 'view_order';
+export type NotificationActionType = 'print_order' | 'accept_order' | 'view_order' | 'link';
 
 export interface NotificationAction {
     type: NotificationActionType;

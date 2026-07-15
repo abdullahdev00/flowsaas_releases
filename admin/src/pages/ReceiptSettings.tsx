@@ -201,7 +201,7 @@ const MOCK_ORDER = {
 export default function ReceiptSettings() {
     const { receiptSettings, settings: restaurantSettings } = useConfig();
     const { businessId } = useAuth();
-    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore();
     const [localSettings, setLocalSettings] = useState<ReceiptSettingsData>(DEFAULT_SETTINGS);
     const [activeTab, setActiveTab] = useState<OrderType>('delivery');
     const [isSaving, setIsSaving] = useState(false);
@@ -249,7 +249,7 @@ export default function ReceiptSettings() {
 
                 const existingLocalId = (receiptSettings as any)?.id || (receiptSettings as any)?._id || 'default';
                 const now = new Date().toISOString();
-                const syncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+                const syncStatus = 'pending';
 
                 // Upsert into receiptsettings
                 const dataStr = JSON.stringify(payload);

@@ -357,11 +357,7 @@ export default function Checkout() {
                     deliveryMethod === 'pickup' ? settings?.paymentTiming?.pickup :
                         settings?.paymentTiming?.dineIn;
 
-            const initialStatus = isCounterOrder ? (settings?.orderVerification?.counter === false ? 'pending' : 'waiting_payment') : (
-                (deliveryMethod === 'delivery' && settings?.orderVerification?.delivery) ||
-                (deliveryMethod === 'pickup' && settings?.orderVerification?.pickup) ||
-                (deliveryMethod === 'dine_in' && settings?.orderVerification?.dineIn)
-            ) ? 'verifying' : 'pending';
+            const initialStatus = isCounterOrder ? (settings?.orderVerification?.counter === false ? 'pending' : 'waiting_payment') : 'verifying';
 
             // 3. GENERATE LOCAL ID & DOC REFERENCE
             const ordersRef = collection(db, 'orders');
@@ -409,7 +405,8 @@ export default function Checkout() {
                 businessDate: settings?.businessDate || new Date().toISOString().split('T')[0],
                 branchId: selectedBranch?.id || pendingBranchId || 'all',
                 branchName: selectedBranch?.name || pendingBranchName || 'Main Branch',
-                source: 'website'
+                source: 'website',
+                businessId: (settings as any)?.businessId || import.meta.env.VITE_BUSINESS_ID || null
             };
 
             // 4. TRIGGER SUCCESS UI IMMEDIATELY 

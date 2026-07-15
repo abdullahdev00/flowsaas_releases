@@ -12,8 +12,11 @@ export interface SidebarOverride {
     icon?: React.ReactNode;
 }
 
-export function getSidebarOverrides(businessType?: string): Record<string, SidebarOverride> {
-    const type = businessType?.toLowerCase() || 'restaurant';
+export function getSidebarOverrides(businessType?: string, scanCentricMode?: boolean): Record<string, SidebarOverride> {
+    let type = businessType?.toLowerCase() || 'restaurant';
+    if (scanCentricMode && type === 'restaurant') {
+        type = 'mart';
+    }
     if (type === 'restaurant') {
         return {};
     }
@@ -64,8 +67,11 @@ export interface PageOverride {
     emptyDesc?: string;
 }
 
-export function getPageOverrides(businessType?: string): Record<string, PageOverride> {
-    const type = businessType?.toLowerCase() || 'restaurant';
+export function getPageOverrides(businessType?: string, scanCentricMode?: boolean): Record<string, PageOverride> {
+    let type = businessType?.toLowerCase() || 'restaurant';
+    if (scanCentricMode && type === 'restaurant') {
+        type = 'mart';
+    }
 
     const defaults: Record<string, PageOverride> = {
         orders: { title: 'Order Log', description: 'Real-time Transaction Matrix' },

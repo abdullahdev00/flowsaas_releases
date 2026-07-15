@@ -7,6 +7,7 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { usePlan } from '../context/PlanContext';
+import { useConfig } from '../context/ConfigContext';
 import { getPageOverrides } from '../config/sidebarConfig';
 import { Plus, Tag } from 'lucide-react';
 
@@ -48,7 +49,8 @@ interface DealItem {
 
 export default function Deals() {
     const { plan } = usePlan();
-    const pageOverrides = getPageOverrides(plan?.businessType);
+    const { features } = useConfig();
+    const pageOverrides = getPageOverrides(plan?.businessType, features?.scanCentricMode);
     const { searchQuery } = useSearch();
     const {
         deals,

@@ -983,14 +983,14 @@ export default function Settings() {
                 : (targetBranchId && targetBranchId !== 'all' ? [targetBranchId] : []);
 
             const nowIso = new Date().toISOString();
-            const { isMongoLocalEnabled, localServerUrl, localServerIp, isServerOnline, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
+            const { isMongoLocalEnabled, localServerUrl, localServerIp, isServerOnline, isSqliteLocalEnabled } = useLocalServerStore.getState();
 
             // ⚡ SQLite LOCAL-FIRST: Reset counter locally
             if (isSqliteLocalEnabled) {
                 const { sqliteService } = await import('../services/sqliteService');
                 await sqliteService.initialize();
                 const now = new Date().toISOString();
-                const syncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+                const syncStatus = 'pending';
 
                 for (const id of targetIds) {
                     const counterData = {
@@ -1072,7 +1072,7 @@ export default function Settings() {
         setMessage('');
         setShowSaveConfirm(false);
         try {
-            const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
+            const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled } = useLocalServerStore.getState();
 
             // ⚡ SQLITE LOCAL-FIRST: When SQLite mode is ON, write to SQLite database
             if (isSqliteLocalEnabled) {
@@ -1081,7 +1081,7 @@ export default function Settings() {
 
                 const docId = businessId || 'default';
                 const now = new Date().toISOString();
-                const syncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+                const syncStatus = 'pending';
 
                 // 1. Restaurant Settings
                 const settingsPayload = {
@@ -1450,7 +1450,7 @@ export default function Settings() {
 
 
     const confirmStatusToggle = async () => {
-        const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
+        const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled } = useLocalServerStore.getState();
 
         if (selectedBranch) {
             const updatedBranch = { ...selectedBranch, isOpen: tempStatusToggle };
@@ -1465,7 +1465,7 @@ export default function Settings() {
                     const { sqliteService } = await import('../services/sqliteService');
                     await sqliteService.initialize();
                     const now = new Date().toISOString();
-                    const syncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+                    const syncStatus = 'pending';
                     const branchUpdate = {
                         ...selectedBranch,
                         isOpen: tempStatusToggle,
@@ -1517,7 +1517,7 @@ export default function Settings() {
                     const { sqliteService } = await import('../services/sqliteService');
                     await sqliteService.initialize();
                     const now = new Date().toISOString();
-                    const syncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+                    const syncStatus = 'pending';
                     const settingsPayload = {
                         ...newSettings,
                         updatedAt: now
@@ -1616,13 +1616,13 @@ export default function Settings() {
             setSettings(updatedSettings);
 
             // 3. Save to storage (Local-First or Firebase)
-            const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
+            const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled } = useLocalServerStore.getState();
 
             if (isSqliteLocalEnabled) {
                 const { sqliteService } = await import('../services/sqliteService');
                 await sqliteService.initialize();
                 const now = new Date().toISOString();
-                const syncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+                const syncStatus = 'pending';
 
                 // 1. Update restaurantsettings
                 const settingsPayload = {
@@ -1742,11 +1742,11 @@ export default function Settings() {
                 : (activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : []);
 
             for (const id of resetIds) {
+                const now = new Date().toISOString();
                 if (isSqliteLocalEnabled) {
                     const { sqliteService } = await import('../services/sqliteService');
                     await sqliteService.initialize();
-                    const now = new Date().toISOString();
-                    const syncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+                    const syncStatus = 'pending';
                     const counterData = {
                         lastOrderNumber: 0,
                         lastResetAt: now,
@@ -2207,6 +2207,35 @@ export default function Settings() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {/* POS Interface Mode (Restaurant vs Mart) */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <div className="flex items-center gap-2">
+                                        <Monitor size={14} className="text-primary" />
+                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">POS Interface Mode</span>
+                                    </div>
+                                    <p className="text-[9px] text-text-muted font-medium">Toggle between Restaurant Layout (Visual Categories & Items Grid) and Mart/Retail Layout (Barcode Scan & Search list).</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('scanCentricMode')}
+                                        onChange={(e) => handleFeatureChange('scanCentricMode', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
+                            <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">
+                                {getFeatureValue('scanCentricMode') ? 'ACTIVE: Mart / Barcode Scanning Mode' : 'ACTIVE: Restaurant / Item Grid Mode'}
+                            </p>
+                        </div>
+                    </div>
+
                     {/* Menu Grid Mode Toggle */}
                     <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
                         <div className="space-y-4">

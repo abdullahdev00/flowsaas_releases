@@ -51,6 +51,8 @@ interface OrderState {
         deliveryMethodAccess: string[];
         activeBranchId?: string | null;
         businessDate?: string | null;
+        businessId?: string | null;
+        websiteOrdersOnly?: boolean;
     }) => void;
     unsync: (pageId: string) => void;
     updateLocalOrder: (orderId: string, data: any) => void;
@@ -109,7 +111,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
     sync: (pageId, params) => {
         const state = get();
-        const { user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId, businessDate } = params;
+        const { user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId, businessDate, businessId, websiteOrdersOnly } = params;
 
         // 0. If there's a pending kill, cancel it
         if (state._killTimeout) {
@@ -136,8 +138,10 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         const currentTsMillis = (currentState.pulseHours === 0) ? getTsMillis(currentState.currentResetTimestamp) : 0;
         const localTsMillis = (currentState.pulseHours === 0) ? getTsMillis(currentState.localResetTimestamp) : 0;
         const businessDateHeader = businessDate || 'none';
+        const businessIdHeader = businessId || 'none';
+        const websiteOnlyHeader = websiteOrdersOnly ? 'yes' : 'no';
 
-        const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${currentState.pulseHours}-${currentTsMillis}-${localTsMillis}-${activeBranchId}-${businessDateHeader}`;
+        const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${currentState.pulseHours}-${currentTsMillis}-${localTsMillis}-${activeBranchId}-${businessDateHeader}-${businessIdHeader}-${websiteOnlyHeader}`;
 
         // Save for potential automated re-sync (on counter reset)
         set({ _lastSyncParams: params });
@@ -500,33 +504,29 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 _currentPulseKey: pulseKey, 
                 orders: [] 
             };
-        });
+        });        const { deviceRole, isMongoLocalEnabled, isSqliteLocalEnabled, isLocalFirst, isServerOnline } = useLocalServerStore.getState();
 
-        const { deviceRole, isMongoLocalEnabled, isSqliteLocalEnabled, isLocalFirst, isServerOnline } = useLocalServerStore.getState();
-
-        // --- FIREBASE LISTENER SKIP LOGIC ---
-        // Rule 1: Mongo Mode OR SQLite Mode ON → Firebase listener NEVER starts. No fallback.
-        //         If local server is sole data source, orders go stale (no Firebase rescue).
-        // Rule 2: Hybrid Mode (isLocalFirst + client + server online) → Firebase suspended.
-        // Rule 3: Cloud Mode (everything else) → Firebase listener runs normally.
         const isMongoModeActive = isMongoLocalEnabled;
         const isSqliteModeActive = isSqliteLocalEnabled;
         const isHybridModeActive = isLocalFirst && deviceRole === 'client' && isServerOnline;
-        const skipCloudListener = isMongoModeActive || isSqliteModeActive || isHybridModeActive;
+        const isLocalModeActive = isMongoModeActive || isSqliteModeActive || isHybridModeActive;
+
+        // Skip the cloud listener in local modes UNLESS this is the order-taker page
+        const skipCloudListener = isLocalModeActive && pageId !== 'order-taker';
 
         if (skipCloudListener) {
             if (isMongoModeActive) {
                 useNotificationStore.getState().addNotification({
                     id: 'mongo-mode-active',
                     title: 'Mongo Mode',
-                    message: 'Mongoose server is the sole data source. Firebase listener is offline.',
+                    message: 'Mongoose server is the active database. Cloud listener is offline.',
                     type: 'info'
                 });
             } else if (isSqliteModeActive) {
                 useNotificationStore.getState().addNotification({
                     id: 'sqlite-mode-active',
                     title: 'SQLite Mode',
-                    message: 'SQLite database is the sole data source. Firebase listener is offline.',
+                    message: 'SQLite database is the active database. Cloud listener is offline.',
                     type: 'info'
                 });
             } else {
@@ -541,6 +541,32 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             return;
         }
 
+        // Add notification for Order Taker page in local mode
+        if (isLocalModeActive && pageId === 'order-taker') {
+            if (isMongoModeActive) {
+                useNotificationStore.getState().addNotification({
+                    id: 'mongo-mode-active-ot',
+                    title: 'Mongo Mode',
+                    message: 'Mongoose server is active. Cloud listener is active ONLY for website orders.',
+                    type: 'info'
+                });
+            } else if (isSqliteModeActive) {
+                useNotificationStore.getState().addNotification({
+                    id: 'sqlite-mode-active-ot',
+                    title: 'SQLite Mode',
+                    message: 'SQLite database is active. Cloud listener is active ONLY for website orders.',
+                    type: 'info'
+                });
+            } else {
+                useNotificationStore.getState().addNotification({
+                    id: 'local-mode-active-ot',
+                    title: 'Hybrid Mode',
+                    message: 'Connected to Local Server. Cloud listener is active ONLY for website orders.',
+                    type: 'info'
+                });
+            }
+        }
+
         // 4. Kill old listener if exists
         if (state._unsubscribe) {
             state._unsubscribe();
@@ -551,109 +577,124 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             return;
         }
 
-        // Logic Part construction...
-        const isManagement = role === 'superadmin' ||
-            role === 'admin' ||
-            role === 'manager' ||
-            safePerms.includes('orders') ||
-            safePerms.includes('admin') ||
-            safePerms.includes('owner');
+        let allFilters: QueryFilterConstraint[] = [];
+        const fetchOnlyWebsite = isLocalModeActive || websiteOrdersOnly;
 
-        const isKitchen = safePerms.includes('kitchen') || role === 'chef' || role === 'kitchen';
-        const isDispatch = safePerms.includes('dispatch') || role === 'rider' || role === 'waiter' || role === 'staff';
-
-        let logicPart: any = null;
-
-        if (isManagement) {
-            // New Security: If restricted by delivery methods (and not full admin), apply filter
-            if (role !== 'superadmin' && role !== 'admin' && deliveryMethodAccess?.length > 0) {
-                logicPart = where('deliveryMethod', 'in', deliveryMethodAccess);
-            } else {
-                logicPart = null;
+        if (fetchOnlyWebsite) {
+            allFilters.push(where('source', '==', 'website'));
+            if (businessId) {
+                allFilters.push(where('businessId', '==', businessId));
+            }
+            if (businessDate) {
+                allFilters.push(where('businessDate', '==', businessDate));
+            }
+            if (activeBranchId && activeBranchId !== 'all') {
+                allFilters.push(where('branchId', '==', activeBranchId));
             }
         } else {
-            const applicableFilters: any[] = [];
-            if (isKitchen) {
-                const kitchenStatuses = where('status', 'in', ['pending', 'cooking', 'preparing']);
-                if (safeCatsList.length > 0 && safeCatsList.length <= 10) {
-                    applicableFilters.push(and(kitchenStatuses, where('categories', 'array-contains-any', safeCatsList)));
+            // Standard query construction (all filters)
+            const isManagement = role === 'superadmin' ||
+                role === 'admin' ||
+                role === 'manager' ||
+                safePerms.includes('orders') ||
+                safePerms.includes('admin') ||
+                safePerms.includes('owner');
+
+            const isKitchen = safePerms.includes('kitchen') || role === 'chef' || role === 'kitchen';
+            const isDispatch = safePerms.includes('dispatch') || role === 'rider' || role === 'waiter' || role === 'staff';
+
+            let logicPart: any = null;
+
+            if (isManagement) {
+                // New Security: If restricted by delivery methods (and not full admin), apply filter
+                if (role !== 'superadmin' && role !== 'admin' && deliveryMethodAccess?.length > 0) {
+                    logicPart = where('deliveryMethod', 'in', deliveryMethodAccess);
                 } else {
-                    applicableFilters.push(kitchenStatuses);
+                    logicPart = null;
                 }
-            }
-            if (isDispatch) {
-                const myUid = user?.uid || 'NONE';
-                const myEmail = user?.email?.toLowerCase() || 'NONE';
-                applicableFilters.push(or(
-                    where('riderId', '==', myUid),
-                    where('riderId', '==', myEmail),
-                    and(where('status', 'in', ['ready', 'out_for_delivery', 'cooking', 'pending']), where('riderId', '==', null))
-                ));
-            }
-            if (applicableFilters.length === 0) {
-                applicableFilters.push(or(
-                    where('processedBy.uid', '==', user?.uid),
-                    where('processedBy.uid', '==', user?.email?.toLowerCase())
-                ));
-            }
-            logicPart = applicableFilters.length > 1 ? or(...applicableFilters) : applicableFilters[0];
-        }
-
-        let timeFilter;
-        if (state.pulseHours === -1) {
-            // Strict Business Date Mode
-            timeFilter = where('businessDate', '==', businessDate || 'NONE');
-        } else if (get().pulseHours === 0) {
-            // Strict Current Session (Rolling since last reset)
-            const globalTs = get().currentResetTimestamp;
-            const localTs = get().localResetTimestamp;
-            
-            // 🔥 SESSION FILTERING (Multi-Session Safety)
-            // Match either the traditional global timestamp OR the exact local session ISO string
-            const conditions = [];
-
-            if (globalTs) {
-                const gTs = typeof globalTs === 'string' ? Timestamp.fromDate(new Date(globalTs)) : globalTs;
-                conditions.push(where('createdAt', '>=', gTs));
-            }
-
-            if (localTs) {
-                // Ensure we use the exact ISO string format for matching
-                const localSessionString = typeof localTs === 'string' 
-                    ? localTs 
-                    : (localTs.toDate ? localTs.toDate().toISOString() : new Date((localTs as any).seconds * 1000).toISOString());
-                
-                conditions.push(where('sessionStartDate', '==', localSessionString));
-            }
-
-            if (conditions.length > 1) {
-                timeFilter = or(...conditions);
-            } else if (conditions.length === 1) {
-                timeFilter = conditions[0];
             } else {
-                const ts = Timestamp.fromDate(new Date(Date.now() - 12 * 60 * 60 * 1000));
-                timeFilter = where('createdAt', '>=', ts);
+                const applicableFilters: any[] = [];
+                if (isKitchen) {
+                    const kitchenStatuses = where('status', 'in', ['pending', 'cooking', 'preparing']);
+                    if (safeCatsList.length > 0 && safeCatsList.length <= 10) {
+                        applicableFilters.push(and(kitchenStatuses, where('categories', 'array-contains-any', safeCatsList)));
+                    } else {
+                        applicableFilters.push(kitchenStatuses);
+                    }
+                }
+                if (isDispatch) {
+                    const myUid = user?.uid || 'NONE';
+                    const myEmail = user?.email?.toLowerCase() || 'NONE';
+                    applicableFilters.push(or(
+                        where('riderId', '==', myUid),
+                        where('riderId', '==', myEmail),
+                        and(where('status', 'in', ['ready', 'out_for_delivery', 'cooking', 'pending']), where('riderId', '==', null))
+                    ));
+                }
+                if (applicableFilters.length === 0) {
+                    applicableFilters.push(or(
+                        where('processedBy.uid', '==', user?.uid),
+                        where('processedBy.uid', '==', user?.email?.toLowerCase())
+                    ));
+                }
+                logicPart = applicableFilters.length > 1 ? or(...applicableFilters) : applicableFilters[0];
             }
-        } else {
-            const timeLimit = new Date();
-            timeLimit.setHours(timeLimit.getHours() - (get().pulseHours as number));
-            timeFilter = where('createdAt', '>=', Timestamp.fromDate(timeLimit));
-        }
 
-        // Include provisional (offline) orders regardless of time filter
-        const timeOrProvisional = or(timeFilter, where('isProvisional', '==', true));
-        const combinedFilter = logicPart ? and(timeOrProvisional, logicPart) : timeOrProvisional;
+            let timeFilter;
+            if (state.pulseHours === -1) {
+                // Strict Business Date Mode
+                timeFilter = where('businessDate', '==', businessDate || 'NONE');
+            } else if (get().pulseHours === 0) {
+                // Strict Current Session (Rolling since last reset)
+                const globalTs = get().currentResetTimestamp;
+                const localTs = get().localResetTimestamp;
+                
+                // 🔥 SESSION FILTERING (Multi-Session Safety)
+                // Match either the traditional global timestamp OR the exact local session ISO string
+                const conditions = [];
 
-        const allFilters: QueryFilterConstraint[] = [combinedFilter];
+                if (globalTs) {
+                    const gTs = typeof globalTs === 'string' ? Timestamp.fromDate(new Date(globalTs)) : globalTs;
+                    conditions.push(where('createdAt', '>=', gTs));
+                }
 
-        // 6. Add Branch Filter
-        if (activeBranchId && activeBranchId !== 'all') {
-            allFilters.push(where('branchId', '==', activeBranchId));
+                if (localTs) {
+                    // Ensure we use the exact ISO string format for matching
+                    const localSessionString = typeof localTs === 'string' 
+                        ? localTs 
+                        : (localTs.toDate ? localTs.toDate().toISOString() : new Date((localTs as any).seconds * 1000).toISOString());
+                    
+                    conditions.push(where('sessionStartDate', '==', localSessionString));
+                }
+
+                if (conditions.length > 1) {
+                    timeFilter = or(...conditions);
+                } else if (conditions.length === 1) {
+                    timeFilter = conditions[0];
+                } else {
+                    const ts = Timestamp.fromDate(new Date(Date.now() - 12 * 60 * 60 * 1000));
+                    timeFilter = where('createdAt', '>=', ts);
+                }
+            } else {
+                const timeLimit = new Date();
+                timeLimit.setHours(timeLimit.getHours() - (get().pulseHours as number));
+                timeFilter = where('createdAt', '>=', Timestamp.fromDate(timeLimit));
+            }
+
+            // Include provisional (offline) orders regardless of time filter
+            const timeOrProvisional = or(timeFilter, where('isProvisional', '==', true));
+            const combinedFilter = logicPart ? and(timeOrProvisional, logicPart) : timeOrProvisional;
+
+            allFilters.push(combinedFilter);
+
+            // Add Branch Filter
+            if (activeBranchId && activeBranchId !== 'all') {
+                allFilters.push(where('branchId', '==', activeBranchId));
+            }
         }
 
         const finalFilter = and(...allFilters);
         const q = query(collection(db, 'orders'), finalFilter, orderBy('createdAt', 'desc'));
-
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const ordersData = snapshot.docs.map(doc => ({
                 id: doc.id,
@@ -675,11 +716,23 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 };
             });
         }, (err) => {
+            console.error("Firestore sync error:", err);
+            
+            // Extract Firestore index URL
+            const match = err.message.match(/https:\/\/console\.firebase\.google\.com[^\s]*/);
+            const indexUrl = match ? match[0] : null;
+            const actions = indexUrl ? [{
+                type: 'link' as any,
+                label: 'Create Index',
+                payload: { url: indexUrl }
+            }] : undefined;
+
             useNotificationStore.getState().addNotification({
                 title: 'Database Error',
                 message: `Order sync lost: ${err.message}`,
                 type: 'error',
-                persistent: true
+                persistent: true,
+                actions: actions
             });
             set({ error: err.message, loading: false });
         });

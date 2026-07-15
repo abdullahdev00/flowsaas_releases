@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { usePlan } from '../context/PlanContext';
+import { useConfig } from '../context/ConfigContext';
 import { getPageOverrides } from '../config/sidebarConfig';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { Plus, Ticket, RotateCcw, Edit2, Trash2, CheckCircle2, PauseCircle, X, Zap, Globe, Store, Server } from 'lucide-react';
@@ -50,7 +51,8 @@ interface Coupon {
 
 export default function Coupons() {
     const { plan } = usePlan();
-    const pageOverrides = getPageOverrides(plan?.businessType);
+    const { features } = useConfig();
+    const pageOverrides = getPageOverrides(plan?.businessType, features?.scanCentricMode);
     const { searchQuery } = useSearch();
     const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
     const [coupons, setCoupons] = useState<Coupon[]>([]);

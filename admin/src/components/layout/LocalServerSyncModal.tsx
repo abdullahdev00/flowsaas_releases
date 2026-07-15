@@ -48,6 +48,7 @@ export default function LocalServerSyncModal({
         mongoIp, localServerIp, isMongoLocalEnabled, isServerOnline, isMongoOnline 
     } = useLocalServerStore();
     const { features } = useConfig();
+    const CONFIG_COLLECTIONS = ['restaurantSettings', 'clientConfigs', 'branches', 'receiptSettings', 'securityConfigs'];
 
     const activeLocalIp = isMongoLocalEnabled ? (mongoIp || 'localhost') : (localServerIp || 'localhost');
     const LOCAL_API = `http://${activeLocalIp}:3001/api`;
@@ -458,9 +459,9 @@ export default function LocalServerSyncModal({
                         )}
                         <button
                             onClick={handlePushAllUnsynced}
-                            disabled={isGlobalSyncing || isLoading || totalUnsyncedCount === 0 || !isConnected || !features?.cloudBackup}
+                            disabled={isGlobalSyncing || isLoading || totalUnsyncedCount === 0 || !isConnected || (!features?.cloudBackup && stats.filter(s => s.pending > 0).every(s => !CONFIG_COLLECTIONS.includes(s.name)))}
                             className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-2 transition-all cursor-pointer ${
-                                totalUnsyncedCount === 0 || !isConnected || !features?.cloudBackup
+                                totalUnsyncedCount === 0 || !isConnected || (!features?.cloudBackup && stats.filter(s => s.pending > 0).every(s => !CONFIG_COLLECTIONS.includes(s.name)))
                                     ? 'bg-surface-light text-text-muted border border-border-subtle cursor-not-allowed'
                                     : 'bg-primary text-black hover:scale-[1.02] active:scale-95 shadow-md shadow-primary/20'
                             }`}
@@ -495,7 +496,7 @@ export default function LocalServerSyncModal({
                     {!features?.cloudBackup && (
                         <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center gap-3 text-amber-500 text-[10px] font-black uppercase tracking-widest leading-normal">
                             <Lock size={16} className="shrink-0 animate-pulse" />
-                            <span>Cloud Backup is disabled. Manual pushing and pulling features are restricted. Contact administration to activate cloud backup.</span>
+                            <span>Cloud Backup is disabled. Manual pushing and pulling features are restricted (except for settings and configurations).</span>
                         </div>
                     )}
                     {!isConnected && (
@@ -566,9 +567,9 @@ export default function LocalServerSyncModal({
                                                         {config?.canPull && (
                                                             <button
                                                                 onClick={() => handlePullCollection(stat.name)}
-                                                                disabled={!isConnected || stat.isSyncingPull || stat.isSyncingPush || !features?.cloudBackup}
+                                                                disabled={!isConnected || stat.isSyncingPull || stat.isSyncingPush || (!features?.cloudBackup && !CONFIG_COLLECTIONS.includes(stat.name))}
                                                                 className={`px-2.5 py-1.5 rounded-lg border text-[8px] font-black uppercase tracking-widest flex items-center gap-1.5 transition-all cursor-pointer ${
-                                                                    !isConnected || !features?.cloudBackup
+                                                                    !isConnected || (!features?.cloudBackup && !CONFIG_COLLECTIONS.includes(stat.name))
                                                                         ? 'bg-transparent border-border-subtle text-text-muted opacity-50 cursor-not-allowed'
                                                                         : 'bg-primary/5 border-primary/20 text-primary hover:bg-primary hover:text-black hover:border-transparent active:scale-95'
                                                                 }`}
@@ -587,9 +588,9 @@ export default function LocalServerSyncModal({
                                                         {config?.canPush && (
                                                             <button
                                                                 onClick={() => handlePushCollection(stat.name)}
-                                                                disabled={!isConnected || stat.pending === 0 || stat.isSyncingPush || stat.isSyncingPull || !features?.cloudBackup}
+                                                                disabled={!isConnected || stat.pending === 0 || stat.isSyncingPush || stat.isSyncingPull || (!features?.cloudBackup && !CONFIG_COLLECTIONS.includes(stat.name))}
                                                                 className={`px-2.5 py-1.5 rounded-lg border text-[8px] font-black uppercase tracking-widest flex items-center gap-1.5 transition-all cursor-pointer ${
-                                                                    stat.pending === 0 || !isConnected || !features?.cloudBackup
+                                                                    stat.pending === 0 || !isConnected || (!features?.cloudBackup && !CONFIG_COLLECTIONS.includes(stat.name))
                                                                         ? 'bg-transparent border-border-subtle/50 text-text-muted opacity-40 cursor-not-allowed'
                                                                         : 'bg-orange-500/10 border-orange-500/20 text-orange-400 hover:bg-orange-500 hover:text-black hover:border-transparent active:scale-95 shadow-sm shadow-orange-500/5'
                                                                 }`}
