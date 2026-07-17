@@ -11,6 +11,9 @@ RED='\033[0;31m'
 PURPLE='\033[0;35m'
 NC='\033[0m' # No Color
 
+# Increase Node memory limit to prevent JavaScript heap out of memory crashes during build
+export NODE_OPTIONS="--max-old-space-size=4096"
+
 echo -e "${CYAN}==============================================${NC}"
 echo -e "${YELLOW}   🚀 ANTI-GRAVITY MASS DEPLOYER (V1.0)   ${NC}"
 echo -e "${CYAN}==============================================${NC}"
@@ -36,7 +39,8 @@ else
     done
     echo -e "a) ${GREEN}ALL CLIENTS${NC}"
 
-    read -p "$(echo -e ${YELLOW}"\n🔹 Select clients (e.g., '1 3' or 'a' for all): "${NC})" clientChoice
+    echo -ne "${YELLOW}\n🔹 Select clients (e.g., '1 3' or 'a' for all): ${NC}"
+    read -r clientChoice
 
     if [[ "$clientChoice" == "a" ]]; then
         CLIENTS=("${AVAILABLE_CLIENTS[@]}")
@@ -64,7 +68,8 @@ echo -e "\n${CYAN}🎯 SELECT DEPLOYMENT MODE FOR THIS BATCH${NC}"
 echo -e "1) ${YELLOW}Customer App Only${NC}"
 echo -e "2) ${YELLOW}Admin App Only${NC}"
 echo -e "3) ${YELLOW}Both (Full Suite)${NC}"
-read -p "$(echo -e ${CYAN}"🔹 Choice [1-3, Default: 3]: "${NC})" deployChoice
+echo -ne "${CYAN}🔹 Choice [1-3, Default: 3]: ${NC}"
+read -r deployChoice
 deployChoice=${deployChoice:-3}
 
 DEPLOY_CUSTOMER=false

@@ -28,6 +28,7 @@ interface StaffState {
     // Actions
     sync: (pageId: string, requestedRoles: string[], userPerms: { canAssignStaff: boolean, staffRoleAccess: string[] }, branchId?: string | null) => void;
     unsync: (pageId: string) => void;
+    reset: () => void;
 }
 
 export const useStaffStore = create<StaffState>((set, get) => ({
@@ -146,5 +147,27 @@ export const useStaffStore = create<StaffState>((set, get) => ({
 
             set({ _killTimeout: timeout });
         }
+    },
+
+    reset: () => {
+        const state = get();
+        if (state._unsubs.length > 0) {
+            state._unsubs.forEach(unsub => {
+                try { unsub(); } catch (e) {}
+            });
+        }
+        if (state._killTimeout) {
+            clearTimeout(state._killTimeout);
+        }
+        set({
+            staffMembers: [],
+            isSynced: false,
+            _unsubs: [],
+            _activePages: new Set(),
+            _pageRoles: new Map(),
+            _currentRoles: [],
+            _killTimeout: null,
+            loading: false
+        });
     }
 }));

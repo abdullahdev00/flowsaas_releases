@@ -55,6 +55,7 @@ interface OrderState {
         websiteOrdersOnly?: boolean;
     }) => void;
     unsync: (pageId: string) => void;
+    reset: () => void;
     updateLocalOrder: (orderId: string, data: any) => void;
     pulseHours: number;
     setPulseHours: (hours: number | string) => void;
@@ -772,6 +773,37 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         set(state => ({
             orders: state.orders.map(o => o.id === orderId ? { ...o, ...data } : o)
         }));
+    },
+
+    reset: () => {
+        const state = get();
+        if (state._unsubscribe) {
+            try { state._unsubscribe(); } catch (e) {}
+        }
+        if (state._counterUnsubscribe) {
+            try { state._counterUnsubscribe(); } catch (e) {}
+        }
+        if (state._pollingInterval) {
+            clearInterval(state._pollingInterval);
+        }
+        if (state._killTimeout) {
+            clearTimeout(state._killTimeout);
+        }
+        set({
+            orders: [],
+            _localOrders: [],
+            _cloudOrders: [],
+            _browserOrders: [],
+            _unsubscribe: null,
+            _counterUnsubscribe: null,
+            _activePages: new Set(),
+            _currentPulseKey: null,
+            _killTimeout: null,
+            _pollingInterval: null,
+            isSynced: false,
+            loading: false,
+            error: null
+        });
     }
 }));
 

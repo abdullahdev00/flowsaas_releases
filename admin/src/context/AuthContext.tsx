@@ -265,9 +265,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
                 try {
                     // Try exact casing first to handle clients with Capitalized emails in Firestore
-                    const { getDoc } = await import('firebase/firestore');
+                    const { getDoc, getDocFromServer } = await import('firebase/firestore');
                     const originalRef = doc(db, 'admins', emailOriginal);
-                    const originalSnap = await getDoc(originalRef);
+                    let originalSnap;
+                    try {
+                        originalSnap = await getDocFromServer(originalRef);
+                    } catch (e) {
+                        console.warn('[AuthContext] Failed to getDocFromServer for casing check, trying cache:', e);
+                        originalSnap = await getDoc(originalRef);
+                    }
                     if (originalSnap.exists()) {
                         docRef = originalRef;
                     }
@@ -289,14 +295,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         setLoading(false);
                         // Run fallback verification in the background (non-blocking)
                         try {
-                            import('firebase/firestore').then(async ({ getDoc }) => {
-                                getDoc(docRef).then(async (docSnap) => {
-                                    if (docSnap.exists()) {
-                                        const data = docSnap.data();
-                                        setIsAdmin(true);
-                                        setRole(data.role || 'staff');
-                                        setName(data.displayName || data.name || currentUser.displayName || 'Admin');
-                                    } else {
+                            import('firebase/firestore').then(async ({ getDoc, getDocFromServer }) => {
+                                getDocFromServer(docRef)
+                                    .catch((e) => {
+                                        console.warn('[AuthContext] getDocFromServer fallback failed, trying getDoc:', e);
+                                        return getDoc(docRef);
+                                    })
+                                    .then(async (docSnap) => {
+                                        if (docSnap.exists()) {
+                                            const data = docSnap.data();
+                                            setIsAdmin(true);
+                                            setRole(data.role || 'staff');
+                                            setName(data.displayName || data.name || currentUser.displayName || 'Admin');
+                                        } else {
                                         // 2. Try claims fallback
                                         const token = await currentUser.getIdTokenResult(true);
                                         if (token.claims.admin) {
@@ -533,6 +544,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     });
                 });
             } else {
+                // Immediately reset and unsubscribe all Firestore listeners from stores to prevent permission errors on logout
+                import('../store/useOrderStore').then(({ useOrderStore }) => {
+                    useOrderStore.getState().reset();
+                }).catch(() => {});
+                import('../store/useStaffStore').then(({ useStaffStore }) => {
+                    useStaffStore.getState().reset();
+                }).catch(() => {});
+
                 setIsAdmin(false);
                 setRole(null);
                 setPermissions([]);

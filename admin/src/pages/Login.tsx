@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import { auth, db, dynamicEnv } from '../firebase';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, getDocFromServer } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import { localVault } from '../utils/encryption';
 import { ShieldCheck, AlertCircle, CheckCircle, Mail, Lock, Eye, EyeOff, XCircle } from 'lucide-react';
@@ -108,9 +108,21 @@ export default function Login() {
             // Force refresh token to get latest claims
             const idTokenResult = await user.getIdTokenResult(true);
 
-            let adminDoc = await getDoc(doc(db, 'admins', user.email!));
+            let adminDoc;
+            try {
+                adminDoc = await getDocFromServer(doc(db, 'admins', user.email!));
+            } catch (e) {
+                console.warn('[Login] Failed to fetch admin doc from server, trying cache:', e);
+                adminDoc = await getDoc(doc(db, 'admins', user.email!));
+            }
+
             if (!adminDoc.exists()) {
-                adminDoc = await getDoc(doc(db, 'admins', user.email!.toLowerCase()));
+                try {
+                    adminDoc = await getDocFromServer(doc(db, 'admins', user.email!.toLowerCase()));
+                } catch (e) {
+                    console.warn('[Login] Failed to fetch lowercase admin doc from server, trying cache:', e);
+                    adminDoc = await getDoc(doc(db, 'admins', user.email!.toLowerCase()));
+                }
             }
 
             if (!idTokenResult.claims.admin && !adminDoc.exists()) {
