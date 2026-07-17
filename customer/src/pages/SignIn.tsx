@@ -213,7 +213,7 @@ export default function SignIn() {
                         <button
                             onClick={handleGoogleLogin}
                             disabled={loading}
-                            className="w-full h-14 flex items-center justify-between p-1 pl-6 bg-white/5 hover:bg-white/10 border border-white/10 rounded-full transition-all group/btn cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="w-full h-14 flex items-center justify-between p-1 pl-6 bg-dark/5 hover:bg-dark/10 border border-dark/10 rounded-full transition-all group/btn cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <span className="flex items-center gap-4">
                                 <svg className="size-5" viewBox="0 0 24 24">
@@ -222,17 +222,17 @@ export default function SignIn() {
                                     <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" />
                                     <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
                                 </svg>
-                                <span className="text-white text-[10px] font-black uppercase tracking-widest leading-none">Continue with Google</span>
+                                <span className="text-main text-[10px] font-black uppercase tracking-widest leading-none">Continue with Google</span>
                             </span>
-                            <div className="size-12 bg-white/10 rounded-full flex items-center justify-center group-hover/btn:bg-primary group-hover/btn:text-black transition-all">
+                            <div className="size-12 bg-dark/10 text-main rounded-full flex items-center justify-center group-hover/btn:bg-primary group-hover/btn:text-black transition-all">
                                 <ChevronRight size={18} />
                             </div>
                         </button>
 
                         <div className="flex items-center gap-4">
-                            <div className="h-px flex-1 bg-white/5" />
+                            <div className="h-px flex-1 bg-dark/10" />
                             <span className="text-[9px] font-black text-muted uppercase tracking-[0.3em]">OR LOGIN WITH EMAIL</span>
-                            <div className="h-px flex-1 bg-white/5" />
+                            <div className="h-px flex-1 bg-dark/10" />
                         </div>
 
                         {/* Email Form */}
@@ -247,7 +247,7 @@ export default function SignIn() {
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
                                         placeholder="your@email.com"
-                                        className="w-full bg-white/5 border border-white/10 rounded-full py-5 pl-14 pr-6 text-white text-sm outline-none focus:border-primary/50 focus:bg-white/10 transition-all placeholder:text-muted/30 font-bold"
+                                        className="w-full bg-dark/5 border border-dark/10 rounded-full py-5 pl-14 pr-6 text-main text-sm outline-none focus:border-primary/50 focus:bg-dark/10 transition-all placeholder:text-muted/40 font-bold"
                                     />
                                 </div>
                             </div>
@@ -262,7 +262,7 @@ export default function SignIn() {
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
                                         placeholder="••••••••"
-                                        className="w-full bg-white/5 border border-white/10 rounded-full py-5 pl-14 pr-14 text-white text-sm outline-none focus:border-primary/50 focus:bg-white/10 transition-all placeholder:text-muted/30"
+                                        className="w-full bg-dark/5 border border-dark/10 rounded-full py-5 pl-14 pr-14 text-main text-sm outline-none focus:border-primary/50 focus:bg-dark/10 transition-all placeholder:text-muted/40"
                                     />
                                     <button
                                         type="button"

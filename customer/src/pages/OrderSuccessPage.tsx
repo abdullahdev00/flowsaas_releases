@@ -49,7 +49,7 @@ export default function OrderSuccessPage() {
         return (
             <div className="min-h-[60vh] flex flex-col items-center justify-center text-center p-4">
                 <AlertCircle className="text-danger mb-4" size={60} />
-                <h1 className="text-2xl font-black text-white mb-2">{error || "Something went wrong"}</h1>
+                <h1 className="text-2xl font-black text-main mb-2">{error || "Something went wrong"}</h1>
                 <p className="text-muted mb-8">We couldn't retrieve the details for this order.</p>
                 <Link to="/" className="px-8 py-3 bg-primary text-white rounded-full font-black uppercase text-xs tracking-widest">Back to Home</Link>
             </div>

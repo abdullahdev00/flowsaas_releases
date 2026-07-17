@@ -84,7 +84,7 @@ export default function MenuFilters({
                                 value={searchTerm}
                                 onChange={(e) => onSearchChange(e.target.value)}
                                 placeholder="SEARCH OUR SIGNATURE DISHES..."
-                                className="flex-1 bg-transparent text-white text-[10px] font-black outline-none placeholder:text-muted/20 uppercase tracking-[0.2em] italic"
+                                className="flex-1 bg-transparent text-main text-[10px] font-black outline-none placeholder:text-muted/20 uppercase tracking-[0.2em] italic"
                             />
                             <button
                                 onClick={handleClearSearch}
@@ -132,29 +132,29 @@ export default function MenuFilters({
                                 <div className="relative" ref={dropdownRef}>
                                     <button
                                         onClick={() => setIsLayoutDropdownOpen(!isLayoutDropdownOpen)}
-                                        className="flex items-center justify-center gap-2 px-3 h-9 rounded-xl bg-black/40 backdrop-blur-md border border-white/10 text-white hover:text-primary transition-all cursor-pointer min-w-[36px]"
+                                        className="flex items-center justify-center gap-2 px-3 h-9 rounded-xl bg-dark/5 backdrop-blur-md border border-dark/10 text-main hover:text-primary transition-all cursor-pointer min-w-[36px]"
                                         title="Change View Layout"
                                     >
                                         {layout === 'grid' ? <LayoutGrid size={16} /> : layout === 'list' ? <ListIcon size={16} /> : <TableIcon size={16} />}
                                     </button>
 
                                     {isLayoutDropdownOpen && (
-                                        <div className="absolute right-0 top-full mt-2 w-32 bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl p-1.5 flex flex-col gap-1 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-200">
+                                        <div className="absolute right-0 top-full mt-2 w-32 bg-surface/95 backdrop-blur-xl border border-dark/10 rounded-2xl p-1.5 flex flex-col gap-1 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-200">
                                             <button
                                                 onClick={() => { onLayoutChange('grid'); setIsLayoutDropdownOpen(false); }}
-                                                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all cursor-pointer text-xs font-black uppercase tracking-widest ${layout === 'grid' ? 'bg-primary text-black shadow-[0_0_20px_rgba(var(--primary-rgb),0.2)]' : 'text-muted hover:text-white hover:bg-white/5'}`}
+                                                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all cursor-pointer text-xs font-black uppercase tracking-widest ${layout === 'grid' ? 'bg-primary text-black shadow-lg shadow-primary/20' : 'text-muted hover:text-primary hover:bg-dark/5'}`}
                                             >
                                                 <LayoutGrid size={14} className={layout === 'grid' ? 'text-black' : 'text-primary'} /> Grid
                                             </button>
                                             <button
                                                 onClick={() => { onLayoutChange('list'); setIsLayoutDropdownOpen(false); }}
-                                                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all cursor-pointer text-xs font-black uppercase tracking-widest ${layout === 'list' ? 'bg-primary text-black shadow-[0_0_20px_rgba(var(--primary-rgb),0.2)]' : 'text-muted hover:text-white hover:bg-white/5'}`}
+                                                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all cursor-pointer text-xs font-black uppercase tracking-widest ${layout === 'list' ? 'bg-primary text-black shadow-lg shadow-primary/20' : 'text-muted hover:text-primary hover:bg-dark/5'}`}
                                             >
                                                 <ListIcon size={14} className={layout === 'list' ? 'text-black' : 'text-primary'} /> Rows
                                             </button>
                                             <button
                                                 onClick={() => { onLayoutChange('table'); setIsLayoutDropdownOpen(false); }}
-                                                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all cursor-pointer text-xs font-black uppercase tracking-widest ${layout === 'table' ? 'bg-primary text-black shadow-[0_0_20px_rgba(var(--primary-rgb),0.2)]' : 'text-muted hover:text-white hover:bg-white/5'}`}
+                                                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all cursor-pointer text-xs font-black uppercase tracking-widest ${layout === 'table' ? 'bg-primary text-black shadow-lg shadow-primary/20' : 'text-muted hover:text-primary hover:bg-dark/5'}`}
                                             >
                                                 <TableIcon size={14} className={layout === 'table' ? 'text-black' : 'text-primary'} /> Table
                                             </button>

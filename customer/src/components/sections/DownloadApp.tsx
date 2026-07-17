@@ -31,7 +31,7 @@ export default function DownloadApp() {
                             <span className="text-[10px] font-black text-primary uppercase tracking-[0.2em]">Mobile Experience</span>
                         </div>
 
-                        <h2 className="text-4xl md:text-6xl font-black text-white leading-[1.1] tracking-tight">
+                        <h2 className="text-4xl md:text-6xl font-black text-main leading-[1.1] tracking-tight">
                             Your Favorite Food, <br />
                             <span className="text-primary italic">Just a Tap Away.</span>
                         </h2>
@@ -56,7 +56,7 @@ export default function DownloadApp() {
                                             <Share size={24} />
                                         </div>
                                         <div className="flex flex-col">
-                                            <span className="text-xs font-black text-white uppercase tracking-wider">iOS User</span>
+                                            <span className="text-xs font-black text-main uppercase tracking-wider">iOS User</span>
                                             <span className="text-[10px] text-muted font-bold uppercase tracking-tighter">Share &gt; Add to Home</span>
                                         </div>
                                     </div>
@@ -65,7 +65,7 @@ export default function DownloadApp() {
                                             <Laptop size={24} />
                                         </div>
                                         <div className="flex flex-col">
-                                            <span className="text-xs font-black text-white uppercase tracking-wider">Desktop</span>
+                                            <span className="text-xs font-black text-main uppercase tracking-wider">Desktop</span>
                                             <span className="text-[10px] text-muted font-bold uppercase tracking-tighter">Click Install in URL Bar</span>
                                         </div>
                                     </div>
@@ -77,7 +77,7 @@ export default function DownloadApp() {
                         <div className="flex flex-wrap items-center justify-center lg:justify-start gap-8 md:gap-12 mt-4 pt-8 border-t border-white/5 w-full lg:w-fit">
                             <div className="flex flex-col gap-1">
                                 <div className="flex items-center gap-1.5">
-                                    <span className="text-2xl font-black text-white leading-none">4.9</span>
+                                    <span className="text-2xl font-black text-main leading-none">4.9</span>
                                     <div className="flex gap-0.5 text-primary">
                                         <Star size={12} fill="currentColor" />
                                         <Star size={12} fill="currentColor" />
@@ -89,13 +89,13 @@ export default function DownloadApp() {
                                 <span className="text-[10px] uppercase font-bold text-muted tracking-widest leading-none">Global Rating</span>
                             </div>
                             <div className="flex flex-col gap-1">
-                                <span className="text-2xl font-black text-white leading-none">10k+</span>
+                                <span className="text-2xl font-black text-main leading-none">10k+</span>
                                 <span className="text-[10px] uppercase font-bold text-muted tracking-widest leading-none">Active Users</span>
                             </div>
                             <div className="flex flex-col gap-1">
                                 <div className="flex items-center gap-2">
                                     <CheckCircle size={18} className="text-green-500" />
-                                    <span className="text-2xl font-black text-white leading-none">0MB</span>
+                                    <span className="text-2xl font-black text-main leading-none">0MB</span>
                                 </div>
                                 <span className="text-[10px] uppercase font-bold text-muted tracking-widest leading-none">PWA Efficiency</span>
                             </div>
@@ -149,7 +149,7 @@ export default function DownloadApp() {
                                         <CheckCircle size={24} />
                                     </div>
                                     <div className="flex flex-col">
-                                        <span className="text-xs font-black text-white uppercase tracking-wider">Premium PWA</span>
+                                        <span className="text-xs font-black text-main uppercase tracking-wider">Premium PWA</span>
                                         <span className="text-[8px] font-bold text-muted uppercase tracking-widest">Installs in seconds</span>
                                     </div>
                                 </div>
