@@ -23,7 +23,8 @@ import {
     FileText
 } from 'lucide-react';
 import { ref, getMetadata, uploadBytesResumable } from 'firebase/storage';
-import { storage } from '../firebase/config';
+import { db, storage } from '../firebase/config';
+import { doc, getDoc, setDoc, Timestamp } from 'firebase/firestore';
 import { softwareService, Software } from '../services/softwareService';
 import { Button } from '../components/shared/Button';
 import { Badge } from '../components/shared/Badge';
@@ -65,6 +66,13 @@ const Softwares: React.FC = () => {
     // Drag and Drop States
     const [apkDragActive, setApkDragActive] = useState(false);
     const [exeDragActive, setExeDragActive] = useState(false);
+
+    // Custom Cloud Links (Google Drive / GitHub Releases)
+    const [apkUrl, setApkUrl] = useState('');
+    const [apkSizeVal, setApkSizeVal] = useState('');
+    const [exeUrl, setExeUrl] = useState('');
+    const [exeSizeVal, setExeSizeVal] = useState('');
+    const [savingLinks, setSavingLinks] = useState(false);
 
     // Drag and Drop Handlers
     const handleDrag = (e: React.DragEvent, type: 'apk' | 'exe') => {
@@ -153,6 +161,17 @@ const Softwares: React.FC = () => {
     const fetchBuildsMetadata = async () => {
         setMetaLoading(true);
         try {
+            // Fetch Firestore custom cloud links first
+            const docRef = doc(db, 'system_config', 'downloads');
+            const docSnap = await getDoc(docRef);
+            if (docSnap.exists()) {
+                const data = docSnap.data();
+                setApkUrl(data.apkUrl || '');
+                setApkSizeVal(data.apkSize || '');
+                setExeUrl(data.exeUrl || '');
+                setExeSizeVal(data.exeSize || '');
+            }
+
             const apkRef = ref(storage, 'downloads/flowSaas.apk');
             const exeRef = ref(storage, 'downloads/tecdineserver.exe');
 
@@ -181,6 +200,27 @@ const Softwares: React.FC = () => {
             console.error('Error loading builds metadata:', e);
         } finally {
             setMetaLoading(false);
+        }
+    };
+
+    const handleSaveLinks = async () => {
+        setSavingLinks(true);
+        try {
+            const docRef = doc(db, 'system_config', 'downloads');
+            await setDoc(docRef, {
+                apkUrl,
+                apkSize: apkSizeVal,
+                exeUrl,
+                exeSize: exeSizeVal,
+                updatedAt: Timestamp.now()
+            }, { merge: true });
+            alert('Custom download links saved successfully!');
+            await fetchBuildsMetadata();
+        } catch (e: any) {
+            console.error('Error saving download links:', e);
+            alert('Failed to save links: ' + e.message);
+        } finally {
+            setSavingLinks(false);
         }
     };
 
@@ -495,6 +535,30 @@ const Softwares: React.FC = () => {
                                 </>
                             )}
                         </div>
+
+                        {/* Custom Cloud Link Override */}
+                        <div className="border-t border-white/5 pt-4 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <h4 className="text-[10px] font-black uppercase tracking-wider text-primary">Custom Cloud Link Override</h4>
+                                <span className="text-[9px] text-gray-500 font-medium">Bypasses Storage Limits</span>
+                            </div>
+                            <div className="space-y-2">
+                                <input
+                                    type="text"
+                                    placeholder="Google Drive or GitHub Link"
+                                    value={apkUrl}
+                                    onChange={(e) => setApkUrl(e.target.value)}
+                                    className="w-full h-9 bg-dark border border-white/5 rounded-xl px-3 text-xs outline-none focus:border-primary/30 text-white placeholder-gray-600"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="Display Size (e.g. 15.4 MB)"
+                                    value={apkSizeVal}
+                                    onChange={(e) => setApkSizeVal(e.target.value)}
+                                    className="w-full h-9 bg-dark border border-white/5 rounded-xl px-3 text-xs outline-none focus:border-primary/30 text-white placeholder-gray-600"
+                                />
+                            </div>
+                        </div>
                     </div>
 
                     {/* EXE Card */}
@@ -624,7 +688,50 @@ const Softwares: React.FC = () => {
                                 </>
                             )}
                         </div>
+
+                        {/* Custom Cloud Link Override */}
+                        <div className="border-t border-white/5 pt-4 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <h4 className="text-[10px] font-black uppercase tracking-wider text-primary">Custom Cloud Link Override</h4>
+                                <span className="text-[9px] text-gray-500 font-medium">Bypasses Storage Limits</span>
+                            </div>
+                            <div className="space-y-2">
+                                <input
+                                    type="text"
+                                    placeholder="Google Drive or GitHub Link"
+                                    value={exeUrl}
+                                    onChange={(e) => setExeUrl(e.target.value)}
+                                    className="w-full h-9 bg-dark border border-white/5 rounded-xl px-3 text-xs outline-none focus:border-primary/30 text-white placeholder-gray-600"
+                                />
+                                <input
+                                    type="text"
+                                    placeholder="Display Size (e.g. 26.3 MB)"
+                                    value={exeSizeVal}
+                                    onChange={(e) => setExeSizeVal(e.target.value)}
+                                    className="w-full h-9 bg-dark border border-white/5 rounded-xl px-3 text-xs outline-none focus:border-primary/30 text-white placeholder-gray-600"
+                                />
+                            </div>
+                        </div>
                     </div>
+                </div>
+
+                {/* Save Custom Links Button */}
+                <div className="flex justify-end pt-4 border-t border-white/5">
+                    <Button
+                        onClick={handleSaveLinks}
+                        disabled={savingLinks}
+                        variant="primary"
+                        className="h-11 px-6 text-xs font-bold uppercase tracking-wider cursor-pointer"
+                    >
+                        {savingLinks ? (
+                            <>
+                                <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                                Saving Custom Links...
+                            </>
+                        ) : (
+                            'Save Download Links & Metadata'
+                        )}
+                    </Button>
                 </div>
             </div>
 

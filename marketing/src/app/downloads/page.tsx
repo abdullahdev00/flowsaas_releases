@@ -4,8 +4,9 @@ import React, { useState, useEffect } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { Button } from "@/components/Button";
-import { storage } from "@/lib/firebase";
+import { storage, db } from "@/lib/firebase";
 import { ref, getDownloadURL, getMetadata } from "firebase/storage";
+import { doc, getDoc } from "firebase/firestore";
 import { motion } from "framer-motion";
 import { 
     Download, 
@@ -33,35 +34,86 @@ export default function DownloadsPage() {
     // Download States
     const [downloadingFile, setDownloadingFile] = useState<string | null>(null);
 
+    // Custom Cloud Links Config State
+    const [downloadsConfig, setDownloadsConfig] = useState<{
+        apkUrl?: string;
+        apkSize?: string;
+        exeUrl?: string;
+        exeSize?: string;
+        updatedAt?: any;
+    } | null>(null);
+
     const fetchFileMetadata = async () => {
         setMetadataLoading(true);
+        let hasApkFromFirestore = false;
+        let hasExeFromFirestore = false;
+
         try {
+            // Fetch Firestore config first
+            try {
+                const docRef = doc(db, "system_config", "downloads");
+                const docSnap = await getDoc(docRef);
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    setDownloadsConfig({
+                        apkUrl: data.apkUrl || "",
+                        apkSize: data.apkSize || "",
+                        exeUrl: data.exeUrl || "",
+                        exeSize: data.exeSize || "",
+                        updatedAt: data.updatedAt
+                    });
+
+                    if (data.apkUrl) {
+                        setApkMetadata({
+                            size: data.apkSize ? (data.apkSize.toLowerCase().includes("mb") ? data.apkSize : `${data.apkSize} MB`) : "Custom Size",
+                            updatedAt: data.updatedAt ? new Date(data.updatedAt.seconds * 1000).toLocaleDateString() : "Latest",
+                            exists: true
+                        });
+                        hasApkFromFirestore = true;
+                    }
+                    if (data.exeUrl) {
+                        setExeMetadata({
+                            size: data.exeSize ? (data.exeSize.toLowerCase().includes("mb") ? data.exeSize : `${data.exeSize} MB`) : "Custom Size",
+                            updatedAt: data.updatedAt ? new Date(data.updatedAt.seconds * 1000).toLocaleDateString() : "Latest",
+                            exists: true
+                        });
+                        hasExeFromFirestore = true;
+                    }
+                }
+            } catch (fsErr) {
+                console.error("Error reading downloads config from Firestore:", fsErr);
+            }
+
             const apkRef = ref(storage, "downloads/flowSaas.apk");
             const exeRef = ref(storage, "downloads/tecdineserver.exe");
             const mongoRef = ref(storage, "downloads/mongodb.msi");
 
-            // Fetch APK Meta
-            try {
-                const meta = await getMetadata(apkRef);
-                setApkMetadata({
-                    size: (meta.size / (1024 * 1024)).toFixed(2) + " MB",
-                    updatedAt: new Date(meta.updated).toLocaleDateString() + " " + new Date(meta.updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                    exists: true
-                });
-            } catch (err) {
-                setApkMetadata({ size: "Not available", updatedAt: "Never uploaded", exists: false });
+            // Fetch APK Meta from Storage if not found in Firestore
+            if (!hasApkFromFirestore) {
+                try {
+                    const meta = await getMetadata(apkRef);
+                    setApkMetadata({
+                        size: (meta.size / (1024 * 1024)).toFixed(2) + " MB",
+                        updatedAt: new Date(meta.updated).toLocaleDateString() + " " + new Date(meta.updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                        exists: true
+                    });
+                } catch (err) {
+                    setApkMetadata({ size: "Not available", updatedAt: "Never uploaded", exists: false });
+                }
             }
 
-            // Fetch EXE Meta
-            try {
-                const meta = await getMetadata(exeRef);
-                setExeMetadata({
-                    size: (meta.size / (1024 * 1024)).toFixed(2) + " MB",
-                    updatedAt: new Date(meta.updated).toLocaleDateString() + " " + new Date(meta.updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                    exists: true
-                });
-            } catch (err) {
-                setExeMetadata({ size: "Not available", updatedAt: "Never uploaded", exists: false });
+            // Fetch EXE Meta from Storage if not found in Firestore
+            if (!hasExeFromFirestore) {
+                try {
+                    const meta = await getMetadata(exeRef);
+                    setExeMetadata({
+                        size: (meta.size / (1024 * 1024)).toFixed(2) + " MB",
+                        updatedAt: new Date(meta.updated).toLocaleDateString() + " " + new Date(meta.updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                        exists: true
+                    });
+                } catch (err) {
+                    setExeMetadata({ size: "Not available", updatedAt: "Never uploaded", exists: false });
+                }
             }
 
             // Fetch MongoDB Meta
@@ -97,6 +149,17 @@ export default function DownloadsPage() {
                 window.open("https://fastdl.mongodb.org/windows/mongodb-windows-x86_64-4.4.29-signed.msi", "_blank");
                 return;
             }
+
+            // Check if we have a Firestore download URL override
+            if (type === "apk" && downloadsConfig?.apkUrl) {
+                window.open(downloadsConfig.apkUrl, "_blank");
+                return;
+            }
+            if (type === "exe" && downloadsConfig?.exeUrl) {
+                window.open(downloadsConfig.exeUrl, "_blank");
+                return;
+            }
+
             const fileRef = ref(storage, path);
             const url = await getDownloadURL(fileRef);
             window.open(url, "_blank");
@@ -185,6 +248,11 @@ export default function DownloadsPage() {
                                     <Loader2 className="w-4 h-4 animate-spin" />
                                     Fetching URL...
                                 </>
+                            ) : downloadsConfig?.apkUrl ? (
+                                <>
+                                    <Download className="w-4 h-4 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 transition-transform" />
+                                    {downloadsConfig.apkUrl.includes("drive.google.com") ? "Download from Google Drive" : "Download APK"}
+                                </>
                             ) : apkMetadata.exists ? (
                                 <>
                                     <Download className="w-4 h-4 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 transition-transform" />
@@ -248,6 +316,11 @@ export default function DownloadsPage() {
                                 <>
                                     <Loader2 className="w-4 h-4 animate-spin" />
                                     Fetching URL...
+                                </>
+                            ) : downloadsConfig?.exeUrl ? (
+                                <>
+                                    <Download className="w-4 h-4 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 transition-transform" />
+                                    {downloadsConfig.exeUrl.includes("drive.google.com") ? "Download from Google Drive" : "Download EXE"}
                                 </>
                             ) : exeMetadata.exists ? (
                                 <>
