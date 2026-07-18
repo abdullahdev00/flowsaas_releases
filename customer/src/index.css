@@ -1,22 +1,23 @@
 @import "tailwindcss";
 
 :root {
+  
   /* 1. Main Brand Colors (Restaurant Specific) */
   --primary: #D4AF37;          /* Premium Golden */
-  --primary-light: #E5C558;    /* Lighter Golden for Hover */
+  --primary-light: #edc967;    /* Lighter Golden for Hover */
   --accent: #D4AF37;           /* Secondary Accents */
 
-  /* 2. Text Colors (High Contrast for Light Theme) */
-  --text-main: #000000;        /* Pure Black Headings */
-  --text-body: #2d3436;        /* Dark graphite for secondary text */
-  --text-muted: #636e72;       /* Darker grey for labels */
+  /* 2. Text Colors (High Contrast for Dark Theme) */
+  --text-main: #FFFFFF;        /* Pure White Headings */
+  --text-body: #d4d4d4;        /* Light Gray Content Text */
+  --text-muted: #a3a3a3;       /* Muted Secondary Text */
   --text-on-primary: #000000;  /* Black text on Golden buttons */
 
-  /* 3. Backgrounds & Surfaces (Premium Light Mode) */
-  --dark: #f4f6f8;             /* Page Background (Softer) */
-  --darker: #e2e8f0;           /* Even Darker Surface / scrollbar track */
-  --surface: #ffffff;          /* Pure White Cards */
-  --surface-light: #f8fafc;    /* Interaction Highlights */
+  /* 3. Backgrounds & Surfaces (Premium Dark Mode) */
+  --dark: #0A0A0A;             /* Deep Black Background */
+  --darker: #050505;           /* Even Darker Surface */
+  --surface: #121212;          /* Slate-Black Cards */
+  --surface-light: #1a1a1a;    /* Interaction Highlights */
   
   /* 4. Functional Colors */
   --success: #10b981;        
@@ -29,31 +30,8 @@
   --font-display: "Plus Jakarta Sans", sans-serif;
 
   /* 6. Skeleton Loading Colors */
-  --skeleton: #e2e8f0;
-  --skeleton-highlight: #f1f5f9;
-
-  /* 7. Borders */
-  --border-subtle: #e2e8f0;
-}
-
-.dark {
-  /* 2. Text Colors (High Contrast for Dark Theme) */
-  --text-main: #FFFFFF;        /* Pure White Headings */
-  --text-body: #d4d4d4;        /* Light Gray Content Text */
-  --text-muted: #a3a3a3;       /* Muted Secondary Text */
-
-  /* 3. Backgrounds & Surfaces (Premium Dark Mode) */
-  --dark: #0A0A0A;             /* Deep Black Background */
-  --darker: #050505;           /* Even Darker Surface */
-  --surface: #121212;          /* Slate-Black Cards */
-  --surface-light: #1a1a1a;    /* Interaction Highlights */
-
-  /* 6. Skeleton Loading Colors */
   --skeleton: #2a2a2a;
   --skeleton-highlight: #353535;
-
-  /* 7. Borders */
-  --border-subtle: #1f1f1f;
 }
 
 @theme {
@@ -67,14 +45,8 @@
   --color-success: var(--success);
   --color-danger: var(--danger);
   --color-warning: var(--warning);
-  --color-border-subtle: var(--border-subtle);
   
-  /* Main text colors */
-  --color-main: var(--text-main);
-  --color-body: var(--text-body);
-  --color-muted: var(--text-muted);
-  
-  /* Text Mappings for backwards compatibility */
+  /* Text Mappings */
   --color-text-main: var(--text-main);
   --color-text-body: var(--text-body);
   --color-text-muted: var(--text-muted);
@@ -94,10 +66,6 @@
 }
 
 @layer base {
-  *, ::before, ::after {
-    border-color: var(--border-subtle);
-  }
-
   body {
     font-family: var(--font-display);
     background-color: var(--dark);
