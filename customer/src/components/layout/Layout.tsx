@@ -41,6 +41,19 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         return () => clearInterval(interval);
     }, [tableNumber, tableTimestamp, setTableNumber]);
 
+    // Dynamically manage canonical link for SEO optimization
+    useEffect(() => {
+        let canonicalLink = document.querySelector('link[rel="canonical"]') as HTMLLinkElement;
+        if (!canonicalLink) {
+            canonicalLink = document.createElement('link');
+            canonicalLink.rel = 'canonical';
+            document.head.appendChild(canonicalLink);
+        }
+        // Normalize canonical link to use current origin and path without trailing slashes or query parameters
+        const cleanPath = window.location.pathname.replace(/\/$/, "");
+        canonicalLink.href = window.location.origin + (cleanPath || "/");
+    }, [window.location.pathname]);
+
     return (
         <div className="relative flex min-h-screen w-full flex-col overflow-x-hidden bg-dark font-display text-body antialiased selection:bg-primary selection:text-white">
             <Navbar />
