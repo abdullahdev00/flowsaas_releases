@@ -38,6 +38,8 @@ import {
     Store
 } from 'lucide-react';
 import KitchenSections from '../components/settings/KitchenSections';
+import { VideoIconButton } from '../components/common/VideoIconButton';
+
 import ResetCounterModal from '../components/settings/ResetCounterModal';
 import BusinessDateModal from '../components/settings/BusinessDateModal';
 import BrandingSettings from '../components/settings/BrandingSettings';
@@ -2731,12 +2733,14 @@ export default function Settings() {
                         </div>
                     </div>
                     
-                    <div className="mt-6 pt-4 border-t border-border-subtle">
+                    <div className="mt-6 pt-4 border-t border-border-subtle flex items-center justify-between">
                         <div className="flex items-center gap-2 text-[9px] font-black uppercase text-primary/60">
                             <Signal size={10} />
                             {isServerOnline ? 'Local Server Connected' : 'Local Server Offline'}
                         </div>
+                        <VideoIconButton videoId="local_server_install_guide" size="sm" title="Local Server EXE Setup Tutorial" />
                     </div>
+
                 </div>
 
             {/* Mode Management */}

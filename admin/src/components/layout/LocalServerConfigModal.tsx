@@ -11,6 +11,8 @@ import { useAuth } from '../../context/AuthContext';
 import LocalServerSyncModal from './LocalServerSyncModal';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { backupDatabaseToCloud, listCloudBackups, restoreFromCloudBackup, type BackupRecord } from '../../services/cloudBackupService';
+import { VideoIconButton } from '../common/VideoIconButton';
+
 
 // Global utility: Kill ALL active camera tracks in the browser
 function killAllCameraTracks() {
@@ -1184,12 +1186,16 @@ export default function LocalServerConfigModal({
                             <p className="text-[9px] font-medium text-text-muted mt-0.5">Manage local protocols & cloud sync</p>
                         </div>
                     </div>
-                    <button
-                        onClick={onClose}
-                        className="p-2 hover:bg-surface-light rounded-full transition-colors text-text-muted hover:text-text-main"
-                    >
-                        <X size={18} />
-                    </button>
+                    <div className="flex items-center gap-2">
+                        <VideoIconButton videoId="local_server_install_guide" size="sm" title="Local Server EXE Setup Tutorial" />
+                        <button
+                            onClick={onClose}
+                            className="p-2 hover:bg-surface-light rounded-full transition-colors text-text-muted hover:text-text-main"
+                        >
+                            <X size={18} />
+                        </button>
+                    </div>
+
                 </div>
                 <div className="p-6 space-y-6 flex-1 overflow-y-auto custom-scrollbar">
 

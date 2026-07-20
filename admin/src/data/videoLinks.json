@@ -1,0 +1,16 @@
+[
+  {
+    "id": "local_server_install_guide",
+    "title": "Local Server EXE Setup Guide",
+    "url": "https://youtu.be/cCW7rPMMsnA",
+    "description": "How to install and run the local server (.exe) file for local database & printing",
+    "category": "setup"
+  },
+  {
+    "id": "printer_setup_guide",
+    "title": "Printer Connect Guide",
+    "url": "https://www.youtube.com/embed/VhZ9mOHO_2k?si=ptnsl4DqboqmTlpz",
+    "description": "How to connect thermal and network printers",
+    "category": "hardware"
+  }
+]
