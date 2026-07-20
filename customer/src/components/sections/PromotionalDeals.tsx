@@ -52,7 +52,7 @@ export default function PromotionalDeals() {
                 <div className={`grid ${gridCols} gap-10`}>
                     {deals.slice(0, 3).map((deal) => (
                         <div key={deal.id} className="animate-in fade-in slide-in-from-bottom-8 duration-1000">
-                            <DealCard deal={deal} />
+                            <DealCard deal={deal} variant="grid" />
                         </div>
                     ))}
                 </div>

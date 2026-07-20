@@ -47,6 +47,9 @@
   --color-warning: var(--warning);
   
   /* Text Mappings */
+  --color-main: var(--text-main);
+  --color-body: var(--text-body);
+  --color-muted: var(--text-muted);
   --color-text-main: var(--text-main);
   --color-text-body: var(--text-body);
   --color-text-muted: var(--text-muted);

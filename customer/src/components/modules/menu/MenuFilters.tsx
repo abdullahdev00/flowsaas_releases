@@ -106,7 +106,7 @@ export default function MenuFilters({
                                         }}
                                         className={`px-5 py-2 rounded-xl font-black text-[8px] md:text-[9px] transition-all cursor-pointer whitespace-nowrap shrink-0 border uppercase tracking-[0.25em] italic ${activeCategory === cat.id && !searchTerm
                                             ? "bg-primary text-black border-primary shadow-lg shadow-primary/20 scale-105"
-                                            : "bg-white/[0.02] border-white/5 text-muted hover:border-primary/40 hover:text-primary"
+                                            : "bg-surface-light border border-main/10 text-muted hover:border-primary/40 hover:text-primary"
                                             }`}
                                     >
                                         {cat.label}
@@ -132,7 +132,7 @@ export default function MenuFilters({
                                 <div className="relative" ref={dropdownRef}>
                                     <button
                                         onClick={() => setIsLayoutDropdownOpen(!isLayoutDropdownOpen)}
-                                        className="flex items-center justify-center gap-2 px-3 h-9 rounded-xl bg-dark/5 backdrop-blur-md border border-dark/10 text-main hover:text-primary transition-all cursor-pointer min-w-[36px]"
+                                        className="flex items-center justify-center gap-2 px-3 h-9 rounded-xl bg-surface-light backdrop-blur-md border border-main/10 text-main hover:text-primary transition-all cursor-pointer min-w-[36px]"
                                         title="Change View Layout"
                                     >
                                         {layout === 'grid' ? <LayoutGrid size={16} /> : layout === 'list' ? <ListIcon size={16} /> : <TableIcon size={16} />}

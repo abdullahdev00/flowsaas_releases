@@ -137,8 +137,8 @@ export default function DealCard({ deal, variant = 'list' }: DealCardProps) {
                         onClick={handleAddToCart}
                         className={`size-8 md:size-10 rounded-lg flex items-center justify-center border transition-all ${
                             !isStoreClosed && !isInvalidMethod
-                            ? isAdded ? 'bg-primary text-black border-primary' : 'bg-dark/5 text-main border-dark/10 hover:bg-primary hover:text-black hover:scale-105'
-                            : 'bg-dark/5 text-muted/30 border-dark/10 cursor-not-allowed'
+                            ? isAdded ? 'bg-primary text-black border-primary' : 'bg-surface-light text-main border-main/10 hover:bg-primary hover:text-black hover:scale-105'
+                            : 'bg-surface-light text-muted/30 border-main/10 cursor-not-allowed'
                         }`}
                     >
                         {isAdded ? <CheckCircle size={14} strokeWidth={3} /> : <Zap size={14} className="fill-current" />}
@@ -260,8 +260,8 @@ export default function DealCard({ deal, variant = 'list' }: DealCardProps) {
                         disabled={isAdded || isStoreClosed || isInvalidMethod}
                         className={`flex-1 font-black uppercase tracking-[0.25em] text-[8px] transition-all duration-300 flex items-center justify-center gap-2 overflow-hidden relative italic ${
                             !isStoreClosed && !isInvalidMethod
-                            ? isAdded ? 'bg-primary text-black' : 'bg-dark/5 text-main border border-dark/10 hover:bg-primary hover:text-black hover:scale-[1.02]'
-                            : 'bg-dark/5 text-muted/30 border-dark/10 cursor-not-allowed'
+                            ? isAdded ? 'bg-primary text-black' : 'bg-surface-light text-main border border-main/10 hover:bg-primary hover:text-black hover:scale-[1.02]'
+                            : 'bg-surface-light text-muted/30 border-main/10 cursor-not-allowed'
                         } ${isGrid ? 'h-9 rounded-xl' : 'h-10 md:h-12 md:max-w-[200px] rounded-xl md:rounded-2xl'}`}
                     >
                         {isStoreClosed ? (
