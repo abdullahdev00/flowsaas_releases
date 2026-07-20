@@ -1,7 +1,10 @@
-import { Palette, Check } from 'lucide-react';
+import React, { useState } from 'react';
+import { Palette, Check, Upload, Image as ImageIcon, Trash2, RefreshCw } from 'lucide-react';
 
 export interface BrandingConfig {
     primaryColor: string;
+    logoUrl?: string;
+    logoBase64?: string;
     socials?: {
         facebook?: string;
         instagram?: string;
@@ -30,18 +33,145 @@ const PRESET_COLORS = [
 ];
 
 export default function BrandingSettings({ branding, onChange }: BrandingSettingsProps) {
+    const [isUploading, setIsUploading] = useState(false);
+
+    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        if (!file.type.startsWith('image/')) {
+            alert('Please select a valid image file (PNG, JPG, WEBP)');
+            return;
+        }
+
+        setIsUploading(true);
+
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                const maxWidth = 300; // Optimal size for 80mm thermal printers & clear rendering
+                let width = img.width;
+                let height = img.height;
+
+                if (width > maxWidth) {
+                    height = Math.round((height * maxWidth) / width);
+                    width = maxWidth;
+                }
+
+                canvas.width = width;
+                canvas.height = height;
+
+                const ctx = canvas.getContext('2d');
+                if (ctx) {
+                    ctx.drawImage(img, 0, 0, width, height);
+                    const resizedBase64 = canvas.toDataURL('image/png', 0.9);
+                    onChange({ ...branding, logoBase64: resizedBase64 });
+                } else {
+                    onChange({ ...branding, logoBase64: event.target?.result as string });
+                }
+                setIsUploading(false);
+            };
+            img.onerror = () => {
+                setIsUploading(false);
+                alert('Failed to process image file');
+            };
+            img.src = event.target?.result as string;
+        };
+        reader.onerror = () => setIsUploading(false);
+        reader.readAsDataURL(file);
+    };
+
+    const handleRemoveLogo = () => {
+        const updated = { ...branding };
+        delete updated.logoBase64;
+        onChange(updated);
+    };
+
     return (
         <div className="space-y-10">
             {/* Header */}
             <div className="flex items-center justify-between mb-8 pb-4 border-b border-border-subtle">
                 <div className="flex items-center gap-3">
                     <Palette className="text-primary size-6" />
-                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">System Theme</h2>
+                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">System Theme & Branding</h2>
                 </div>
                 <div
                     className="px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest border border-primary/20 bg-primary/5 text-primary"
                 >
                     Real-time Preview
+                </div>
+            </div>
+
+            {/* Restaurant Receipt & App Logo Upload */}
+            <div className="space-y-4">
+                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest pl-1">Restaurant Logo (For Thermal Receipts & App)</label>
+                <div className="p-6 bg-surface-light border border-border-subtle rounded-[2rem] flex flex-col md:flex-row items-center gap-6">
+                    {/* Logo Preview Box */}
+                    <div className="relative size-32 rounded-2xl border-2 border-dashed border-border-subtle bg-surface flex flex-col items-center justify-center overflow-hidden shrink-0 group">
+                        {branding.logoBase64 ? (
+                            <>
+                                <img
+                                    src={branding.logoBase64}
+                                    alt="Restaurant Logo"
+                                    className="w-full h-full object-contain p-2"
+                                />
+                                <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                                    <button
+                                        onClick={handleRemoveLogo}
+                                        type="button"
+                                        className="p-2 bg-red-500 text-white rounded-xl hover:bg-red-600 transition-all cursor-pointer shadow-lg"
+                                        title="Remove Logo"
+                                    >
+                                        <Trash2 size={16} />
+                                    </button>
+                                </div>
+                            </>
+                        ) : (
+                            <div className="flex flex-col items-center gap-2 text-text-muted">
+                                <ImageIcon size={28} className="opacity-40" />
+                                <span className="text-[9px] font-black uppercase tracking-wider">No Logo Set</span>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Upload Controls */}
+                    <div className="flex-1 space-y-3">
+                        <div>
+                            <h4 className="text-xs font-black text-text-main uppercase tracking-tight">Upload Receipt Logo (Base64)</h4>
+                            <p className="text-[9px] text-text-muted font-medium leading-relaxed mt-0.5">
+                                Upload your logo for thermal receipts. Images are automatically optimized (300px max width) for crisp black & white printing and instant offline performance without cloud storage.
+                            </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3">
+                            <label className={`px-5 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer active:scale-95 shadow-md ${
+                                isUploading ? 'bg-primary/20 text-primary cursor-wait' : 'bg-primary text-black hover:bg-primary-light shadow-primary/20'
+                            }`}>
+                                {isUploading ? <RefreshCw className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
+                                {isUploading ? 'Processing...' : (branding.logoBase64 ? 'Change Logo' : 'Upload Logo')}
+                                <input
+                                    type="file"
+                                    accept="image/png, image/jpeg, image/webp"
+                                    onChange={handleFileChange}
+                                    disabled={isUploading}
+                                    className="hidden"
+                                />
+                            </label>
+
+                            {branding.logoBase64 && (
+                                <button
+                                    onClick={handleRemoveLogo}
+                                    type="button"
+                                    className="px-4 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-wider text-red-500 hover:bg-red-500/10 border border-red-500/20 transition-all cursor-pointer flex items-center gap-1.5"
+                                >
+                                    <Trash2 size={13} />
+                                    Remove Logo
+                                </button>
+                            )}
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -241,3 +371,4 @@ export default function BrandingSettings({ branding, onChange }: BrandingSetting
         </div>
     );
 }
+

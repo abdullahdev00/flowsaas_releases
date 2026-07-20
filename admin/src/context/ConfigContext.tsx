@@ -49,7 +49,8 @@ interface ConfigContextType {
     features: Features;
     branding: {
         primaryColor: string;
-        logoUrl: string;
+        logoUrl?: string;
+        logoBase64?: string;
         restaurantName: string;
         socials?: {
             facebook?: string;

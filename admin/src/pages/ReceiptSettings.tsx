@@ -44,6 +44,7 @@ interface KOTTypography {
 }
 
 interface ReceiptSectionSettings {
+    showLogo: boolean;
     showRestaurantInfo: boolean;
     showOrderNumber: boolean;
     showOrderInfo: boolean;
@@ -128,6 +129,7 @@ const DEFAULT_KOT_TYPO: KOTTypography = {
 };
 
 const DEFAULT_SECTION_SETTINGS: ReceiptSectionSettings = {
+    showLogo: true,
     showRestaurantInfo: true,
     showOrderNumber: true,
     showOrderInfo: true,
@@ -473,6 +475,7 @@ export default function ReceiptSettings() {
                             </h3>
                             <div className="grid grid-cols-2 gap-2">
                                 {[
+                                    { id: 'showLogo', label: 'Receipt Logo' },
                                     { id: 'showRestaurantInfo', label: 'Branding' },
                                     { id: 'showOrderNumber', label: 'Order #' },
                                     { id: 'showOrderInfo', label: 'Metadata' },

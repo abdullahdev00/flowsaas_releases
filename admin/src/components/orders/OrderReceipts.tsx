@@ -16,7 +16,7 @@ interface OrderReceiptsProps {
 
 export default function OrderReceipts({ order, settings, receiptSettings, printType, preview }: OrderReceiptsProps) {
     const branches = useMenuStore(state => state.branches);
-    const { features } = useConfig();
+    const { features, branding } = useConfig();
 
     if (!order) return null;
 
@@ -83,7 +83,10 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
         return defaultValue;
     };
 
+    const logoBase64 = receiptSettings?.logoBase64 || settings?.logoBase64 || branding?.logoBase64;
+
     const s = {
+        showLogo: getFlag('showLogo', true),
         showRestaurantInfo: getFlag('showRestaurantInfo'),
         showOrderNumber: getFlag('showOrderNumber'),
         showOrderInfo: getFlag('showOrderInfo'),
@@ -242,16 +245,29 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                     {s.design === 'modern' ? (
                         <div className="modern-receipt bg-white text-black font-sans px-2 pt-0">
 
-                            {/* 1. Restaurant Branding - Controlled by showRestaurantInfo */}
-                            {s.showRestaurantInfo && (
+                            {/* 1. Restaurant Branding - Controlled by showRestaurantInfo & showLogo */}
+                            {(s.showRestaurantInfo || (s.showLogo && logoBase64)) && (
                                 <div className="text-center mb-2 pb-2 border-b border-black">
-                                    <h1 style={getTypoStyle('modern', 'restaurantName')} className="tracking-tight leading-tight m-0">{restaurantInfo.restaurantName}</h1>
-                                    {(restaurantInfo.branchName || restaurantInfo.address) && (
-                                        <p style={getTypoStyle('modern', 'addressInfo')} className="m-0 mt-0.5">
-                                            {restaurantInfo.branchName ? `${restaurantInfo.branchName.toUpperCase()} : ` : ''}{restaurantInfo.address}
-                                        </p>
+                                    {s.showLogo && logoBase64 && (
+                                        <div className="flex justify-center mb-1.5">
+                                            <img
+                                                src={logoBase64}
+                                                alt="Logo"
+                                                className="max-h-16 max-w-[140px] object-contain filter grayscale"
+                                            />
+                                        </div>
                                     )}
-                                    {displayPhone && <p style={getTypoStyle('modern', 'addressInfo')} className="m-0">{displayPhone}</p>}
+                                    {s.showRestaurantInfo && (
+                                        <>
+                                            <h1 style={getTypoStyle('modern', 'restaurantName')} className="tracking-tight leading-tight m-0">{restaurantInfo.restaurantName}</h1>
+                                            {(restaurantInfo.branchName || restaurantInfo.address) && (
+                                                <p style={getTypoStyle('modern', 'addressInfo')} className="m-0 mt-0.5">
+                                                    {restaurantInfo.branchName ? `${restaurantInfo.branchName.toUpperCase()} : ` : ''}{restaurantInfo.address}
+                                                </p>
+                                            )}
+                                            {displayPhone && <p style={getTypoStyle('modern', 'addressInfo')} className="m-0">{displayPhone}</p>}
+                                        </>
+                                    )}
                                 </div>
                             )}
 
@@ -484,15 +500,28 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                         /* CLASSIC DESIGN (Original) */
                         <div className="px-2"> {/* Added wrapper div */}
                             <div className="classic-receipt bg-white text-black font-sans pt-0">
-                                {s.showRestaurantInfo && (
+                                {(s.showRestaurantInfo || (s.showLogo && logoBase64)) && (
                                     <div className="text-center mb-4">
-                                        <h1 style={getTypoStyle('classic', 'restaurantName')} className="m-0 leading-tight">{restaurantInfo.restaurantName}</h1>
-                                        {(restaurantInfo.branchName || restaurantInfo.address) && (
-                                            <p style={getTypoStyle('classic', 'addressInfo')} className="m-0 mt-1">
-                                                {restaurantInfo.branchName ? `${restaurantInfo.branchName.toUpperCase()} : ` : ''}{restaurantInfo.address}
-                                            </p>
+                                        {s.showLogo && logoBase64 && (
+                                            <div className="flex justify-center mb-2">
+                                                <img
+                                                    src={logoBase64}
+                                                    alt="Logo"
+                                                    className="max-h-16 max-w-[140px] object-contain filter grayscale"
+                                                />
+                                            </div>
                                         )}
-                                        {displayPhone && <p style={getTypoStyle('classic', 'addressInfo')} className="m-0">Tel: {displayPhone}</p>}
+                                        {s.showRestaurantInfo && (
+                                            <>
+                                                <h1 style={getTypoStyle('classic', 'restaurantName')} className="m-0 leading-tight">{restaurantInfo.restaurantName}</h1>
+                                                {(restaurantInfo.branchName || restaurantInfo.address) && (
+                                                    <p style={getTypoStyle('classic', 'addressInfo')} className="m-0 mt-1">
+                                                        {restaurantInfo.branchName ? `${restaurantInfo.branchName.toUpperCase()} : ` : ''}{restaurantInfo.address}
+                                                    </p>
+                                                )}
+                                                {displayPhone && <p style={getTypoStyle('classic', 'addressInfo')} className="m-0">Tel: {displayPhone}</p>}
+                                            </>
+                                        )}
                                     </div>
                                 )}
 

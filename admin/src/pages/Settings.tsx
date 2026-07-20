@@ -2033,15 +2033,13 @@ export default function Settings() {
                 </div>
             </div>
 
-            {/* Branding & Theme (Global Only) */}
-            {!selectedBranch && (
-                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                    <BrandingSettings
-                        branding={branding}
-                        onChange={setBranding}
-                    />
-                </div>
-            )}
+            {/* Branding & Theme (System Logo & Theme) */}
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <BrandingSettings
+                    branding={branding}
+                    onChange={setBranding}
+                />
+            </div>
 
 
             {/* Local Server / Hybrid Mode Configuration */}
