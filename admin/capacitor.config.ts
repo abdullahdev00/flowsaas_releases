@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: 'Tech Dine',
   webDir: 'dist',
   server: {
-    androidScheme: 'http',
+    url: 'http://192.168.100.107:5173',
     cleartext: true
   }
 };

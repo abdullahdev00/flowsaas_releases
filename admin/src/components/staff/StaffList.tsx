@@ -18,8 +18,8 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
     const isPrivileged = role === 'superadmin' || role === 'admin' || role === 'accountant';
     const canManageStaff = role === 'superadmin' || role === 'admin';
 
-    const getRoleBadgeColor = (role: string) => {
-        switch (role.toLowerCase()) {
+    const getRoleBadgeColor = (roleStr: string) => {
+        switch ((roleStr || '').toLowerCase()) {
             case 'superadmin': return 'bg-red-500/10 text-red-500 border-red-500/20';
             case 'admin': return 'bg-rose-500/10 text-rose-500 border-rose-500/20';
             case 'general_manager': return 'bg-blue-600/10 text-blue-600 border-blue-600/20';
@@ -62,7 +62,7 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                     <thead>
                         <tr className="bg-dark/20 border-b border-border-subtle text-[10px] font-black uppercase tracking-widest text-text-muted">
                             <th className="p-6">Name / Email</th>
-                            <th className="p-6">Role</th>
+                            <th className="p-6">Role / Status</th>
                             {isPrivileged && <th className="p-6 text-primary">Cash in Hand</th>}
                             {isPrivileged && <th className="p-6 text-orange-500">Personal Dues</th>}
                             <th className="p-6">Salary</th>
@@ -85,9 +85,21 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                     </div>
                                 </td>
                                 <td className="p-6">
-                                    <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border ${getRoleBadgeColor(member.role)}`}>
-                                        {member.role}
-                                    </span>
+                                    <div className="flex items-center gap-2">
+                                        <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest border ${getRoleBadgeColor(member.role)}`}>
+                                            {member.role}
+                                        </span>
+                                        {(member.isOnDuty || member.isOnline) ? (
+                                            <span className="px-2.5 py-0.5 rounded-full text-[8px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                                                On Duty
+                                            </span>
+                                        ) : (
+                                            <span className="px-2 py-0.5 rounded-full text-[8px] font-semibold uppercase tracking-wider bg-slate-800/60 text-slate-400 border border-slate-700/50">
+                                                Off Duty
+                                            </span>
+                                        )}
+                                    </div>
                                 </td>
                                 {isPrivileged && (
                                     <>
@@ -133,7 +145,7 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                                 {p}
                                             </span>
                                         ))}
-                                        {member.permissions?.length > 3 && (
+                                        {member.permissions && member.permissions.length > 3 && (
                                             <span className="px-2 py-0.5 bg-primary/10 border border-primary/20 rounded text-[8px] font-black text-primary uppercase">
                                                 +{member.permissions.length - 3}
                                             </span>
@@ -199,9 +211,21 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                                     </span>
                                 </div>
                             </div>
-                            <span className={`px-2.5 py-1 rounded-lg text-[8px] font-black uppercase tracking-widest border shrink-0 ${getRoleBadgeColor(member.role)}`}>
-                                {member.role}
-                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <span className={`px-2.5 py-1 rounded-lg text-[8px] font-black uppercase tracking-widest border ${getRoleBadgeColor(member.role)}`}>
+                                    {member.role}
+                                </span>
+                                {(member.isOnDuty || member.isOnline) ? (
+                                    <span className="px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                                        On Duty
+                                    </span>
+                                ) : (
+                                    <span className="px-1.5 py-0.5 rounded-md text-[8px] font-semibold uppercase tracking-wider bg-slate-800/60 text-slate-400 border border-slate-700/50">
+                                        Off Duty
+                                    </span>
+                                )}
+                            </div>
                         </div>
 
                         {isPrivileged && (
@@ -250,7 +274,7 @@ export default function StaffList({ staffList, loading, onEdit, onDelete, onView
                         </div>
 
                         {/* Permissions List */}
-                        {member.permissions?.length > 0 && (
+                        {member.permissions && member.permissions.length > 0 && (
                             <div className="space-y-1.5">
                                 <span className="text-[8px] font-black text-text-muted uppercase tracking-widest ml-1">Active Permissions</span>
                                 <div className="flex flex-wrap gap-1.5">

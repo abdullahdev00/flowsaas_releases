@@ -1,4 +1,4 @@
-import { Volume2, VolumeX, LayoutGrid, Wallet, Bell, BellOff, MoreVertical, EyeOff, Clock } from 'lucide-react';
+import { Volume2, VolumeX, LayoutGrid, Wallet, Bell, BellOff, MoreVertical, EyeOff, Clock, Map } from 'lucide-react';
 import React, { useState, useRef, useEffect } from 'react';
 import { useOrderStore } from '../../store/useOrderStore';
 
@@ -16,6 +16,8 @@ interface DispatchHeaderProps {
     sortOrder: 'asc' | 'desc';
     onSortOrderChange: (order: 'asc' | 'desc') => void;
     isOnline?: boolean;
+    showMapToggle?: boolean;
+    onToggleMapMode?: () => void;
 }
 
 const ActionMenu = ({
@@ -85,7 +87,6 @@ const ActionMenu = ({
                         </div>
                     </button>
 
-
                     <div className="h-px bg-border-subtle my-1 mx-2"></div>
 
                     <div className="px-3 py-1 flex items-center justify-between gap-3">
@@ -141,7 +142,9 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({
     showLedgerTab = true,
     sortOrder,
     onSortOrderChange,
-    isOnline
+    isOnline,
+    showMapToggle = false,
+    onToggleMapMode
 }) => {
 
     return (
@@ -160,7 +163,7 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({
                     </div>
                 </div>
 
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2.5">
                     {/* Stats - Desktop View */}
                     <div className="hidden lg:flex items-center gap-3">
                         <div className="bg-surface border border-border-subtle py-2 px-4 rounded-xl flex flex-col items-center min-w-[100px]">
@@ -172,6 +175,18 @@ export const DispatchHeader: React.FC<DispatchHeaderProps> = ({
                             <span className="text-[7px] font-black uppercase tracking-widest text-blue-500/60 mt-1">Dispatched</span>
                         </div>
                     </div>
+
+                    {/* Live Map View Switcher Button */}
+                    {showMapToggle && (
+                        <button
+                            onClick={onToggleMapMode}
+                            className="flex items-center gap-2 px-3.5 h-10 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer border bg-surface-light border-border-subtle text-text-muted hover:border-primary hover:text-primary hover:shadow-lg hover:shadow-primary/5"
+                            title="Live Rider Map"
+                        >
+                            <Map size={16} />
+                            <span className="hidden sm:inline">Live Map</span>
+                        </button>
+                    )}
 
                     {/* View Toggle Button */}
                     {showLedgerTab && (

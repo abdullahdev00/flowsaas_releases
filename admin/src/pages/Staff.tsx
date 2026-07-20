@@ -1232,7 +1232,34 @@ export default function StaffManagement() {
         setIsModalOpen(true);
     };
 
-    const filteredStaff = staffList.filter(s => {
+    const [ridersDutyMap, setRidersDutyMap] = useState<Record<string, boolean>>({});
+
+    useEffect(() => {
+        const unsubscribe = onSnapshot(collection(db, 'riders_locations'), (snapshot) => {
+            const duty: Record<string, boolean> = {};
+            snapshot.docs.forEach(d => {
+                const data = d.data();
+                const isOnline = data.isOnline === true || data.isOnDuty === true;
+                duty[d.id.toLowerCase().trim()] = isOnline;
+                if (data.riderId) duty[String(data.riderId).toLowerCase().trim()] = isOnline;
+                if (data.riderEmail) duty[String(data.riderEmail).toLowerCase().trim()] = isOnline;
+            });
+            setRidersDutyMap(duty);
+        }, (err) => console.warn("riders_locations snapshot error:", err));
+
+        return () => unsubscribe();
+    }, []);
+
+    const filteredStaff = staffList.map(s => {
+        const emailKey = (s.email || '').toLowerCase().trim();
+        const idKey = (s.id || '').toLowerCase().trim();
+        const liveDuty = ridersDutyMap[emailKey] ?? ridersDutyMap[idKey] ?? s.isOnDuty ?? s.isOnline ?? false;
+        return {
+            ...s,
+            isOnDuty: liveDuty,
+            isOnline: liveDuty
+        };
+    }).filter(s => {
         const matchesSearch = s.displayName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
             s.email?.toLowerCase().includes(searchQuery.toLowerCase());
 

@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import {
     X, ChevronDown, ShoppingBag, Truck, Utensils, Smartphone, Tag, PhoneCall,
     LayoutDashboard, Receipt, ChefHat, CreditCard, UserPlus, BarChart3, Settings,
-    Eye, EyeOff, Lock, Users, Ticket, Printer, Monitor, Activity, Tv, Boxes, Check, Landmark, Store, ShieldCheck
+    Eye, EyeOff, Lock, Users, Ticket, Printer, Monitor, Activity, Tv, Boxes, Check, Landmark, Store, ShieldCheck, Radio
 } from 'lucide-react';
 import type { Staff, Shift } from './types';
 import { usePlan } from '../../context/PlanContext';
@@ -31,7 +31,8 @@ const ALL_PAGES = [
     { id: 'display-settings', label: 'Display', icon: <Monitor className="size-4" />, path: '/display-settings' },
     { id: 'pickup-status', label: 'KDS Display', icon: <Tv className="size-4" />, path: '/pickup-status' },
     { id: 'branches', label: 'Branches', icon: <Store className="size-4" />, path: '/branches' },
-    { id: 'caller-id', label: 'Caller ID Access', icon: <PhoneCall className="size-4" />, path: '#' }
+    { id: 'caller-id', label: 'Caller ID Access', icon: <PhoneCall className="size-4" />, path: '#' },
+    { id: 'live_location', label: 'Live Rider Location', icon: <Radio className="size-4" />, path: '#' }
 ];
 
 interface StaffModalProps {
@@ -52,7 +53,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
 
     const allowedPages = useMemo(() => {
         if (!plan?.allowedPermissions) return ALL_PAGES;
-        return ALL_PAGES.filter(p => p.id === 'caller-id' || plan.allowedPermissions?.includes(p.id));
+        return ALL_PAGES.filter(p => p.id === 'caller-id' || p.id === 'live_location' || plan.allowedPermissions?.includes(p.id));
     }, [plan?.allowedPermissions]);
 
     const [formData, setFormData] = useState({

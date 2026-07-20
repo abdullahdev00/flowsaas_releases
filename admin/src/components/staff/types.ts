@@ -34,6 +34,9 @@ export interface Staff {
     cnic?: string;
     mobileNumber?: string;
     joiningDate?: string;
+    isOnDuty?: boolean;
+    isOnline?: boolean;
+    lastDutyAt?: string;
     createdAt?: any;
 }
 

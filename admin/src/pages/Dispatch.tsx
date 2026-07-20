@@ -17,6 +17,9 @@ import { useAuth } from '../context/AuthContext';
 import { DispatchHeader } from '../components/dispatch/DispatchHeader';
 import { DispatchGrid } from '../components/dispatch/DispatchGrid';
 import { RiderLedger } from '../components/dispatch/RiderLedger';
+import { RiderLiveMap } from '../components/dispatch/RiderLiveMap';
+import { RiderDutyHeader } from '../components/dispatch/RiderDutyHeader';
+import { riderNotificationService } from '../services/riderNotificationService';
 import { useConfig } from '../context/ConfigContext';
 
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
@@ -50,12 +53,17 @@ export default function Dispatch() {
         unsync: unsyncStaff
     } = useStaffStore();
     const [activeTab, setActiveTab] = useState<'queue' | 'ledger'>('queue');
+    const [viewMode, setViewMode] = useState<'grid' | 'map'>('grid');
     const [soundOnLimit, setSoundOnLimit] = useState(() => localStorage.getItem('dispatch_sound_limit_enabled') === 'true');
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [showHeader, setShowHeader] = useState(() => localStorage.getItem('dispatch_header_visible') !== 'false');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
 
     const dispatchSettings = settings?.dispatchSettings;
+
+    useEffect(() => {
+        riderNotificationService.initialize();
+    }, []);
 
     useEffect(() => {
         const handleOnline = () => setIsOnline(true);
@@ -127,6 +135,22 @@ export default function Dispatch() {
                 audio.play().catch(() => {});
             }
         }
+
+        // Trigger Rider Notification Beep for new assigned orders
+        newOrders.forEach((o: any) => {
+            const isMyAssignedOrder = (user?.email && o.riderId?.toLowerCase() === user.email.toLowerCase()) || 
+                                     (user?.uid && o.riderId?.toLowerCase() === user.uid.toLowerCase());
+            if (isMyAssignedOrder) {
+                riderNotificationService.notifyNewOrderAssigned({
+                    id: o.id,
+                    orderNumber: o.orderNumber,
+                    customerName: o.contactInfo?.fullName,
+                    deliveryAddress: o.contactInfo?.address || o.deliveryAddress,
+                    total: o.total
+                });
+            }
+        });
+
         const nextRef: any = {};
         allOrders.forEach(o => nextRef[o.id] = o);
         prevOrdersRef.current = nextRef;
@@ -866,34 +890,74 @@ export default function Dispatch() {
 
     if (role !== 'superadmin' && role !== 'admin' && role !== 'manager' && role !== 'rider' && !permissions.includes('dispatch')) return <div className="flex items-center justify-center min-h-[60vh] text-center"><Lock className="size-16 text-gray-700 mb-4 mx-auto" /><h2 className="text-xl font-black text-white uppercase tracking-widest">Access Denied</h2></div>;
 
+    const isRiderRole = role === 'rider' || role === 'staff' || (permissions && permissions.includes('rider'));
+    const activeAssignedOrders = filteredOrders.filter(o => o.status === 'out_for_delivery' && ((user?.uid && o.riderId === user.uid) || (user?.email && o.riderId === user.email)));
+    const latestAssigned = activeAssignedOrders[0];
+    const hasLiveLocationPermission = role === 'superadmin' || role === 'admin' || permissions?.includes('live_location') || permissions?.includes('live-location');
+
     return (
-        <div className="flex flex-col gap-8 pb-10 animate-in fade-in duration-700">
-            {showHeader ? (
-                <DispatchHeader
-                    readyCount={allOrders.filter(o => o.status === 'ready').length}
-                    outForDeliveryCount={allOrders.filter(o => o.status === 'out_for_delivery').length}
-                    soundEnabled={soundEnabled}
-                    onToggleSound={() => { setSoundEnabled(!soundEnabled); localStorage.setItem('dispatch_sound_enabled', String(!soundEnabled)); }}
-                    soundOnLimit={soundOnLimit}
-                    onToggleLimitSound={() => { setSoundOnLimit(!soundOnLimit); localStorage.setItem('dispatch_sound_limit_enabled', String(!soundOnLimit)); }}
-                    onToggleHeader={() => { setShowHeader(!showHeader); localStorage.setItem('dispatch_header_visible', String(!showHeader)); }}
-                    activeTab={activeTab}
-                    onTabChange={setActiveTab}
-                    showLedgerTab={permissions.includes('finance') || role === 'superadmin' || role === 'admin'}
-                    sortOrder={sortOrder}
-                    onSortOrderChange={setSortOrder}
-                    isOnline={isOnline}
+        <div className="flex flex-col gap-6 pb-10 animate-in fade-in duration-700">
+            {/* Full-Screen Immersive Live Rider Map Mode */}
+            {viewMode === 'map' && hasLiveLocationPermission && activeTab === 'queue' ? (
+                <RiderLiveMap
+                    orders={filteredOrders}
+                    activeBranchCoordinates={(settings as any)?.activeBranchCoordinates}
+                    enabled={true}
+                    onCloseMap={() => setViewMode('grid')}
                 />
             ) : (
-                <div className="flex items-center justify-between p-3 bg-surface border border-border-subtle rounded-3xl animate-in slide-in-from-top-4 duration-500">
-                    <div className="flex items-center gap-8 px-5">
-                        <div className="flex items-center gap-3"><span className="text-xl font-black text-text-main leading-none">{stats.ready}</span><span className="text-[9px] font-black uppercase tracking-widest text-text-muted">Ready</span></div>
-                        <div className="flex items-center gap-3"><span className="text-xl font-black text-blue-500 leading-none">{stats.outForDelivery}</span><span className="text-[9px] font-black uppercase tracking-widest text-blue-500/60">Dispatched</span></div>
-                    </div>
-                    <button onClick={() => { setShowHeader(true); localStorage.setItem('dispatch_header_visible', 'true'); }} className="flex items-center gap-2 px-6 py-3 bg-surface-light border border-border-subtle rounded-2xl text-[10px] font-black uppercase tracking-widest hover:text-primary transition-all cursor-pointer shadow-sm hover:shadow-primary/10"><Eye size={16} />Show Header</button>
-                </div>
+                <>
+                    {/* Rider Duty & Go Online Banner */}
+                    {(isRiderRole || role === 'superadmin' || role === 'admin') && (
+                        <RiderDutyHeader
+                            riderId={user?.uid || user?.email || 'rider'}
+                            riderName={name || user?.displayName || user?.email?.split('@')[0] || 'Rider'}
+                            activeOrdersCount={activeAssignedOrders.length}
+                            latestAssignedOrder={latestAssigned}
+                        />
+                    )}
+
+                    {/* Header / View Controls */}
+                    {showHeader ? (
+                        <DispatchHeader
+                            readyCount={allOrders.filter(o => o.status === 'ready').length}
+                            outForDeliveryCount={allOrders.filter(o => o.status === 'out_for_delivery').length}
+                            soundEnabled={soundEnabled}
+                            onToggleSound={() => { setSoundEnabled(!soundEnabled); localStorage.setItem('dispatch_sound_enabled', String(!soundEnabled)); }}
+                            soundOnLimit={soundOnLimit}
+                            onToggleLimitSound={() => { setSoundOnLimit(!soundOnLimit); localStorage.setItem('dispatch_sound_limit_enabled', String(!soundOnLimit)); }}
+                            onToggleHeader={() => { setShowHeader(!showHeader); localStorage.setItem('dispatch_header_visible', String(!showHeader)); }}
+                            activeTab={activeTab}
+                            onTabChange={setActiveTab}
+                            showLedgerTab={permissions.includes('finance') || role === 'superadmin' || role === 'admin'}
+                            sortOrder={sortOrder}
+                            onSortOrderChange={setSortOrder}
+                            isOnline={isOnline}
+                            showMapToggle={hasLiveLocationPermission}
+                            onToggleMapMode={() => setViewMode(viewMode === 'map' ? 'grid' : 'map')}
+                        />
+                    ) : (
+                        <div className="flex items-center justify-between p-3 bg-surface border border-border-subtle rounded-3xl animate-in slide-in-from-top-4 duration-500">
+                            <div className="flex items-center gap-8 px-5">
+                                <div className="flex items-center gap-3"><span className="text-xl font-black text-text-main leading-none">{stats.ready}</span><span className="text-[9px] font-black uppercase tracking-widest text-text-muted">Ready</span></div>
+                                <div className="flex items-center gap-3"><span className="text-xl font-black text-blue-500 leading-none">{stats.outForDelivery}</span><span className="text-[9px] font-black uppercase tracking-widest text-blue-500/60">Dispatched</span></div>
+                            </div>
+                            <button onClick={() => { setShowHeader(true); localStorage.setItem('dispatch_header_visible', 'true'); }} className="flex items-center gap-2 px-6 py-3 bg-surface-light border border-border-subtle rounded-2xl text-[10px] font-black uppercase tracking-widest hover:text-primary transition-all cursor-pointer shadow-sm hover:shadow-primary/10"><Eye size={16} />Show Header</button>
+                        </div>
+                    )}
+
+                    {/* Main Content Area */}
+                    {storeLoading ? (
+                        <div className="flex items-center justify-center py-32">
+                            <div className="size-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div>
+                        </div>
+                    ) : activeTab === 'queue' ? (
+                        <DispatchGrid orders={filteredOrders} onUpdateStatus={handleUpdateStatus} onToggleItemServed={handleToggleItemServed} riders={riders} ridersActiveCounts={ridersActiveCounts} dispatchSettings={dispatchSettings} currentRiderActiveCount={currentRiderActiveCount} selectedIndex={selectedIndex} searchQuery={searchQuery} onUpdateCustomerLocation={handleUpdateCustomerLocation} />
+                    ) : (
+                        <RiderLedger orders={ledgerOrders} riders={ledgerRiders} onSettle={handleSettleCash} />
+                    )}
+                </>
             )}
-            {storeLoading ? <div className="flex items-center justify-center py-32"><div className="size-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div></div> : activeTab === 'queue' ? <DispatchGrid orders={filteredOrders} onUpdateStatus={handleUpdateStatus} onToggleItemServed={handleToggleItemServed} riders={riders} ridersActiveCounts={ridersActiveCounts} dispatchSettings={dispatchSettings} currentRiderActiveCount={currentRiderActiveCount} selectedIndex={selectedIndex} searchQuery={searchQuery} onUpdateCustomerLocation={handleUpdateCustomerLocation} /> : <RiderLedger orders={ledgerOrders} riders={ledgerRiders} onSettle={handleSettleCash} />}
         </div>
     );
 }

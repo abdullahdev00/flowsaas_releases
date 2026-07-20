@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, Navigation, MapPin, Check, Loader2, Satellite } from 'lucide-react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { Geolocation } from '@capacitor/geolocation';
 
 // Fix default marker icon (Leaflet + bundler issue)
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
@@ -46,6 +47,43 @@ export default function LocationPickerModal({
     // Default center fallback (Pakistan)
     const defaultCenter: [number, number] = [31.5204, 74.3587];
 
+    /**
+     * Get GPS Location with Capacitor Native + Web Fallback
+     */
+    const getCurrentGPSLocation = async (): Promise<{ lat: number; lng: number }> => {
+        try {
+            const perm = await Geolocation.checkPermissions().catch(() => null);
+            if (!perm || (perm.location !== 'granted' && perm.coarseLocation !== 'granted')) {
+                await Geolocation.requestPermissions().catch(() => null);
+            }
+            const pos = await Geolocation.getCurrentPosition({
+                enableHighAccuracy: true,
+                timeout: 10000,
+                maximumAge: 3000
+            });
+            if (pos?.coords?.latitude && pos?.coords?.longitude) {
+                return { lat: pos.coords.latitude, lng: pos.coords.longitude };
+            }
+        } catch (err) {
+            console.warn('[LocationPickerModal] Capacitor Geolocation error, trying web fallback:', err);
+        }
+
+        return new Promise((resolve, reject) => {
+            if (!navigator.geolocation) {
+                return reject(new Error('Geolocation is not supported by your device'));
+            }
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    resolve({ lat: position.coords.latitude, lng: position.coords.longitude });
+                },
+                (error) => {
+                    reject(error);
+                },
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+            );
+        });
+    };
+
     const placeOrMoveMarker = (map: L.Map, lat: number, lng: number) => {
         if (markerRef.current) {
             markerRef.current.setLatLng([lat, lng]);
@@ -62,8 +100,8 @@ export default function LocationPickerModal({
     useEffect(() => {
         if (!isOpen || !mapContainerRef.current) return;
 
-        // Small delay to let the modal animate in before initializing
-        const timer = setTimeout(() => {
+        // Small delay to let the modal animate in before initializing Leaflet
+        const timer = setTimeout(async () => {
             if (!mapContainerRef.current || mapRef.current) return;
 
             const center = initialCoords
@@ -89,27 +127,30 @@ export default function LocationPickerModal({
 
             L.control.zoom({ position: 'bottomright' }).addTo(map);
 
+            // Invalidate size to ensure Leaflet renders correctly inside modal
+            setTimeout(() => {
+                if (mapRef.current) mapRef.current.invalidateSize();
+            }, 200);
+
             // Place initial marker if coords exist
             if (initialCoords) {
                 placeOrMoveMarker(map, initialCoords.lat, initialCoords.lng);
-            }
-
-            // Auto-locate user's GPS if no initial coords
-            if (!initialCoords && navigator.geolocation) {
+            } else {
+                // Auto-locate user's GPS if no initial coords
                 setIsLocating(true);
-                navigator.geolocation.getCurrentPosition(
-                    (position) => {
-                        const { latitude, longitude } = position.coords;
-                        map.setView([latitude, longitude], 15, { animate: true });
-                        placeOrMoveMarker(map, latitude, longitude);
-                        setSelectedCoords({ lat: latitude, lng: longitude });
-                        setIsLocating(false);
-                    },
-                    () => {
-                        setIsLocating(false);
-                    },
-                    { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
-                );
+                try {
+                    const gpsLoc = await getCurrentGPSLocation();
+                    const activeMap = mapRef.current || map;
+                    if (activeMap) {
+                        activeMap.setView([gpsLoc.lat, gpsLoc.lng], 15, { animate: true });
+                        placeOrMoveMarker(activeMap, gpsLoc.lat, gpsLoc.lng);
+                        setSelectedCoords(gpsLoc);
+                    }
+                } catch {
+                    // Silently fail to default center
+                } finally {
+                    setIsLocating(false);
+                }
             }
 
             // Click to place/move marker
@@ -134,41 +175,23 @@ export default function LocationPickerModal({
         };
     }, [isOpen]);
 
-    const handleUseMyLocation = () => {
-        if (!navigator.geolocation) {
-            alert('Geolocation is not supported by your browser');
-            return;
-        }
+    const handleUseMyLocation = async () => {
         setIsLocating(true);
-        navigator.geolocation.getCurrentPosition(
-            (position) => {
-                const { latitude, longitude } = position.coords;
-                const coords = { lat: latitude, lng: longitude };
-                setSelectedCoords(coords);
+        try {
+            const gpsLoc = await getCurrentGPSLocation();
+            setSelectedCoords(gpsLoc);
 
-                if (mapRef.current) {
-                    mapRef.current.setView([latitude, longitude], 15, { animate: true });
-
-                    if (markerRef.current) {
-                        markerRef.current.setLatLng([latitude, longitude]);
-                    } else {
-                        const marker = L.marker([latitude, longitude], { draggable: true }).addTo(mapRef.current);
-                        marker.on('dragend', () => {
-                            const pos = marker.getLatLng();
-                            setSelectedCoords({ lat: pos.lat, lng: pos.lng });
-                        });
-                        markerRef.current = marker;
-                    }
-                }
-                setIsLocating(false);
-            },
-            (error) => {
-                console.error('Error getting location', error);
-                alert('Unable to get your location. Please check permissions.');
-                setIsLocating(false);
-            },
-            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-        );
+            const activeMap = mapRef.current;
+            if (activeMap) {
+                activeMap.setView([gpsLoc.lat, gpsLoc.lng], 15, { animate: true });
+                placeOrMoveMarker(activeMap, gpsLoc.lat, gpsLoc.lng);
+            }
+        } catch (error) {
+            console.error('[LocationPickerModal] Location error:', error);
+            alert('Unable to get your location. Please check your phone GPS & Location permissions.');
+        } finally {
+            setIsLocating(false);
+        }
     };
 
     const handleToggleSatellite = () => {
