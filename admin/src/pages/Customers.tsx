@@ -9,8 +9,9 @@ import { useLocalServerStore } from '../store/useLocalServerStore';
 import CustomerDetailsModal from '../components/customers/CustomerDetailsModal';
 import CustomerEditModal from '../components/customers/CustomerEditModal';
 import CustomerAddModal from '../components/customers/CustomerAddModal';
-import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText, Server } from 'lucide-react';
+import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText, Server, Upload } from 'lucide-react';
 import LedgerSettlementModal from '../components/customers/LedgerSettlementModal';
+import DataImportModal from '../components/common/DataImportModal';
 import { generateCustomerListPDF } from '../services/pdf/customerListReport';
 
 const CUSTOMERS_CACHE_KEY = 'admin_customers_cache';
@@ -40,13 +41,14 @@ export default function Customers() {
     const [showStats, setShowStats] = useState(true);
     const [searchCache, setSearchCache] = useState<Record<string, any[]>>({});
     const [isAddingCustomer, setIsAddingCustomer] = useState(false);
+    const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
     const [pageSize, setPageSize] = useState(() => {
         return Number(localStorage.getItem('admin_customers_page_size')) || 20;
     });
 
     const { searchQuery } = useSearch();
-    const { branding, settings: configSettings } = useConfig();
+    const { branding, settings: configSettings, features } = useConfig();
     const { activeBranchId } = useAuth();
     const [isOnline, setIsOnline] = useState(navigator.onLine);
 
@@ -620,6 +622,15 @@ export default function Customers() {
                         <FileDown className="w-4 h-4 text-green-500" />
                         CSV
                     </button>
+                    {features?.dataImport !== false && (
+                        <button
+                            onClick={() => setIsImportModalOpen(true)}
+                            className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-surface-light border border-primary/30 text-primary text-[10px] font-black uppercase tracking-widest hover:bg-primary/10 hover:border-primary transition-all cursor-pointer shadow-lg"
+                        >
+                            <Upload className="w-4 h-4" />
+                            Import Data
+                        </button>
+                    )}
                     <button
                         onClick={() => setIsAddingCustomer(true)}
                         className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-primary text-black text-[10px] font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-xl shadow-primary/20"
@@ -629,6 +640,13 @@ export default function Customers() {
                     </button>
                 </div>
             </div>
+
+            <DataImportModal
+                isOpen={isImportModalOpen}
+                onClose={() => setIsImportModalOpen(false)}
+                targetEntity="customers"
+                onImportSuccess={() => fetchInitialUsers()}
+            />
 
             {/* Hyper-Responsive Stats Grid */}
             {showStats && (

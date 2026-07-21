@@ -38,6 +38,9 @@ export interface MenuItem {
     barcode?: string;
     barcodes?: string[];
     qrcode?: string;
+    models?: string[];
+    formulas?: string[];
+    batches?: string[];
     items?: {
         productId?: string;
         productTitle?: string;

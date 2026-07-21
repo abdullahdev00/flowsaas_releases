@@ -1,4 +1,4 @@
-import { LayoutGrid, PlusSquare, PlusCircle, Edit2, Trash2, Server, Building2, AlertTriangle, Clock, CalendarX } from 'lucide-react';
+import { LayoutGrid, PlusSquare, PlusCircle, Edit2, Trash2, Server, Building2, AlertTriangle, Clock, CalendarX, Upload } from 'lucide-react';
 
 interface MenuFiltersProps {
     categories: any[];
@@ -7,6 +7,7 @@ interface MenuFiltersProps {
     onAddNew: () => void;
     onAddCategory: () => void;
     onManageCompanies?: () => void;
+    onImportData?: () => void;
     onEditCategory: (cat: any) => void;
     onDeleteCategory: (cat: any) => void;
     advancedFilter: 'all' | 'low_stock' | 'near_expiry' | 'expired';
@@ -21,6 +22,7 @@ export default function MenuFilters({
     onAddNew,
     onAddCategory,
     onManageCompanies,
+    onImportData,
     onEditCategory,
     onDeleteCategory,
     advancedFilter,
@@ -133,7 +135,7 @@ export default function MenuFilters({
             </div>
 
             {/* 2. Management Action Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:items-center gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-4 lg:flex lg:items-center gap-3">
                 <button
                     onClick={onAddCategory}
                     className="w-full lg:w-auto flex items-center justify-center gap-2 px-4 py-3.5 bg-surface-lighter border border-border-subtle rounded-xl text-text-muted hover:text-text-main hover:bg-surface-light transition-all cursor-pointer"
@@ -149,6 +151,16 @@ export default function MenuFilters({
                     <Building2 className="w-5 h-5" />
                     <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">Companies</span>
                 </button>
+
+                {onImportData && (
+                    <button
+                        onClick={onImportData}
+                        className="w-full lg:w-auto flex items-center justify-center gap-2 px-4 py-3.5 bg-surface-lighter border border-primary/30 rounded-xl text-primary hover:bg-primary/10 hover:border-primary transition-all cursor-pointer"
+                    >
+                        <Upload className="w-5 h-5" />
+                        <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">Import Items</span>
+                    </button>
+                )}
 
                 <button
                     onClick={onAddNew}

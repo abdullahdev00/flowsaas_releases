@@ -43,6 +43,7 @@ export interface Features {
     callerIdDetection?: boolean;
     cartItemDiscount?: boolean;
     riderLocationPinning?: boolean;
+    dataImport?: boolean;
 }
 
 interface ConfigContextType {
@@ -135,6 +136,7 @@ const DEFAULT_FEATURES: Features = {
     callerIdDetection: false,
     cartItemDiscount: true,
     riderLocationPinning: true,
+    dataImport: true,
 };
 
 import { useAuth } from './AuthContext';

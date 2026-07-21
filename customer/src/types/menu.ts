@@ -53,4 +53,7 @@ export interface MenuItem {
         costPrice?: number;
         isAvailable?: boolean;
     }>;
+    models?: string[];
+    formulas?: string[];
+    batches?: string[];
 }

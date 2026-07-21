@@ -7,6 +7,7 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
+import { useConfig } from '../context/ConfigContext';
 import { UtensilsCrossed } from 'lucide-react';
 
 import MenuStats from '../components/menu/MenuStats';
@@ -19,6 +20,7 @@ import MenuSkeleton from '../components/menu/MenuSkeleton';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import StockDetailModal from '../components/menu/StockDetailModal';
 import MenuAnalyticsView from '../components/menu/MenuAnalyticsView';
+import DataImportModal from '../components/common/DataImportModal';
 import { useMenuStore } from '../store/useMenuStore';
 import { useLocalServerStore } from '../store/useLocalServerStore';
 import axios from 'axios';
@@ -62,6 +64,9 @@ interface MenuItem {
     barcode?: string;
     barcodes?: string[];
     qrcode?: string;
+    models?: string[];
+    formulas?: string[];
+    batches?: string[];
 }
 
 interface Category {
@@ -74,6 +79,7 @@ interface Category {
 export default function Menu() {
     const { searchQuery } = useSearch();
     const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
+    const { features } = useConfig();
     const {
         products: menuItems,
         categories,
@@ -108,6 +114,7 @@ export default function Menu() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
     const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
+    const [isImportModalOpen, setIsImportModalOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
     const [editingCategory, setEditingCategory] = useState<Category | null>(null);
     const [isStockModalOpen, setIsStockModalOpen] = useState(false);
@@ -245,7 +252,10 @@ export default function Menu() {
             const matchesSearch = title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 description.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 (item.barcode && String(item.barcode).toLowerCase().includes(searchQuery.toLowerCase())) ||
-                (item.barcodes && Array.isArray(item.barcodes) && item.barcodes.some((bc: string) => String(bc).toLowerCase().includes(searchQuery.toLowerCase())));
+                (item.barcodes && Array.isArray(item.barcodes) && item.barcodes.some((bc: string) => String(bc).toLowerCase().includes(searchQuery.toLowerCase()))) ||
+                (item.models && Array.isArray(item.models) && item.models.some((m: string) => String(m).toLowerCase().includes(searchQuery.toLowerCase()))) ||
+                (item.formulas && Array.isArray(item.formulas) && item.formulas.some((f: string) => String(f).toLowerCase().includes(searchQuery.toLowerCase()))) ||
+                (item.batches && Array.isArray(item.batches) && item.batches.some((b: string) => String(b).toLowerCase().includes(searchQuery.toLowerCase())));
             
             if (!matchesCategory || !matchesSearch) return false;
 
@@ -592,6 +602,7 @@ export default function Menu() {
                             setIsCategoryModalOpen(true);
                         }}
                         onManageCompanies={() => setIsCompanyModalOpen(true)}
+                        onImportData={features?.dataImport !== false ? () => setIsImportModalOpen(true) : undefined}
                         onEditCategory={(cat) => {
                             setEditingCategory(cat);
                             setIsCategoryModalOpen(true);
@@ -697,6 +708,12 @@ export default function Menu() {
                 confirmText={confirmModal.btnText}
                 isLoading={isActionLoading}
                 variant={confirmModal.variant}
+            />
+
+            <DataImportModal
+                isOpen={isImportModalOpen}
+                onClose={() => setIsImportModalOpen(false)}
+                targetEntity="items"
             />
         </div>
     );

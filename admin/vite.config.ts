@@ -69,6 +69,22 @@ export default defineConfig(({ mode }) => {
         }
       })
     ],
+    build: {
+      chunkSizeWarningLimit: 2000,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (id.includes('pdfjs-dist')) return 'pdfjs';
+              if (id.includes('xlsx')) return 'xlsx';
+              if (id.includes('firebase')) return 'firebase';
+              if (id.includes('jspdf')) return 'jspdf';
+              if (id.includes('lucide-react')) return 'icons';
+            }
+          }
+        }
+      }
+    }
   }
 })
 

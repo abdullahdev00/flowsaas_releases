@@ -517,6 +517,27 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
                     </div>
                 )}
 
+                {/* Models, Formulas, Batches Chips */}
+                {((item.models && item.models.length > 0) || (item.formulas && item.formulas.length > 0) || (item.batches && item.batches.length > 0)) && (
+                    <div className="flex flex-wrap gap-1 mb-2">
+                        {item.models?.map((m: string, idx: number) => (
+                            <span key={`m-${idx}`} className="px-1.5 py-0.5 rounded text-[8px] font-mono font-bold bg-primary/10 text-primary border border-primary/20">
+                                M: {m}
+                            </span>
+                        ))}
+                        {item.formulas?.map((f: string, idx: number) => (
+                            <span key={`f-${idx}`} className="px-1.5 py-0.5 rounded text-[8px] font-mono font-bold bg-blue-500/10 text-blue-500 border border-blue-500/20">
+                                F: {f}
+                            </span>
+                        ))}
+                        {item.batches?.map((b: string, idx: number) => (
+                            <span key={`b-${idx}`} className="px-1.5 py-0.5 rounded text-[8px] font-mono font-bold bg-purple-500/10 text-purple-500 border border-purple-500/20">
+                                B: {b}
+                            </span>
+                        ))}
+                    </div>
+                )}
+
                 <p className="text-text-muted text-[9px] md:text-sm line-clamp-2 md:line-clamp-3 mb-4 md:mb-6 font-medium leading-relaxed mt-2 md:mt-4">
                     {description}
                 </p>

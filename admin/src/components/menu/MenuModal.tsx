@@ -112,6 +112,9 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         barcode: editingItem?.barcode || '',
         barcodes: (editingItem?.barcodes || []) as string[],
         qrcode: editingItem?.qrcode || '',
+        models: (editingItem?.models || []) as string[],
+        formulas: (editingItem?.formulas || []) as string[],
+        batches: (editingItem?.batches || []) as string[],
         discountType: editingItem?.discountType || 'percentage',
         discountValue: editingItem?.discountValue || 0,
         isOpenPrice: editingItem?.isOpenPrice || false,
@@ -172,6 +175,67 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         }));
     };
 
+    const [newModelVal, setNewModelVal] = useState('');
+    const [newFormulaVal, setNewFormulaVal] = useState('');
+    const [newBatchVal, setNewBatchVal] = useState('');
+
+    const handleAddModel = () => {
+        const cleaned = newModelVal.trim();
+        if (!cleaned) return;
+        if ((formData.models || []).some(m => m.toLowerCase() === cleaned.toLowerCase())) {
+            useNotificationStore.getState().addNotification({
+                title: 'Duplicate Model',
+                message: `Model "${cleaned}" is already added.`,
+                type: 'warning'
+            });
+            return;
+        }
+        setFormData(prev => ({ ...prev, models: [...(prev.models || []), cleaned] }));
+        setNewModelVal('');
+    };
+
+    const handleRemoveModel = (modelToRemove: string) => {
+        setFormData(prev => ({ ...prev, models: (prev.models || []).filter(m => m !== modelToRemove) }));
+    };
+
+    const handleAddFormula = () => {
+        const cleaned = newFormulaVal.trim();
+        if (!cleaned) return;
+        if ((formData.formulas || []).some(f => f.toLowerCase() === cleaned.toLowerCase())) {
+            useNotificationStore.getState().addNotification({
+                title: 'Duplicate Formula',
+                message: `Formula "${cleaned}" is already added.`,
+                type: 'warning'
+            });
+            return;
+        }
+        setFormData(prev => ({ ...prev, formulas: [...(prev.formulas || []), cleaned] }));
+        setNewFormulaVal('');
+    };
+
+    const handleRemoveFormula = (formulaToRemove: string) => {
+        setFormData(prev => ({ ...prev, formulas: (prev.formulas || []).filter(f => f !== formulaToRemove) }));
+    };
+
+    const handleAddBatch = () => {
+        const cleaned = newBatchVal.trim();
+        if (!cleaned) return;
+        if ((formData.batches || []).some(b => b.toLowerCase() === cleaned.toLowerCase())) {
+            useNotificationStore.getState().addNotification({
+                title: 'Duplicate Batch',
+                message: `Batch "${cleaned}" is already added.`,
+                type: 'warning'
+            });
+            return;
+        }
+        setFormData(prev => ({ ...prev, batches: [...(prev.batches || []), cleaned] }));
+        setNewBatchVal('');
+    };
+
+    const handleRemoveBatch = (batchToRemove: string) => {
+        setFormData(prev => ({ ...prev, batches: (prev.batches || []).filter(b => b !== batchToRemove) }));
+    };
+
     useEffect(() => {
         if (editingItem) {
             setFormData({
@@ -207,6 +271,9 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                 barcode: editingItem.barcode || '',
                 barcodes: (editingItem.barcodes || []) as string[],
                 qrcode: editingItem.qrcode || '',
+                models: (editingItem.models || []) as string[],
+                formulas: (editingItem.formulas || []) as string[],
+                batches: (editingItem.batches || []) as string[],
                 discountType: editingItem.discountType || 'percentage',
                 discountValue: editingItem.discountValue || 0,
                 isOpenPrice: editingItem.isOpenPrice || false,
@@ -543,19 +610,22 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         }
 
         try {
-            // Helper to clean data for Firestore (recursively removes undefined, null, and NaN)
+            // Helper to clean data for Firestore (recursively removes undefined, null, NaN, empty strings, and empty arrays)
             const cleanData = (data: any): any => {
                 if (data === null || data === undefined) return undefined;
                 if (typeof data !== 'object' || data instanceof Date) return (typeof data === 'number' && isNaN(data)) ? undefined : data;
 
                 if (Array.isArray(data)) {
-                    return data.map(v => cleanData(v)).filter(v => v !== undefined);
+                    const cleanedArr = data
+                        .map(v => cleanData(v))
+                        .filter(v => v !== undefined && v !== '' && (typeof v !== 'string' || v.trim() !== ''));
+                    return cleanedArr.length > 0 ? cleanedArr : undefined;
                 }
 
                 const clean: any = {};
                 Object.entries(data).forEach(([key, value]) => {
                     const sanitized = cleanData(value);
-                    if (sanitized !== undefined) {
+                    if (sanitized !== undefined && sanitized !== '' && !(Array.isArray(sanitized) && sanitized.length === 0)) {
                         clean[key] = sanitized;
                     }
                 });
@@ -1070,6 +1140,163 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                         ))}
                                     </div>
                                 )}
+                            </div>
+
+                            {/* Specifications: Models, Formulas, Batches Section */}
+                            <div className="space-y-3 p-4 rounded-2xl bg-surface-lighter/50 border border-border-subtle">
+                                <div className="flex flex-col gap-0.5">
+                                    <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-1.5">
+                                        <List className="size-3.5 text-primary" />
+                                        Item Attributes (Model, Formula, Batch)
+                                    </h4>
+                                    <p className="text-[9px] text-text-muted font-semibold uppercase tracking-tight">Add multiple models for spare parts, formulas for medicines, or batch numbers</p>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                                    {/* Models (Spare Parts) */}
+                                    <div className="space-y-2">
+                                        <div className="flex items-center justify-between px-1">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest flex items-center gap-1">
+                                                <span className="text-primary">Model</span> (Spare Parts)
+                                            </label>
+                                            {formData.models && formData.models.length > 0 && (
+                                                <span className="text-[9px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                                                    {formData.models.length}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="flex gap-2">
+                                            <input
+                                                type="text"
+                                                value={newModelVal}
+                                                onChange={e => setNewModelVal(e.target.value)}
+                                                placeholder="e.g. Civic 2022..."
+                                                className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/40 font-mono transition-colors"
+                                                onKeyDown={e => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        handleAddModel();
+                                                    }
+                                                }}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={handleAddModel}
+                                                className="px-3 py-2 rounded-xl bg-primary text-black text-xs font-black hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center shrink-0"
+                                            >
+                                                <Plus className="size-3.5" />
+                                            </button>
+                                        </div>
+                                        {formData.models && formData.models.length > 0 && (
+                                            <div className="flex flex-wrap gap-1.5 pt-1">
+                                                {formData.models.map((m, idx) => (
+                                                    <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface border border-border-subtle text-[11px] font-mono text-text-main">
+                                                        {m}
+                                                        <button type="button" onClick={() => handleRemoveModel(m)} className="hover:text-red-500 text-text-muted cursor-pointer transition-colors">
+                                                            <X className="size-3" />
+                                                        </button>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Formulas (Medicine) */}
+                                    <div className="space-y-2">
+                                        <div className="flex items-center justify-between px-1">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest flex items-center gap-1">
+                                                <span className="text-primary">Formula</span> (Medicine)
+                                            </label>
+                                            {formData.formulas && formData.formulas.length > 0 && (
+                                                <span className="text-[9px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                                                    {formData.formulas.length}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="flex gap-2">
+                                            <input
+                                                type="text"
+                                                value={newFormulaVal}
+                                                onChange={e => setNewFormulaVal(e.target.value)}
+                                                placeholder="e.g. Paracetamol..."
+                                                className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/40 font-mono transition-colors"
+                                                onKeyDown={e => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        handleAddFormula();
+                                                    }
+                                                }}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={handleAddFormula}
+                                                className="px-3 py-2 rounded-xl bg-primary text-black text-xs font-black hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center shrink-0"
+                                            >
+                                                <Plus className="size-3.5" />
+                                            </button>
+                                        </div>
+                                        {formData.formulas && formData.formulas.length > 0 && (
+                                            <div className="flex flex-wrap gap-1.5 pt-1">
+                                                {formData.formulas.map((f, idx) => (
+                                                    <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface border border-border-subtle text-[11px] font-mono text-text-main">
+                                                        {f}
+                                                        <button type="button" onClick={() => handleRemoveFormula(f)} className="hover:text-red-500 text-text-muted cursor-pointer transition-colors">
+                                                            <X className="size-3" />
+                                                        </button>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Batches (Items) */}
+                                    <div className="space-y-2">
+                                        <div className="flex items-center justify-between px-1">
+                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest flex items-center gap-1">
+                                                <span className="text-primary">Batch</span> (Items)
+                                            </label>
+                                            {formData.batches && formData.batches.length > 0 && (
+                                                <span className="text-[9px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                                                    {formData.batches.length}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="flex gap-2">
+                                            <input
+                                                type="text"
+                                                value={newBatchVal}
+                                                onChange={e => setNewBatchVal(e.target.value)}
+                                                placeholder="e.g. BATCH-001..."
+                                                className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/40 font-mono transition-colors"
+                                                onKeyDown={e => {
+                                                    if (e.key === 'Enter') {
+                                                        e.preventDefault();
+                                                        handleAddBatch();
+                                                    }
+                                                }}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={handleAddBatch}
+                                                className="px-3 py-2 rounded-xl bg-primary text-black text-xs font-black hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center shrink-0"
+                                            >
+                                                <Plus className="size-3.5" />
+                                            </button>
+                                        </div>
+                                        {formData.batches && formData.batches.length > 0 && (
+                                            <div className="flex flex-wrap gap-1.5 pt-1">
+                                                {formData.batches.map((b, idx) => (
+                                                    <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface border border-border-subtle text-[11px] font-mono text-text-main">
+                                                        {b}
+                                                        <button type="button" onClick={() => handleRemoveBatch(b)} className="hover:text-red-500 text-text-muted cursor-pointer transition-colors">
+                                                            <X className="size-3" />
+                                                        </button>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
