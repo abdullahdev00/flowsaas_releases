@@ -114,6 +114,7 @@ class SqliteService {
             'products',
             'receiptsettings',
             'restaurantsettings',
+            'riders_locations',
             'securityconfigs',
             'shifts',
             'staffattendances',
@@ -216,7 +217,7 @@ class SqliteService {
                 'customers', 'deals', 'expenses', 'financeaccounts',
                 'financetransactions', 'inventories', 'inventoryhistories',
                 'kitchensections', 'ledgersettlements', 'orders', 'products',
-                'receiptsettings', 'restaurantsettings', 'securityconfigs',
+                'receiptsettings', 'restaurantsettings', 'riders_locations', 'securityconfigs',
                 'shifts', 'staffattendances', 'suppliers', 'suppliertransactions', 'tables',
                 'walletlogs',
             ];

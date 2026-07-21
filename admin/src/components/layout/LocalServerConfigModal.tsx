@@ -78,7 +78,7 @@ export default function LocalServerConfigModal({
     setLastBroadcastTime,
     activeBranchId
 }: LocalServerConfigModalProps) {
-    const { businessId, isFirebaseLegacy, user, role } = useAuth();
+    const { businessId, isFirebaseLegacy, user } = useAuth();
     const { 
         isMongoOnline: storeMongoOnline, 
         isServerOnline: storeServerOnline,
@@ -173,7 +173,6 @@ export default function LocalServerConfigModal({
     const [isClearingDb, setIsClearingDb] = useState(false);
 
     const isLocalhost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    const isSuperAdmin = role === 'superadmin';
 
     const fetchCloudBackups = async () => {
         if (!businessId) return;
@@ -1148,25 +1147,44 @@ export default function LocalServerConfigModal({
     const handleClearSqliteDatabase = async () => {
         setIsClearingDb(true);
         try {
-            const { sqliteService } = await import('../../services/sqliteService');
-            await sqliteService.initialize();
-            await sqliteService.clearAllTables();
-            addNotification({
-                title: 'Database Cleared 🗑️',
-                message: 'All SQLite tables have been wiped clean. Reloading application...',
-                type: 'success'
-            });
-            setTimeout(() => {
-                window.location.reload();
-            }, 2000);
-        } catch (err: any) {
-            setIsClearingDb(false);
+            if (isMongoLocalEnabled && databaseType === 'sqlite') {
+                const targetIp = tempMongoIp || mongoIp || 'localhost';
+                const res = await fetch(`http://${targetIp}:3001/api/system/db/clear`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.error || 'Failed to clear local server database');
+                }
+                addNotification({
+                    title: 'Local Server DB Cleared 🗑️',
+                    message: 'All tables cleared in the local server SQLite database.',
+                    type: 'success'
+                });
+            } else {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+                await sqliteService.clearAllTables();
+                addNotification({
+                    title: 'Database Cleared 🗑️',
+                    message: 'All SQLite tables cleared successfully. Reloading application...',
+                    type: 'success'
+                });
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1500);
+            }
             setShowClearDbConfirm(false);
+        } catch (err: any) {
+            console.error("Clear DB Error:", err);
             addNotification({
-                title: 'Clear Failed ❌',
-                message: err.message || 'Could not clear the SQLite database.',
+                title: 'Clear DB Failed ❌',
+                message: err.message || 'Could not clear SQLite database.',
                 type: 'error'
             });
+        } finally {
+            setIsClearingDb(false);
         }
     };
 
@@ -1678,6 +1696,15 @@ export default function LocalServerConfigModal({
                                                  Restore (.db)
                                              </button>
                                          </div>
+                                         
+                                         <button
+                                             type="button"
+                                             onClick={() => setShowClearDbConfirm(true)}
+                                             className="w-full mt-2 px-3 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-500 text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
+                                         >
+                                             <Trash2 size={12} />
+                                             Clear Local Server Database
+                                         </button>
 
                                          <input
                                              type="file"
@@ -1840,17 +1867,15 @@ export default function LocalServerConfigModal({
                                             className="hidden"
                                         />
 
-                                        {/* Clear SQLite Database - Superadmin Only */}
-                                        {isSuperAdmin && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowClearDbConfirm(true)}
-                                                className="w-full mt-1 px-3 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-500 text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
-                                            >
-                                                <Trash2 size={12} />
-                                                Clear SQLite Database
-                                            </button>
-                                        )}
+                                        {/* Clear SQLite Database */}
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowClearDbConfirm(true)}
+                                            className="w-full mt-2 px-3 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-500 text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
+                                        >
+                                            <Trash2 size={12} />
+                                            Clear Embedded SQLite DB
+                                        </button>
                                     </div>
                                 )}
                             </div>

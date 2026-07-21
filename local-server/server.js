@@ -116,10 +116,16 @@ const os = require('os');
 
 const util = require('util');
 
-// Redirect Console to File
+// Redirect Console to File & Filter Repetitive Tunnel HTTP Logs
 const originalLog = console.log;
+const originalInfo = console.info;
 const originalError = console.error;
 const originalWarn = console.warn;
+
+function isRepetitiveHttpLog(msg) {
+    // Filter out tunnelmole [304 Not Modified] and routine GET status logs to keep console clean
+    return msg.includes('304 Not Modified') || /\[(304|200)\s+[^\]]+\]\s+GET\s+/i.test(msg);
+}
 
 function formatArg(a) {
     if (a instanceof Error) return a.stack || a.message;
@@ -128,15 +134,26 @@ function formatArg(a) {
 }
 
 console.log = (...args) => {
-    logToFile('INFO: ' + args.map(formatArg).join(' '));
+    const formatted = args.map(formatArg).join(' ');
+    if (isRepetitiveHttpLog(formatted)) return;
+    logToFile('INFO: ' + formatted);
     originalLog.apply(console, args);
 };
+console.info = (...args) => {
+    const formatted = args.map(formatArg).join(' ');
+    if (isRepetitiveHttpLog(formatted)) return;
+    logToFile('INFO: ' + formatted);
+    originalInfo.apply(console, args);
+};
 console.error = (...args) => {
-    logToFile('ERROR: ' + args.map(formatArg).join(' '));
+    const formatted = args.map(formatArg).join(' ');
+    logToFile('ERROR: ' + formatted);
     originalError.apply(console, args);
 };
 console.warn = (...args) => {
-    logToFile('WARN: ' + args.map(formatArg).join(' '));
+    const formatted = args.map(formatArg).join(' ');
+    if (isRepetitiveHttpLog(formatted)) return;
+    logToFile('WARN: ' + formatted);
     originalWarn.apply(console, args);
 };
 
@@ -504,6 +521,17 @@ app.post('/api/system/db/restore', express.raw({ type: 'application/octet-stream
         res.json({ success: true, message: 'SQLite database restored successfully on local server.' });
     } catch (err) {
         console.error('❌ Failed to restore database:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+app.post('/api/system/db/clear', async (req, res) => {
+    try {
+        const { clearSqliteDb } = require('./utils/sqliteDb');
+        await clearSqliteDb();
+        res.json({ success: true, message: 'SQLite database cleared successfully on local server.' });
+    } catch (err) {
+        console.error('❌ Failed to clear SQLite database:', err);
         res.status(500).json({ success: false, error: err.message });
     }
 });

@@ -230,19 +230,21 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                     
                     if (counterRows.length > 0) {
                         const cData = JSON.parse(counterRows[0].data);
-                        const rawReset = cData.lastResetAt || cData.updatedAt || new Date().toISOString();
-                        const cDate = new Date(getTsMillis(rawReset));
-                        
-                        sqliteResetTs = {
-                            seconds: Math.floor(cDate.getTime() / 1000),
-                            nanoseconds: 0,
-                            toDate: () => cDate,
-                            toMillis: () => cDate.getTime()
-                        };
-                        
-                        const existingTs = state.currentResetTimestamp;
-                        if (!existingTs || cDate.getTime() > getTsMillis(existingTs)) {
-                            set({ currentResetTimestamp: sqliteResetTs, localResetTimestamp: sqliteResetTs });
+                        const rawReset = cData.lastResetAt || cData.updatedAt;
+                        if (rawReset) {
+                            const cDate = new Date(getTsMillis(rawReset));
+                            
+                            sqliteResetTs = {
+                                seconds: Math.floor(cDate.getTime() / 1000),
+                                nanoseconds: 0,
+                                toDate: () => cDate,
+                                toMillis: () => cDate.getTime()
+                            };
+                            
+                            const existingTs = state.currentResetTimestamp;
+                            if (!existingTs || cDate.getTime() > getTsMillis(existingTs)) {
+                                set({ currentResetTimestamp: sqliteResetTs, localResetTimestamp: sqliteResetTs });
+                            }
                         }
                     }
                     
@@ -303,14 +305,12 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                                     const currentTs = state.currentResetTimestamp;
                                     const newNum = cData.orderNumber || 0;
                                     
-                                    const isRealReset = newNum === 0 || (!currentTs) || (currentTs && newNum < (state.orders[0]?.orderNumber || 999999));
+                                    const isRealReset = newNum === 0 || (currentTs && newNum < (state.orders[0]?.orderNumber || 999999));
 
-                                    if (isRealReset && (!currentTs || getTsMillis(localTs) > getTsMillis(currentTs) + 1000)) {
+                                    if (isRealReset && currentTs && getTsMillis(localTs) > getTsMillis(currentTs) + 1000) {
                                         set({ currentResetTimestamp: localTs });
-                                        if (state._activePages.size > 0) {
-                                            const pageId = Array.from(state._activePages)[0];
-                                            get().sync(pageId, state._lastSyncParams);
-                                        }
+                                    } else if (!currentTs && localTs) {
+                                        set({ currentResetTimestamp: localTs });
                                     }
                                 }
                             }
@@ -501,9 +501,9 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             next.add(pageId);
             return { 
                 _activePages: next,
-                loading: true, 
+                loading: v.orders.length === 0, 
                 _currentPulseKey: pulseKey, 
-                orders: [] 
+                orders: v.orders 
             };
         });        const { deviceRole, isMongoLocalEnabled, isSqliteLocalEnabled, isLocalFirst, isServerOnline } = useLocalServerStore.getState();
 

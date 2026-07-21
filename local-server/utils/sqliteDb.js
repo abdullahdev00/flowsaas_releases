@@ -33,6 +33,7 @@ const TABLES = [
   'products',
   'receiptsettings',
   'restaurantsettings',
+  'riders_locations',
   'securityconfigs',
   'shifts',
   'staffattendances',
@@ -78,8 +79,17 @@ function getSqliteDb() {
   return db;
 }
 
+async function clearSqliteDb() {
+  if (!db) await initSqlite();
+  for (const table of TABLES) {
+    await db.exec(`DELETE FROM ${table};`);
+  }
+  console.log('🗑️ All tables cleared in local server SQLite database.');
+}
+
 module.exports = {
   initSqlite,
   getSqliteDb,
+  clearSqliteDb,
   dbPath
 };

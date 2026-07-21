@@ -25,9 +25,11 @@ export default function BranchSelectorModal({
     const [confirmBranch, setConfirmBranch] = useState<Branch | 'all' | null>(null);
 
     const filteredBranches = useMemo(() => {
-        return branches.filter(branch => 
-            branch.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            branch.ipAddress?.includes(searchQuery)
+        return (branches || []).filter(branch => 
+            Boolean(branch) && (
+                (branch.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+                (branch.ipAddress || '').includes(searchQuery)
+            )
         );
     }, [branches, searchQuery]);
 
@@ -155,7 +157,7 @@ export default function BranchSelectorModal({
                 {/* Footer info */}
                 <div className="p-4 bg-surface-light/30 border-t border-border-subtle flex items-center justify-between">
                     <p className="text-[9px] text-text-muted font-bold uppercase tracking-widest">
-                        Total Branches: <span className="text-text-main">{branches.length}</span>
+                        Total Branches: <span className="text-text-main">{(branches || []).length}</span>
                     </p>
                     <div className="flex items-center gap-1 text-[8px] text-primary font-black uppercase tracking-tighter bg-primary/5 px-2 py-0.5 rounded-lg border border-primary/10">
                         <Globe size={10} />
