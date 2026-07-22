@@ -606,11 +606,10 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
         setIsImporting(true);
         setImportProgress(0);
 
-        const { isSqliteLocalEnabled, isMongoLocalEnabled, isLocalServerEnabled, mongoIp, localServerIp, databaseType } = useLocalServerStore.getState();
+        const { isSqliteLocalEnabled, isMongoLocalEnabled, isLocalServerEnabled, mongoIp, localServerIp } = useLocalServerStore.getState();
 
         const isEmbeddedSqlite = isSqliteLocalEnabled ||
-            localStorage.getItem('sqlite_local_enabled') === 'true' ||
-            databaseType === 'sqlite';
+            localStorage.getItem('sqlite_local_enabled') === 'true';
 
         const isLocalServerActive = !isEmbeddedSqlite && (
             isMongoLocalEnabled ||

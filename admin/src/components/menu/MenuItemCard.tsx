@@ -13,9 +13,11 @@ interface MenuItemCardProps {
     onToggle: (id: string, isAvailable: boolean) => void;
     onViewStock: (item: any) => void;
     isTable?: boolean;
+    isSelected?: boolean;
+    onSelect?: (id: string, selected: boolean) => void;
 }
 
-export default function MenuItemCard({ item, categoryLabel, companyLabel = '', inventory, onDelete, onEdit, onToggle, onViewStock, isTable }: MenuItemCardProps) {
+export default function MenuItemCard({ item, categoryLabel, companyLabel = '', inventory, onDelete, onEdit, onToggle, onViewStock, isTable, isSelected = false, onSelect }: MenuItemCardProps) {
     const navigate = useNavigate();
     const { features } = useConfig();
     const [isExpanded, setIsExpanded] = useState(false);
@@ -127,9 +129,21 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
 
     if (isTable) {
         return (
-            <div className={`group bg-surface rounded-2xl border border-border-subtle hover:border-primary/20 transition-all shadow-sm overflow-hidden ${!isAvailable ? 'opacity-70' : ''}`}>
+            <div className={`group bg-surface rounded-2xl border transition-all shadow-sm overflow-hidden ${isSelected ? 'border-primary bg-primary/5' : 'border-border-subtle hover:border-primary/20'} ${!isAvailable ? 'opacity-70' : ''}`}>
                 <div className="p-3 md:px-5 md:py-4">
-                    <div className="hidden md:grid md:grid-cols-[3.5rem_2fr_1fr_1.2fr_0.8fr_0.8fr_12rem] lg:grid-cols-[3.5rem_1.5fr_1.5fr_1fr_1.2fr_0.8fr_0.8fr_12rem] items-center gap-6">
+                    <div className="hidden md:grid md:grid-cols-[2rem_3.5rem_2fr_1fr_1.2fr_0.8fr_0.8fr_12rem] lg:grid-cols-[2rem_3.5rem_1.5fr_1.5fr_1fr_1.2fr_0.8fr_0.8fr_12rem] items-center gap-4 md:gap-6">
+                        {/* Checkbox for Select */}
+                        {onSelect && (
+                            <div className="flex items-center justify-center shrink-0">
+                                <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={(e) => onSelect(item.id, e.target.checked)}
+                                    className="size-4 rounded accent-primary border-border-subtle cursor-pointer"
+                                />
+                            </div>
+                        )}
+
                         {/* Desktop View: Full Details */}
                         <div className="size-12 rounded-xl overflow-hidden shrink-0 bg-surface-lighter shadow-inner group-hover:scale-110 transition-transform duration-500">
                             <img 
@@ -401,18 +415,28 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
     }
 
     return (
-        <div className={`group relative bg-surface rounded-[2rem] border border-border-subtle overflow-hidden transition-all duration-300 hover:border-primary/20 shadow-sm hover:shadow-[0_20px_40px_-15px_rgba(0,0,0,0.1)] dark:hover:shadow-[0_20px_40px_rgba(0,0,0,0.4)] flex flex-col ${!isAvailable ? 'opacity-70 hover:opacity-100' : ''}`}>
+        <div className={`group relative bg-surface rounded-[2rem] border transition-all duration-300 overflow-hidden shadow-sm hover:shadow-[0_20px_40px_-15px_rgba(0,0,0,0.1)] dark:hover:shadow-[0_20px_40px_rgba(0,0,0,0.4)] flex flex-col ${isSelected ? 'border-primary ring-2 ring-primary/20 bg-primary/5' : 'border-border-subtle hover:border-primary/20'} ${!isAvailable ? 'opacity-70 hover:opacity-100' : ''}`}>
             {/* Top Bar Badges */}
             <div className="absolute top-3 left-3 right-3 z-10 flex justify-between items-start pointer-events-none">
-                <div className="flex flex-col gap-1.5 items-start">
-                    <span className={`px-2 py-0.5 rounded-lg backdrop-blur-md border border-white/10 text-[8px] md:text-[9px] font-black text-white uppercase tracking-widest pointer-events-auto shadow-sm ${!isAvailable ? 'bg-black/60' : 'bg-primary/90 text-black'}`}>
-                        {categoryLabel}
-                    </span>
-                    {companyLabel && (
-                        <span className="px-2 py-0.5 rounded-lg backdrop-blur-md border border-white/10 text-[8px] md:text-[9px] font-black bg-surface/80 text-primary uppercase tracking-widest pointer-events-auto shadow-sm">
-                            {companyLabel}
-                        </span>
+                <div className="flex items-center gap-2 pointer-events-auto">
+                    {onSelect && (
+                        <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={(e) => onSelect(item.id, e.target.checked)}
+                            className="size-5 rounded accent-primary border-border-subtle cursor-pointer shadow-md bg-surface"
+                        />
                     )}
+                    <div className="flex flex-col gap-1.5 items-start">
+                        <span className={`px-2 py-0.5 rounded-lg backdrop-blur-md border border-white/10 text-[8px] md:text-[9px] font-black text-white uppercase tracking-widest shadow-sm ${!isAvailable ? 'bg-black/60' : 'bg-primary/90 text-black'}`}>
+                            {categoryLabel}
+                        </span>
+                        {companyLabel && (
+                            <span className="px-2 py-0.5 rounded-lg backdrop-blur-md border border-white/10 text-[8px] md:text-[9px] font-black bg-surface/80 text-primary uppercase tracking-widest shadow-sm">
+                                {companyLabel}
+                            </span>
+                        )}
+                    </div>
                 </div>
                 <button
                     onClick={() => onDelete(item.id)}

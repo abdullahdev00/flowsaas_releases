@@ -19,7 +19,6 @@ import CompanyManagementModal from '../components/menu/CompanyManagementModal';
 import MenuSkeleton from '../components/menu/MenuSkeleton';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import StockDetailModal from '../components/menu/StockDetailModal';
-import MenuAnalyticsView from '../components/menu/MenuAnalyticsView';
 import DataImportModal from '../components/common/DataImportModal';
 import { useMenuStore } from '../store/useMenuStore';
 import { useLocalServerStore } from '../store/useLocalServerStore';
@@ -85,7 +84,6 @@ export default function Menu() {
         categories,
         companies,
         inventoryMap,
-        inventory: fullInventory,
         loading: storeLoading,
         sync: syncMenu,
         unsync: unsyncMenu
@@ -106,7 +104,6 @@ export default function Menu() {
         };
     }, []);
 
-    const [isAnalyticsMode, setIsAnalyticsMode] = useState(false);
     const [layout, setLayout] = useState<'grid' | 'table'>('grid');
     const loading = storeLoading;
     const [selectedCategory, setSelectedCategory] = useState('all');
@@ -126,10 +123,12 @@ export default function Menu() {
         setDisplayLimit(50);
     }, [searchQuery, selectedCategory, advancedFilter]);
 
+    const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
+
     // Confirmation Modal States
     const [confirmModal, setConfirmModal] = useState<{
         isOpen: boolean;
-        type: 'delete' | 'toggle' | 'deleteCategory';
+        type: 'delete' | 'toggle' | 'deleteCategory' | 'bulkDelete';
         itemId: string;
         currentStatus?: boolean;
         title: string;
@@ -276,6 +275,36 @@ export default function Menu() {
         soldOut: menuItems.filter(i => !i.isAvailable).length
     }), [menuItems]);
 
+    const handleItemSelect = (id: string, selected: boolean) => {
+        setSelectedItemIds(prev => 
+            selected ? [...prev, id] : prev.filter(itemId => itemId !== id)
+        );
+    };
+
+    const handleSelectAll = () => {
+        const visibleIds = filteredItems.slice(0, displayLimit).map(item => item.id);
+        const allVisibleSelected = visibleIds.every(id => selectedItemIds.includes(id));
+
+        if (allVisibleSelected) {
+            setSelectedItemIds(prev => prev.filter(id => !visibleIds.includes(id)));
+        } else {
+            setSelectedItemIds(prev => Array.from(new Set([...prev, ...visibleIds])));
+        }
+    };
+
+    const handleBulkDelete = () => {
+        if (selectedItemIds.length === 0) return;
+        setConfirmModal({
+            isOpen: true,
+            type: 'bulkDelete',
+            itemId: 'bulk',
+            title: `Delete ${selectedItemIds.length} Selected Items`,
+            message: `Are you sure you want to permanently delete all ${selectedItemIds.length} selected items from the menu?`,
+            btnText: `Delete ${selectedItemIds.length} Items`,
+            variant: 'danger'
+        });
+    };
+
     const handleDelete = (id: string) => {
         setConfirmModal({
             isOpen: true,
@@ -309,6 +338,54 @@ export default function Menu() {
 
         try {
             let savedLocally = false;
+
+            if (confirmModal.type === 'bulkDelete') {
+                const idsToDelete = [...selectedItemIds];
+                if (idsToDelete.length === 0) return;
+
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    for (const id of idsToDelete) {
+                        if (isSqliteCloudSyncEnabled && isOnline) {
+                            try {
+                                await deleteDoc(doc(db, 'products', id));
+                            } catch (fbErr) {
+                                console.error('[Menu SQLite Bulk Delete Sync] Firestore delete failed:', fbErr);
+                            }
+                        }
+                        await sqliteService.run('DELETE FROM products WHERE id = ?', [id]);
+                    }
+
+                    const { products } = useMenuStore.getState();
+                    useMenuStore.setState({
+                        products: products.filter(p => !idsToDelete.includes(p.id))
+                    });
+                    savedLocally = true;
+                    syncMenu('menu-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                } else if (isMongoLocalEnabled) {
+                    await Promise.all(idsToDelete.map(id =>
+                        axios.delete(`http://${mongoIp}:3001/api/products/${id}`, { timeout: 3000 }).catch(() => {})
+                    ));
+                    const { products } = useMenuStore.getState();
+                    useMenuStore.setState({
+                        products: products.filter(p => !idsToDelete.includes(p.id))
+                    });
+                    savedLocally = true;
+                    syncMenu('menu-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                } else {
+                    const batchSize = 50;
+                    for (let i = 0; i < idsToDelete.length; i += batchSize) {
+                        const chunk = idsToDelete.slice(i, i + batchSize);
+                        await Promise.all(chunk.map(id => deleteDoc(doc(db, 'products', id))));
+                    }
+                }
+
+                setSelectedItemIds([]);
+                setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                return;
+            }
 
             if (isSqliteLocalEnabled && (confirmModal.type === 'delete' || confirmModal.type === 'toggle' || confirmModal.type === 'deleteCategory')) {
                 try {
@@ -575,21 +652,11 @@ export default function Menu() {
         <div className="space-y-4 md:space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700 px-2 sm:px-4 md:px-0 w-full overflow-hidden min-w-0">
             <MenuStats
                 {...stats}
-                isAnalyticsMode={isAnalyticsMode}
-                onAnalyticsToggle={setIsAnalyticsMode}
                 layout={layout}
                 onLayoutChange={setLayout}
             />
 
-            {isAnalyticsMode ? (
-                <MenuAnalyticsView
-                    items={menuItems}
-                    inventoryItems={fullInventory}
-                    categories={categories}
-                />
-            ) : (
-                <>
-                    <MenuFilters
+            <MenuFilters
                         categories={categories}
                         selectedCategory={selectedCategory}
                         onCategoryChange={setSelectedCategory}
@@ -611,6 +678,15 @@ export default function Menu() {
                         advancedFilter={advancedFilter}
                         onAdvancedFilterChange={setAdvancedFilter}
                         counts={warningCounts}
+                        selectedCount={selectedItemIds.length}
+                        totalVisibleCount={Math.min(filteredItems.length, displayLimit)}
+                        isAllSelected={
+                            filteredItems.slice(0, displayLimit).length > 0 &&
+                            filteredItems.slice(0, displayLimit).every(i => selectedItemIds.includes(i.id))
+                        }
+                        onSelectAll={handleSelectAll}
+                        onClearSelection={() => setSelectedItemIds([])}
+                        onBulkDelete={handleBulkDelete}
                     />
 
                     {loading ? (
@@ -642,6 +718,8 @@ export default function Menu() {
                                             onEdit={handleEdit}
                                             onToggle={handleToggleAvailability}
                                             isTable={layout === 'table'}
+                                            isSelected={selectedItemIds.includes(item.id)}
+                                            onSelect={handleItemSelect}
                                             onViewStock={(it) => {
                                                 setSelectedStockItem(it);
                                                 setIsStockModalOpen(true);
@@ -664,8 +742,6 @@ export default function Menu() {
                             )}
                         </>
                     )}
-                </>
-            )}
 
             {isModalOpen && (
                 <MenuModal

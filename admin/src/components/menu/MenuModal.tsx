@@ -1,10 +1,8 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
-import { db, dynamicEnv } from '../../firebase';
+import { db } from '../../firebase';
 import { collection, addDoc, updateDoc, doc, serverTimestamp, query, getDocs, orderBy, onSnapshot, where, setDoc } from 'firebase/firestore';
-import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, ScrollText, Link, ChevronDown } from 'lucide-react';
-import { uploadToFirebase } from '../../utils/firebaseStorage';
+import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, ScrollText, ChevronDown } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { usePlan } from '../../context/PlanContext';
 import { useMenuStore } from '../../store/useMenuStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import axios from 'axios';
@@ -54,7 +52,6 @@ interface MenuModalProps {
 
 export default function MenuModal({ onClose, editingItem, categories, menuItems, onEditItem }: MenuModalProps) {
     const { activeBranchId, role, branchAccess, businessId } = useAuth();
-    const { plan } = usePlan();
     const isSuperAdmin = role === 'superadmin';
 
     const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -425,28 +422,66 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
     const [isUploading, setIsUploading] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    // Auto-detect if storage is available
-    const isStorageAvailable = !!dynamicEnv.storageBucket && dynamicEnv.storageBucket.trim() !== '' && !!plan?.features?.cloudBackupStorage;
-
     const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (!isStorageAvailable) return;
-
         const file = e.target.files?.[0];
         if (!file) return;
 
         setIsUploading(true);
 
         try {
-            const url = await uploadToFirebase(file, 'products');
-            setFormData(prev => ({ ...prev, imageUrl: url }));
+            // Compress and convert image file to Base64 Data URL (max 400x400)
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new window.Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const MAX_WIDTH = 400;
+                    const MAX_HEIGHT = 400;
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > height) {
+                        if (width > MAX_WIDTH) {
+                            height *= MAX_WIDTH / width;
+                            width = MAX_WIDTH;
+                        }
+                    } else {
+                        if (height > MAX_HEIGHT) {
+                            width *= MAX_HEIGHT / height;
+                            height = MAX_HEIGHT;
+                        }
+                    }
+
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    if (ctx) {
+                        ctx.drawImage(img, 0, 0, width, height);
+                        // Convert to lightweight JPEG Base64 data URL
+                        const base64Url = canvas.toDataURL('image/jpeg', 0.75);
+                        setFormData(prev => ({ ...prev, imageUrl: base64Url }));
+                    }
+                    setIsUploading(false);
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                };
+                img.onerror = () => {
+                    setIsUploading(false);
+                    useNotificationStore.getState().addNotification({
+                        title: 'Invalid Image',
+                        message: 'Failed to read image file.',
+                        type: 'error'
+                    });
+                };
+                img.src = event.target?.result as string;
+            };
+            reader.readAsDataURL(file);
         } catch (error: any) {
+            setIsUploading(false);
             useNotificationStore.getState().addNotification({
                 title: 'Upload Failed',
-                message: `Upload failed: ${error.message}`,
+                message: `Failed to process image: ${error.message}`,
                 type: 'error'
             });
-        } finally {
-            setIsUploading(false);
             if (fileInputRef.current) fileInputRef.current.value = '';
         }
     };
@@ -906,9 +941,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                         <div className="space-y-4">
                             <div className="flex items-center justify-between px-1">
                                 <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest">Product Media</label>
-                                {!isStorageAvailable && (
-                                    <span className="text-[8px] font-black bg-red-500/10 text-red-500 px-2 py-0.5 rounded-full uppercase tracking-tighter">Link Only Mode</span>
-                                )}
+                                <span className="text-[8px] font-black bg-primary/10 text-primary px-2 py-0.5 rounded-full uppercase tracking-tighter">Base64 / URL Mode</span>
                             </div>
 
                             <input
@@ -921,48 +954,34 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
 
                             <div
                                 onClick={() => {
-                                    if (!isStorageAvailable) {
-                                        if (!formData.imageUrl) {
-                                            useNotificationStore.getState().addNotification({
-                                                title: 'Storage Not Configured',
-                                                message: 'Cloud Storage is not configured. Please paste a direct image link below.',
-                                                type: 'warning'
-                                            });
-                                        }
-                                        return;
-                                    }
                                     if (!isUploading) fileInputRef.current?.click();
                                 }}
-                                className={`aspect-video md:aspect-square w-full rounded-xl sm:rounded-2xl border border-border-subtle overflow-hidden relative bg-surface-lighter group transition-all flex items-center justify-center 
-                                    ${!isStorageAvailable ? (formData.imageUrl ? 'cursor-default' : 'cursor-not-allowed') : 'cursor-pointer hover:border-primary/50'} 
-                                    ${isUploading ? 'cursor-wait opacity-70' : ''} `}
+                                className={`aspect-video md:aspect-square w-full rounded-xl sm:rounded-2xl border border-border-subtle overflow-hidden relative bg-surface-lighter group transition-all flex items-center justify-center cursor-pointer hover:border-primary/50 ${isUploading ? 'cursor-wait opacity-70' : ''} `}
                             >
                                 {isUploading ? (
                                     <div className="flex flex-col items-center gap-3">
                                         <div className="size-10 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
-                                        <p className="text-[10px] font-black text-primary uppercase tracking-[0.2em]">Uploading...</p>
+                                        <p className="text-[10px] font-black text-primary uppercase tracking-[0.2em]">Processing Image...</p>
                                     </div>
                                 ) : formData.imageUrl ? (
                                     <>
                                         <img src={formData.imageUrl} className="w-full h-full object-cover transition-opacity" alt="Preview" />
-                                        {isStorageAvailable && (
-                                            <div className="absolute inset-0 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/40">
-                                                <Plus className="w-8 h-8 text-primary mb-2" />
-                                                <span className="text-[10px] font-bold uppercase text-white">Change Image</span>
-                                            </div>
-                                        )}
+                                        <div className="absolute inset-0 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/50 backdrop-blur-xs">
+                                            <Plus className="w-8 h-8 text-primary mb-2" />
+                                            <span className="text-[10px] font-bold uppercase text-white">Change Image</span>
+                                        </div>
                                     </>
                                 ) : (
                                     <div className="absolute inset-0 flex flex-col items-center justify-center text-text-muted gap-4 transition-colors">
-                                        <div className={`size-16 rounded-full bg-surface-light flex items-center justify-center border border-border-subtle ${isStorageAvailable ? 'group-hover:border-primary/20 group-hover:text-primary' : ''} `}>
-                                            {isStorageAvailable ? <Image className="w-8 h-8 opacity-50" /> : <Link className="w-8 h-8 opacity-20" />}
+                                        <div className="size-16 rounded-full bg-surface-light flex items-center justify-center border border-border-subtle group-hover:border-primary/30 group-hover:text-primary transition-all">
+                                            <Image className="w-8 h-8 opacity-60" />
                                         </div>
                                         <div className="text-center px-4">
-                                            <p className="text-[11px] font-black uppercase tracking-widest">
-                                                {isStorageAvailable ? 'Select Image' : 'Paste Image Link'}
+                                            <p className="text-[11px] font-black uppercase tracking-widest text-text-main">
+                                                Click to Upload Image
                                             </p>
                                             <p className="text-[9px] text-text-muted/70 mt-1 uppercase italic">
-                                                {isStorageAvailable ? 'Browse or Drag & Drop' : 'Direct links will preview here'}
+                                                Converts to Base64 (No Cloud Storage Needed)
                                             </p>
                                         </div>
                                     </div>
