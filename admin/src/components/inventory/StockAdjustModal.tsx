@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { db } from '../../firebase';
-import { doc, increment, writeBatch } from 'firebase/firestore';
+import { doc, increment, writeBatch, updateDoc } from 'firebase/firestore';
 import { X, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
 import { logInventoryTransaction } from '../../utils/inventory_control';
 import { useAuth } from '../../context/AuthContext';
@@ -12,7 +12,7 @@ interface StockAdjustModalProps {
     onClose: () => void;
     item: any | null;
     activeBranchId: string;
-    onSuccess?: () => void;
+    onSuccess?: (newQuantity?: number) => void;
 }
 
 export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId, onSuccess }: StockAdjustModalProps) {
@@ -34,7 +34,7 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
         }
     }, [isOpen]);
 
-    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled, databaseType, isLocalFirst, localServerIp } = useLocalServerStore();
 
     if (!isOpen || !item) return null;
 
@@ -47,6 +47,7 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
         try {
             const delta = type === 'add' ? adjustedQuantity : -adjustedQuantity;
             const newQuantity = (item.quantity || 0) + delta;
+            const isMenuProduct = !!item.isMenuProduct;
 
             // Prepare Log Type
             let transactionType = type as any;
@@ -65,12 +66,69 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
                 businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
             };
 
-            // --- SQLITE MODE ---
+            // --- SQLITE EMBEDDED MODE (Browser Offline First) ---
             if (isSqliteLocalEnabled) {
                 try {
                     const { sqliteService } = await import('../../services/sqliteService');
                     await sqliteService.initialize();
                     const now = new Date().toISOString();
+
+                    if (isMenuProduct) {
+                        const rows = await sqliteService.query('SELECT data FROM products WHERE id = ?', [item.id]);
+                        const currentData = rows.length > 0 ? JSON.parse(rows[0].data) : item;
+                        const prevQty = currentData.inventoryConfig?.currentStock || 0;
+                        const updatedQty = Math.max(0, prevQty + delta);
+
+                        const updatedItem = {
+                            ...currentData,
+                            isAvailable: updatedQty > 0,
+                            inventoryConfig: {
+                                ...(currentData.inventoryConfig || { mode: 'stock' }),
+                                currentStock: updatedQty
+                            },
+                            updatedAt: now
+                        };
+
+                        let syncStatus = 'pending';
+                        if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                            try {
+                                const { doc: fbDoc, updateDoc: fbUpdate, increment: inc } = await import('firebase/firestore');
+                                const { db: fbDb } = await import('../../firebase');
+                                await fbUpdate(fbDoc(fbDb, 'products', item.id), {
+                                    isAvailable: updatedQty > 0,
+                                    'inventoryConfig.currentStock': inc(delta)
+                                });
+                                syncStatus = 'synced';
+                            } catch (fbErr) {
+                                console.error('[StockAdjust Product] Cloud sync failed:', fbErr);
+                            }
+                        }
+
+                        await sqliteService.run(
+                            'INSERT INTO products (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [item.id, JSON.stringify(updatedItem), now, syncStatus]
+                        );
+
+                        await logInventoryTransaction({
+                            itemId: item.id,
+                            itemName: item.name,
+                            type: transactionType,
+                            quantity: delta,
+                            previousQuantity: prevQty,
+                            newQuantity: updatedQty,
+                            trackingMode: 'stock',
+                            itemCategory: 'menu_item',
+                            branchId: activeBranchId || 'all',
+                            userId: userName || 'Admin',
+                            userName: userName || 'Admin',
+                            notes: adjustPayload.notes,
+                            businessDate: adjustPayload.businessDate
+                        });
+
+                        if (onSuccess) onSuccess(updatedQty);
+                        onClose();
+                        return;
+                    }
 
                     // Read current item
                     const rows = await sqliteService.query('SELECT data FROM inventories WHERE id = ?', [item.id]);
@@ -133,18 +191,21 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
                 }
             }
 
-            // --- MONGO MODE: Direct local server, no Firebase fallback ---
-            if (isMongoLocalEnabled) {
-                const actualMongoIp = mongoIp || '127.0.0.1';
+            // --- MONGO / LOCAL SERVER MODE (MongoDB or Local Server SQLite) ---
+            const activeIp = isMongoLocalEnabled ? (mongoIp || '127.0.0.1') : (localServerIp || '127.0.0.1');
+            const isLocalMode = isMongoLocalEnabled || isLocalFirst || databaseType === 'sqlite';
+
+            if (isLocalMode) {
                 const browserHost = window.location.hostname;
                 const isLocalBrowser = browserHost === 'localhost' || browserHost === '127.0.0.1' || browserHost === '::1';
-                const targetIp = isLocalBrowser ? '127.0.0.1' : ((actualMongoIp === 'localhost' || actualMongoIp === '127.0.0.1') ? '127.0.0.1' : actualMongoIp);
+                const targetIp = isLocalBrowser ? '127.0.0.1' : ((activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : activeIp);
 
                 const controller = new AbortController();
                 const timeoutId = setTimeout(() => controller.abort(), 5000);
 
                 try {
-                    const res = await fetch(`http://${targetIp}:3001/api/inventory/adjust`, {
+                    const endpoint = isMenuProduct ? `http://${targetIp}:3001/api/products/adjust-stock` : `http://${targetIp}:3001/api/inventory/adjust`;
+                    const res = await fetch(endpoint, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(adjustPayload),
@@ -157,36 +218,48 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
                         throw new Error(errData.error || `Server returned ${res.status}`);
                     }
 
-                    if (onSuccess) onSuccess();
+                    const resData = await res.json().catch(() => ({}));
+                    if (onSuccess) onSuccess(resData.newStock ?? (item.quantity + delta));
                     onClose();
-                    return; // Exit here on success, no Firebase fallback
+                    return;
                 } catch (mongoErr: any) {
                     clearTimeout(timeoutId);
-                    console.error('[StockAdjust] Mongo mode failed:', mongoErr);
-                    throw new Error(`Mongo server update failed: ${mongoErr.message}. Check connection to ${targetIp}.`);
+                    console.error('[StockAdjust] Local server mode failed:', mongoErr);
+                    throw new Error(`Local server update failed: ${mongoErr.message}. Check connection to ${targetIp}.`);
                 }
             }
 
-            // --- LOCAL-FIRST MODE: Try local, fallback to Firebase ---
-            if (isLocalFirst && isServerOnline && localServerIp) {
-                try {
-                    const res = await fetch(`http://${localServerIp}:3001/api/inventory/adjust`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(adjustPayload)
-                    });
+            // --- FIREBASE MODE ---
+            if (isMenuProduct) {
+                const itemRef = doc(db, 'products', item.id);
+                const prevQty = item.quantity || 0;
+                const updatedQty = Math.max(0, prevQty + delta);
+                await updateDoc(itemRef, {
+                    isAvailable: updatedQty > 0,
+                    'inventoryConfig.currentStock': increment(delta)
+                });
 
-                    if (res.ok) {
-                        if (onSuccess) onSuccess();
-                        onClose();
-                        return;
-                    }
-                } catch (localErr) {
-                    console.warn('[StockAdjust] Local-first failed, falling back to Firebase...', localErr);
-                }
+                await logInventoryTransaction({
+                    itemId: item.id,
+                    itemName: item.name,
+                    type: transactionType,
+                    quantity: delta,
+                    previousQuantity: prevQty,
+                    newQuantity: updatedQty,
+                    trackingMode: 'stock',
+                    itemCategory: 'menu_item',
+                    branchId: activeBranchId || 'all',
+                    userId: userName || 'Admin',
+                    userName: userName || 'Admin',
+                    notes: adjustPayload.notes,
+                    businessDate: adjustPayload.businessDate
+                });
+
+                if (onSuccess) onSuccess(updatedQty);
+                onClose();
+                return;
             }
-            
-            // --- FIREBASE MODE (default / fallback) ---
+
             const batch = writeBatch(db);
             const itemRef = doc(db, 'inventory', item.id);
             

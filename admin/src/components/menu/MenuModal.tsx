@@ -13,6 +13,8 @@ import { generateUniqueBarcode } from '../../utils/barcodeUtils';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import CategoryModal from './CategoryModal';
 import CompanyManagementModal from './CompanyManagementModal';
+import StockAdjustModal from '../inventory/StockAdjustModal';
+import InventoryHistoryModal from '../inventory/InventoryHistoryModal';
 
 interface Variant {
     id: string;
@@ -131,15 +133,32 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
     const [inventoryItems, setInventoryItems] = useState<any[]>([]);
     const [newBarcodeVal, setNewBarcodeVal] = useState('');
     const [isBarcodeDropdownOpen, setIsBarcodeDropdownOpen] = useState(false);
+    const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
+    const [isFormulaDropdownOpen, setIsFormulaDropdownOpen] = useState(false);
+    const [isBatchDropdownOpen, setIsBatchDropdownOpen] = useState(false);
     const [isBranchPricingOpen, setIsBranchPricingOpen] = useState(false);
     const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
     const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
+    const [isStockAdjustModalOpen, setIsStockAdjustModalOpen] = useState(false);
+    const [isItemHistoryOpen, setIsItemHistoryOpen] = useState(false);
     const barcodeDropdownRef = useRef<HTMLDivElement>(null);
+    const modelDropdownRef = useRef<HTMLDivElement>(null);
+    const formulaDropdownRef = useRef<HTMLDivElement>(null);
+    const batchDropdownRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
             if (barcodeDropdownRef.current && !barcodeDropdownRef.current.contains(event.target as Node)) {
                 setIsBarcodeDropdownOpen(false);
+            }
+            if (modelDropdownRef.current && !modelDropdownRef.current.contains(event.target as Node)) {
+                setIsModelDropdownOpen(false);
+            }
+            if (formulaDropdownRef.current && !formulaDropdownRef.current.contains(event.target as Node)) {
+                setIsFormulaDropdownOpen(false);
+            }
+            if (batchDropdownRef.current && !batchDropdownRef.current.contains(event.target as Node)) {
+                setIsBatchDropdownOpen(false);
             }
         };
         document.addEventListener('mousedown', handleClickOutside);
@@ -834,6 +853,28 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                 console.log("✅ Product saved to Firebase Firestore");
             }
 
+            // Log manual direct stock adjustment if stock mode is active
+            if (dataToSave.inventoryConfig?.mode === 'stock') {
+                const prevStock = editingItem?.inventoryConfig?.currentStock || 0;
+                const newStock = dataToSave.inventoryConfig?.currentStock || 0;
+                const change = newStock - prevStock;
+                if (change !== 0 || !editingItem?.id) {
+                    const { logInventoryTransaction } = await import('../../utils/inventory_control');
+                    await logInventoryTransaction({
+                        type: 'manual_update',
+                        itemId: editingItem?.id || 'new_item',
+                        itemName: `${dataToSave.title} (Direct Stock)`,
+                        quantity: change,
+                        previousQuantity: prevStock,
+                        newQuantity: newStock,
+                        trackingMode: 'stock',
+                        itemCategory: 'menu_item',
+                        branchId: (dataToSave.branchIds && dataToSave.branchIds[0]) || activeBranchId || 'global',
+                        notes: editingItem?.id ? `Manual stock update for ${dataToSave.title}` : `Initial stock set for ${dataToSave.title}`
+                    });
+                }
+            }
+
             onClose();
         } catch (error) {
             console.error("Error saving menu item:", error);
@@ -1142,161 +1183,211 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                 )}
                             </div>
 
-                            {/* Specifications: Models, Formulas, Batches Section */}
-                            <div className="space-y-3 p-4 rounded-2xl bg-surface-lighter/50 border border-border-subtle">
-                                <div className="flex flex-col gap-0.5">
-                                    <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-1.5">
-                                        <List className="size-3.5 text-primary" />
-                                        Item Attributes (Model, Formula, Batch)
-                                    </h4>
-                                    <p className="text-[9px] text-text-muted font-semibold uppercase tracking-tight">Add multiple models for spare parts, formulas for medicines, or batch numbers</p>
+                            {/* Models (Spare Parts) Section */}
+                            <div ref={modelDropdownRef} className="space-y-2 relative">
+                                <div className="flex justify-between items-center px-1">
+                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest">
+                                        <span className="text-primary">Model</span> (Spare Parts)
+                                    </label>
+                                    {formData.models && formData.models.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsModelDropdownOpen(!isModelDropdownOpen)}
+                                            className="text-[9px] font-extrabold uppercase text-primary hover:underline cursor-pointer flex items-center gap-0.5"
+                                        >
+                                            View List ({formData.models.length})
+                                            <ChevronDown className={`size-3 transition-transform ${isModelDropdownOpen ? 'rotate-180' : ''}`} />
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        value={newModelVal}
+                                        onChange={e => {
+                                            setNewModelVal(e.target.value);
+                                            setIsModelDropdownOpen(true);
+                                        }}
+                                        onFocus={() => setIsModelDropdownOpen(true)}
+                                        placeholder="Scan or type model..."
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/30 font-mono transition-colors"
+                                        onKeyDown={e => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                handleAddModel();
+                                            }
+                                        }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleAddModel}
+                                        className="px-6 py-2.5 sm:py-3 rounded-xl bg-primary text-black text-sm font-black hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-1 shrink-0"
+                                    >
+                                        <Plus className="size-4" />
+                                        Add
+                                    </button>
                                 </div>
 
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-                                    {/* Models (Spare Parts) */}
-                                    <div className="space-y-2">
-                                        <div className="flex items-center justify-between px-1">
-                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest flex items-center gap-1">
-                                                <span className="text-primary">Model</span> (Spare Parts)
-                                            </label>
-                                            {formData.models && formData.models.length > 0 && (
-                                                <span className="text-[9px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                                                    {formData.models.length}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <div className="flex gap-2">
-                                            <input
-                                                type="text"
-                                                value={newModelVal}
-                                                onChange={e => setNewModelVal(e.target.value)}
-                                                placeholder="e.g. Civic 2022..."
-                                                className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/40 font-mono transition-colors"
-                                                onKeyDown={e => {
-                                                    if (e.key === 'Enter') {
-                                                        e.preventDefault();
-                                                        handleAddModel();
-                                                    }
-                                                }}
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={handleAddModel}
-                                                className="px-3 py-2 rounded-xl bg-primary text-black text-xs font-black hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center shrink-0"
+                                {isModelDropdownOpen && formData.models && formData.models.length > 0 && (
+                                    <div className="absolute z-[110] left-0 right-0 top-full mt-1.5 bg-surface border border-border-subtle rounded-xl shadow-2xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
+                                        {formData.models.map((m, idx) => (
+                                            <div
+                                                key={idx}
+                                                className="flex items-center justify-between p-2.5 bg-surface-lighter hover:bg-surface-light border border-border-subtle/50 rounded-lg transition-all group"
                                             >
-                                                <Plus className="size-3.5" />
-                                            </button>
-                                        </div>
-                                        {formData.models && formData.models.length > 0 && (
-                                            <div className="flex flex-wrap gap-1.5 pt-1">
-                                                {formData.models.map((m, idx) => (
-                                                    <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface border border-border-subtle text-[11px] font-mono text-text-main">
-                                                        {m}
-                                                        <button type="button" onClick={() => handleRemoveModel(m)} className="hover:text-red-500 text-text-muted cursor-pointer transition-colors">
-                                                            <X className="size-3" />
-                                                        </button>
-                                                    </span>
-                                                ))}
+                                                <span className="text-xs font-mono text-text-main tracking-wider truncate mr-2">
+                                                    {m}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRemoveModel(m)}
+                                                    className="p-1.5 text-text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                                                    title="Delete Model"
+                                                >
+                                                    <X className="size-3.5" />
+                                                </button>
                                             </div>
-                                        )}
+                                        ))}
                                     </div>
+                                )}
+                            </div>
 
-                                    {/* Formulas (Medicine) */}
-                                    <div className="space-y-2">
-                                        <div className="flex items-center justify-between px-1">
-                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest flex items-center gap-1">
-                                                <span className="text-primary">Formula</span> (Medicine)
-                                            </label>
-                                            {formData.formulas && formData.formulas.length > 0 && (
-                                                <span className="text-[9px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                                                    {formData.formulas.length}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <div className="flex gap-2">
-                                            <input
-                                                type="text"
-                                                value={newFormulaVal}
-                                                onChange={e => setNewFormulaVal(e.target.value)}
-                                                placeholder="e.g. Paracetamol..."
-                                                className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/40 font-mono transition-colors"
-                                                onKeyDown={e => {
-                                                    if (e.key === 'Enter') {
-                                                        e.preventDefault();
-                                                        handleAddFormula();
-                                                    }
-                                                }}
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={handleAddFormula}
-                                                className="px-3 py-2 rounded-xl bg-primary text-black text-xs font-black hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center shrink-0"
-                                            >
-                                                <Plus className="size-3.5" />
-                                            </button>
-                                        </div>
-                                        {formData.formulas && formData.formulas.length > 0 && (
-                                            <div className="flex flex-wrap gap-1.5 pt-1">
-                                                {formData.formulas.map((f, idx) => (
-                                                    <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface border border-border-subtle text-[11px] font-mono text-text-main">
-                                                        {f}
-                                                        <button type="button" onClick={() => handleRemoveFormula(f)} className="hover:text-red-500 text-text-muted cursor-pointer transition-colors">
-                                                            <X className="size-3" />
-                                                        </button>
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {/* Batches (Items) */}
-                                    <div className="space-y-2">
-                                        <div className="flex items-center justify-between px-1">
-                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest flex items-center gap-1">
-                                                <span className="text-primary">Batch</span> (Items)
-                                            </label>
-                                            {formData.batches && formData.batches.length > 0 && (
-                                                <span className="text-[9px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                                                    {formData.batches.length}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <div className="flex gap-2">
-                                            <input
-                                                type="text"
-                                                value={newBatchVal}
-                                                onChange={e => setNewBatchVal(e.target.value)}
-                                                placeholder="e.g. BATCH-001..."
-                                                className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/40 font-mono transition-colors"
-                                                onKeyDown={e => {
-                                                    if (e.key === 'Enter') {
-                                                        e.preventDefault();
-                                                        handleAddBatch();
-                                                    }
-                                                }}
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={handleAddBatch}
-                                                className="px-3 py-2 rounded-xl bg-primary text-black text-xs font-black hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center shrink-0"
-                                            >
-                                                <Plus className="size-3.5" />
-                                            </button>
-                                        </div>
-                                        {formData.batches && formData.batches.length > 0 && (
-                                            <div className="flex flex-wrap gap-1.5 pt-1">
-                                                {formData.batches.map((b, idx) => (
-                                                    <span key={idx} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface border border-border-subtle text-[11px] font-mono text-text-main">
-                                                        {b}
-                                                        <button type="button" onClick={() => handleRemoveBatch(b)} className="hover:text-red-500 text-text-muted cursor-pointer transition-colors">
-                                                            <X className="size-3" />
-                                                        </button>
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
+                            {/* Formulas (Medicine) Section */}
+                            <div ref={formulaDropdownRef} className="space-y-2 relative">
+                                <div className="flex justify-between items-center px-1">
+                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest">
+                                        <span className="text-primary">Formula</span> (Medicine)
+                                    </label>
+                                    {formData.formulas && formData.formulas.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsFormulaDropdownOpen(!isFormulaDropdownOpen)}
+                                            className="text-[9px] font-extrabold uppercase text-primary hover:underline cursor-pointer flex items-center gap-0.5"
+                                        >
+                                            View List ({formData.formulas.length})
+                                            <ChevronDown className={`size-3 transition-transform ${isFormulaDropdownOpen ? 'rotate-180' : ''}`} />
+                                        </button>
+                                    )}
                                 </div>
+                                <div className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        value={newFormulaVal}
+                                        onChange={e => {
+                                            setNewFormulaVal(e.target.value);
+                                            setIsFormulaDropdownOpen(true);
+                                        }}
+                                        onFocus={() => setIsFormulaDropdownOpen(true)}
+                                        placeholder="Scan or type formula..."
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/30 font-mono transition-colors"
+                                        onKeyDown={e => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                handleAddFormula();
+                                            }
+                                        }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleAddFormula}
+                                        className="px-6 py-2.5 sm:py-3 rounded-xl bg-primary text-black text-sm font-black hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-1 shrink-0"
+                                    >
+                                        <Plus className="size-4" />
+                                        Add
+                                    </button>
+                                </div>
+
+                                {isFormulaDropdownOpen && formData.formulas && formData.formulas.length > 0 && (
+                                    <div className="absolute z-[110] left-0 right-0 top-full mt-1.5 bg-surface border border-border-subtle rounded-xl shadow-2xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
+                                        {formData.formulas.map((f, idx) => (
+                                            <div
+                                                key={idx}
+                                                className="flex items-center justify-between p-2.5 bg-surface-lighter hover:bg-surface-light border border-border-subtle/50 rounded-lg transition-all group"
+                                            >
+                                                <span className="text-xs font-mono text-text-main tracking-wider truncate mr-2">
+                                                    {f}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRemoveFormula(f)}
+                                                    className="p-1.5 text-text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                                                    title="Delete Formula"
+                                                >
+                                                    <X className="size-3.5" />
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Batches (Items) Section */}
+                            <div ref={batchDropdownRef} className="space-y-2 relative">
+                                <div className="flex justify-between items-center px-1">
+                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest">
+                                        <span className="text-primary">Batch</span> (Items)
+                                    </label>
+                                    {formData.batches && formData.batches.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsBatchDropdownOpen(!isBatchDropdownOpen)}
+                                            className="text-[9px] font-extrabold uppercase text-primary hover:underline cursor-pointer flex items-center gap-0.5"
+                                        >
+                                            View List ({formData.batches.length})
+                                            <ChevronDown className={`size-3 transition-transform ${isBatchDropdownOpen ? 'rotate-180' : ''}`} />
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        value={newBatchVal}
+                                        onChange={e => {
+                                            setNewBatchVal(e.target.value);
+                                            setIsBatchDropdownOpen(true);
+                                        }}
+                                        onFocus={() => setIsBatchDropdownOpen(true)}
+                                        placeholder="Scan or type batch..."
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/30 font-mono transition-colors"
+                                        onKeyDown={e => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                handleAddBatch();
+                                            }
+                                        }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleAddBatch}
+                                        className="px-6 py-2.5 sm:py-3 rounded-xl bg-primary text-black text-sm font-black hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-1 shrink-0"
+                                    >
+                                        <Plus className="size-4" />
+                                        Add
+                                    </button>
+                                </div>
+
+                                {isBatchDropdownOpen && formData.batches && formData.batches.length > 0 && (
+                                    <div className="absolute z-[110] left-0 right-0 top-full mt-1.5 bg-surface border border-border-subtle rounded-xl shadow-2xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
+                                        {formData.batches.map((b, idx) => (
+                                            <div
+                                                key={idx}
+                                                className="flex items-center justify-between p-2.5 bg-surface-lighter hover:bg-surface-light border border-border-subtle/50 rounded-lg transition-all group"
+                                            >
+                                                <span className="text-xs font-mono text-text-main tracking-wider truncate mr-2">
+                                                    {b}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRemoveBatch(b)}
+                                                    className="p-1.5 text-text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                                                    title="Delete Batch"
+                                                >
+                                                    <X className="size-3.5" />
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
@@ -1693,12 +1784,24 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                 <div className="bg-surface-lighter/50 p-6 rounded-3xl border border-border-subtle space-y-4">
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div className="space-y-2">
-                                            <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1 text-primary">Current Stock</label>
-                                            <div className="flex items-center gap-3">
+                                            <div className="flex items-center justify-between ml-1">
+                                                <label className="text-[10px] font-black text-text-muted uppercase tracking-widest text-primary">Current Stock</label>
+                                                {editingItem?.id && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setIsItemHistoryOpen(true)}
+                                                        className="text-[9px] font-black text-primary hover:underline uppercase tracking-wider flex items-center gap-1 cursor-pointer"
+                                                    >
+                                                        <ScrollText className="size-3" /> View History
+                                                    </button>
+                                                )}
+                                            </div>
+                                            <div className="flex items-center gap-2">
                                                 <input
                                                     type="number"
+                                                    disabled={!!editingItem?.id}
                                                     placeholder="Units left..."
-                                                    className="flex-1 bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none font-mono"
+                                                    className={`flex-1 bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none font-mono ${editingItem?.id ? 'opacity-70 cursor-not-allowed bg-dark/40' : ''}`}
                                                     value={formData.inventoryConfig.currentStock || 0}
                                                     onChange={e => {
                                                         const val = Math.max(0, Number(e.target.value));
@@ -1712,6 +1815,15 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                         });
                                                     }}
                                                 />
+                                                {editingItem?.id && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setIsStockAdjustModalOpen(true)}
+                                                        className="px-3.5 py-3 rounded-xl bg-primary text-black text-xs font-black hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center gap-1.5 shrink-0 shadow-md shadow-primary/10"
+                                                    >
+                                                        <Plus className="size-3.5" /> Adjust (+/-)
+                                                    </button>
+                                                )}
                                             </div>
                                         </div>
                                         <div className="space-y-2">
@@ -2444,6 +2556,44 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             {isCompanyModalOpen && (
                 <CompanyManagementModal
                     onClose={() => setIsCompanyModalOpen(false)}
+                />
+            )}
+
+            {isStockAdjustModalOpen && editingItem && (
+                <StockAdjustModal
+                    isOpen={isStockAdjustModalOpen}
+                    onClose={() => setIsStockAdjustModalOpen(false)}
+                    item={{
+                        id: editingItem.id,
+                        name: `${formData.title} (Direct Stock)`,
+                        quantity: formData.inventoryConfig.currentStock || 0,
+                        unit: 'units',
+                        isMenuProduct: true
+                    }}
+                    activeBranchId={activeBranchId || 'all'}
+                    onSuccess={(newQty) => {
+                        if (typeof newQty === 'number') {
+                            setFormData((prev: any) => ({
+                                ...prev,
+                                isAvailable: newQty > 0,
+                                inventoryConfig: {
+                                    ...prev.inventoryConfig,
+                                    currentStock: newQty
+                                }
+                            }));
+                        }
+                        // Optimistically reload menu store to reflect newly adjusted stock
+                        useMenuStore.getState().sync('menu-modal', activeBranchId, businessId, false, true);
+                    }}
+                />
+            )}
+
+            {isItemHistoryOpen && editingItem && (
+                <InventoryHistoryModal
+                    isOpen={isItemHistoryOpen}
+                    onClose={() => setIsItemHistoryOpen(false)}
+                    activeBranchId={activeBranchId || 'all'}
+                    initialSearch={formData.title}
                 />
             )}
         </div >

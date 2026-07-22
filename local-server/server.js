@@ -1322,6 +1322,215 @@ app.post('/api/inventory/adjust', async (req, res) => {
     }
 });
 
+// 2.0.4 Process Order Inventory Deductions (Local MongoDB Mode)
+app.post('/api/inventory/process-order', async (req, res) => {
+    try {
+        const { order } = req.body;
+        if (!order || !order.id || !order.items) {
+            return res.status(400).json({ success: false, error: 'Order details required' });
+        }
+
+        const currentOrder = await Order.findOne({ id: order.id });
+        if (currentOrder && currentOrder.inventoryProcessed) {
+            return res.json({ success: true, alreadyProcessed: true });
+        }
+
+        const logItems = [];
+        const items = [...order.items];
+        let hasChanges = false;
+
+        const getActiveDealItems = (item) => {
+            const activeItems = [];
+            if (item.category !== 'deals') return activeItems;
+            if (item.selectedSelections && Array.isArray(item.selectedSelections)) {
+                item.selectedSelections.forEach((sel) => {
+                    if (sel) {
+                        activeItems.push({ id: sel.productId, variantId: sel.variantId, quantity: sel.quantity || 1 });
+                    }
+                });
+            }
+            if (item.items && Array.isArray(item.items)) {
+                item.items.forEach((sub, idx) => {
+                    if (sub.selectionType !== 'category' && !sub.isFlavorDynamic) {
+                        const isSwapped = item.selectedSelections?.some((sel) => sel && sel.itemIndex === idx);
+                        if (!isSwapped) {
+                            activeItems.push({ id: sub.productId, variantId: sub.variantId, quantity: sub.quantity || 1 });
+                        }
+                    }
+                });
+            }
+            return activeItems;
+        };
+
+        const deductProduct = async (productId, variantId, delta) => {
+            const product = await Product.findOne({ id: productId });
+            if (!product) return;
+
+            let config = product.inventoryConfig;
+            let activeVariant = null;
+
+            if (variantId && product.variants) {
+                activeVariant = product.variants.find(v => v.id === variantId);
+                if (activeVariant?.inventoryConfig && activeVariant.inventoryConfig.mode !== 'none') {
+                    config = activeVariant.inventoryConfig;
+                }
+            }
+
+            if (!config || config.mode === 'none') return;
+
+            if (config.mode === 'stock' || config.mode === 'ready') {
+                let isNowAvailable = true;
+                let nextStock = config.currentStock || 0;
+
+                if (config.mode === 'ready' && config.readyItemId) {
+                    const invDoc = await Inventory.findOne({ id: config.readyItemId });
+                    if (invDoc) {
+                        const prevQty = invDoc.quantity || 0;
+                        const newQty = prevQty - delta;
+                        await Inventory.updateOne({ id: config.readyItemId }, { $inc: { quantity: -delta, stockOut: delta }, $set: { isSynced: false, lastUpdated: new Date() } });
+                        isNowAvailable = newQty > 0;
+                        logItems.push({ itemId: config.readyItemId, itemName: invDoc.name || 'Unknown Ingredient', quantityChange: -delta, previousQuantity: prevQty, newQuantity: newQty, trackingMode: 'ready', itemCategory: 'ingredient' });
+                    }
+                } else {
+                    const prevStock = config.currentStock || 0;
+                    nextStock = Math.max(0, prevStock - delta);
+                    isNowAvailable = nextStock > 0;
+                    config.currentStock = nextStock;
+                    logItems.push({ itemId: productId, itemName: `${product.title} (Direct Stock)`, quantityChange: -delta, previousQuantity: prevStock, newQuantity: nextStock, trackingMode: 'stock', itemCategory: 'menu_item' });
+                }
+
+                if (activeVariant) {
+                    const newVariants = product.variants.map((v) => {
+                        if (v.id === activeVariant.id) {
+                            return { ...v, isAvailable: isNowAvailable, inventoryConfig: { ...v.inventoryConfig, currentStock: nextStock } };
+                        }
+                        return v;
+                    });
+                    await Product.updateOne({ id: productId }, { $set: { variants: newVariants, isAvailable: product.isAvailable && newVariants.some(v => v.isAvailable), isSynced: false, lastUpdated: new Date() } });
+                } else {
+                    await Product.updateOne({ id: productId }, { $set: { isAvailable: isNowAvailable, 'inventoryConfig.currentStock': nextStock, isSynced: false, lastUpdated: new Date() } });
+                }
+            } else if (config.mode === 'recipe' && config.recipe) {
+                for (const ing of config.recipe) {
+                    const deduction = Number(ing.quantity) * delta;
+                    const invDoc = await Inventory.findOne({ id: ing.ingredientId });
+                    if (invDoc) {
+                        const prevQty = invDoc.quantity || 0;
+                        const newQty = prevQty - deduction;
+                        await Inventory.updateOne({ id: ing.ingredientId }, { $inc: { quantity: -deduction, stockOut: deduction }, $set: { isSynced: false, lastUpdated: new Date() } });
+                        logItems.push({ itemId: ing.ingredientId, itemName: invDoc.name || 'Unknown Ingredient', quantityChange: -deduction, previousQuantity: prevQty, newQuantity: newQty, trackingMode: 'recipe', itemCategory: 'ingredient' });
+                    }
+                }
+            }
+        };
+
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            const currentQty = item.quantity || 0;
+            const deductedQty = item.deductedQuantity || 0;
+            const delta = currentQty - deductedQty;
+            if (delta <= 0) continue;
+
+            await deductProduct(item.id, item.variantId || item.selectedVariant?.id, delta);
+            if (item.subItems && Array.isArray(item.subItems)) {
+                for (const si of item.subItems) {
+                    await deductProduct(si.id, si.variantId || si.selectedVariant?.id, (si.quantity || 1) * delta);
+                }
+            }
+            if (item.category === 'deals') {
+                const activeDealItems = getActiveDealItems(item);
+                for (const di of activeDealItems) {
+                    await deductProduct(di.id, di.variantId || null, di.quantity * delta);
+                }
+            }
+            items[i].deductedQuantity = currentQty;
+            items[i].inventoryDeducted = true;
+            items[i].inventoryDeductedAt = new Date().toISOString();
+            hasChanges = true;
+        }
+
+        if (logItems.length > 0) {
+            const logId = `hist_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+            await InventoryHistory.create({
+                id: logId,
+                type: 'order_deduct',
+                items: logItems,
+                timestamp: new Date(),
+                branchId: order.branchId || 'global',
+                orderId: order.id,
+                orderNumber: order.orderNumber,
+                notes: `Order #${order.orderNumber} deduction`,
+                businessDate: order.businessDate || new Date().toISOString().split('T')[0],
+                isSynced: false,
+                lastUpdated: new Date()
+            });
+        }
+
+        await Order.updateOne({ id: order.id }, { $set: { items, inventoryProcessed: true, inventoryProcessedAt: new Date().toISOString(), isSynced: false, lastUpdated: new Date() } });
+
+        console.log(`✅ [Local Inventory] Order #${order.orderNumber} inventory processed successfully.`);
+        res.json({ success: true, alreadyProcessed: false });
+    } catch (error) {
+        console.error('❌ [Local Inventory Error]:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// 2.0.5 Menu Product Direct Stock Adjust (Local MongoDB Mode)
+app.post('/api/products/adjust-stock', async (req, res) => {
+    try {
+        const { itemId, delta, type, notes, userId, userName, branchId, businessDate } = req.body;
+        if (!itemId || delta === undefined) {
+            return res.status(400).json({ success: false, error: 'itemId and delta are required' });
+        }
+
+        const product = await Product.findOne({ id: itemId });
+        if (!product) {
+            return res.status(404).json({ success: false, error: 'Product not found' });
+        }
+
+        const prevStock = product.inventoryConfig?.currentStock || 0;
+        const newStock = Math.max(0, prevStock + delta);
+        const isNowAvailable = newStock > 0;
+
+        await Product.updateOne({ id: itemId }, {
+            $set: {
+                isAvailable: isNowAvailable,
+                'inventoryConfig.currentStock': newStock,
+                isSynced: false,
+                lastUpdated: new Date()
+            }
+        });
+
+        const historyId = `hist_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+        await InventoryHistory.create({
+            id: historyId,
+            itemId: itemId,
+            itemName: `${product.title} (Direct Stock)`,
+            type: type || (delta > 0 ? 'add' : 'deduct'),
+            quantity: delta,
+            previousQuantity: prevStock,
+            newQuantity: newStock,
+            trackingMode: 'stock',
+            itemCategory: 'menu_item',
+            branchId: branchId || 'all',
+            userId: userId || 'Admin',
+            userName: userName || 'Admin',
+            notes: notes || 'Manual Stock Adjustment',
+            businessDate: businessDate || new Date().toISOString().split('T')[0],
+            timestamp: new Date(),
+            isSynced: false,
+            lastUpdated: new Date()
+        });
+
+        console.log(`✅ [PRODUCT ADJUST] ${product.title}: ${prevStock} → ${newStock}`);
+        res.json({ success: true, newStock });
+    } catch (error) {
+        console.error('❌ [PRODUCT ADJUST] Error:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
 // Webhook for incoming phone call detection
 function formatPhoneToLocal(phone) {
     let clean = phone.replace(/[\s-+]/g, '');

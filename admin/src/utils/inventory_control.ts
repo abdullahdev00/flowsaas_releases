@@ -18,6 +18,8 @@ export interface InventoryLogItem {
     quantityChange: number;
     previousQuantity: number;
     newQuantity: number;
+    trackingMode?: 'recipe' | 'stock' | 'ready';
+    itemCategory?: 'ingredient' | 'menu_item';
 }
 
 export interface InventoryLog {
@@ -28,6 +30,8 @@ export interface InventoryLog {
     quantity?: number;
     previousQuantity?: number;
     newQuantity?: number;
+    trackingMode?: 'recipe' | 'stock' | 'ready';
+    itemCategory?: 'ingredient' | 'menu_item';
     items?: InventoryLogItem[];
     timestamp: any;
     branchId: string;
@@ -337,15 +341,31 @@ export async function processOrderInventory(order: any) {
                     'INSERT INTO inventories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
                     [id, JSON.stringify(updatedInv), now, 'pending']
                 );
-                logItems.push({ itemId: id, itemName: invDoc?.name || 'Unknown Item', quantityChange: changes.quantityChange, previousQuantity: prevQty, newQuantity: newQty });
+                logItems.push({ itemId: id, itemName: invDoc?.name || 'Unknown Item', quantityChange: changes.quantityChange, previousQuantity: prevQty, newQuantity: newQty, trackingMode: 'recipe', itemCategory: 'ingredient' });
             }
 
-            // Write product updates to SQLite
+            // Write product updates to SQLite and record direct stock logs
             for (const [id, data] of Object.entries(productUpdates)) {
                 await sqliteService.run(
                     'INSERT INTO products (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
                     [id, JSON.stringify(data), now, 'pending']
                 );
+
+                const oldData = productDataMap[id];
+                const prevStock = oldData?.inventoryConfig?.currentStock || 0;
+                const newStock = data?.inventoryConfig?.currentStock || 0;
+                const stockChange = newStock - prevStock;
+                if (stockChange !== 0 || oldData?.inventoryConfig?.mode === 'stock') {
+                    logItems.push({
+                        itemId: id,
+                        itemName: `${data.title || oldData?.title || 'Menu Item'} (Direct Stock)`,
+                        quantityChange: stockChange,
+                        previousQuantity: prevStock,
+                        newQuantity: newStock,
+                        trackingMode: 'stock',
+                        itemCategory: 'menu_item'
+                    });
+                }
             }
 
             // Write history log
@@ -543,6 +563,7 @@ export async function processOrderInventory(order: any) {
             const inventoryUpdates: Record<string, { quantityChange: number, stockOutChange: number }> = {};
             const productUpdates: Record<string, any> = {};
             const productRefs: Record<string, any> = {};
+            const logItems: InventoryLogItem[] = [];
 
             // Initialize references and data for all involved products
             for (const id of productIds) {
@@ -657,11 +678,28 @@ export async function processOrderInventory(order: any) {
 
             if (!hasChanges) return;
 
-            // Commit Product Updates
-            for (const [id, data] of Object.entries(productUpdates)) transaction.update(productRefs[id], data);
+            // Commit Product Updates & Prepare direct stock logs
+            for (const [id, data] of Object.entries(productUpdates)) {
+                transaction.update(productRefs[id], data);
+
+                const oldData = productDataMap[id];
+                const prevStock = oldData?.inventoryConfig?.currentStock || 0;
+                const newStock = data?.inventoryConfig?.currentStock || 0;
+                const stockChange = newStock - prevStock;
+                if (stockChange !== 0 || oldData?.inventoryConfig?.mode === 'stock') {
+                    logItems.push({
+                        itemId: id,
+                        itemName: `${data.title || oldData?.title || 'Menu Item'} (Direct Stock)`,
+                        quantityChange: stockChange,
+                        previousQuantity: prevStock,
+                        newQuantity: newStock,
+                        trackingMode: 'stock',
+                        itemCategory: 'menu_item'
+                    });
+                }
+            }
             
             // Commit Inventory Updates & Prepare Logs
-            const logItems: InventoryLogItem[] = [];
             for (const [id, changes] of Object.entries(inventoryUpdates)) {
                 if (changes.quantityChange === 0 && changes.stockOutChange === 0) continue;
                 
@@ -680,7 +718,9 @@ export async function processOrderInventory(order: any) {
                     itemName: invDoc?.name || 'Unknown Item',
                     quantityChange: changes.quantityChange,
                     previousQuantity: prevQty,
-                    newQuantity: newQty
+                    newQuantity: newQty,
+                    trackingMode: 'recipe',
+                    itemCategory: 'ingredient'
                 });
             }
 

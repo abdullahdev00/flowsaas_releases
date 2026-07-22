@@ -608,18 +608,18 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
 
         const { isSqliteLocalEnabled, isMongoLocalEnabled, isLocalServerEnabled, mongoIp, localServerIp, databaseType } = useLocalServerStore.getState();
 
-        const isLocalServerActive = isMongoLocalEnabled ||
+        const isEmbeddedSqlite = isSqliteLocalEnabled ||
+            localStorage.getItem('sqlite_local_enabled') === 'true' ||
+            databaseType === 'sqlite';
+
+        const isLocalServerActive = !isEmbeddedSqlite && (
+            isMongoLocalEnabled ||
             isLocalServerEnabled ||
             localStorage.getItem('mongo_local_enabled') === 'true' ||
-            localStorage.getItem('local_server_enabled') === 'true';
+            localStorage.getItem('local_server_enabled') === 'true'
+        );
 
         const targetServerIp = mongoIp || localServerIp || 'localhost';
-
-        const isEmbeddedSqlite = !isLocalServerActive && (
-            isSqliteLocalEnabled ||
-            localStorage.getItem('sqlite_local_enabled') === 'true' ||
-            databaseType === 'sqlite'
-        );
 
         const validRows = mappedRows.filter(r => r._isValid);
         let successCount = 0;

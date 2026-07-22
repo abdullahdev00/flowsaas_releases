@@ -250,15 +250,19 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
         return () => unsubscribe();
     }, [isOpen, activeBranchId, selectedDate, queryLimit, isLocalFirst, isServerOnline, localServerIp, isMongoLocalEnabled, mongoIp, isMongoOnline, isSqliteLocalEnabled]);
 
+    const [categoryFilter, setCategoryFilter] = useState<'all' | 'ingredient' | 'menu_item'>('all');
+
     const filteredHistory = history.filter(log => {
         const matchesType = filterType === 'all' || log.type === filterType;
+        const matchesCategory = categoryFilter === 'all' || 
+            (log.itemCategory ? log.itemCategory === categoryFilter : (categoryFilter === 'menu_item' ? log.itemName?.includes('(Direct Stock)') : !log.itemName?.includes('(Direct Stock)')));
         const itemNameStr = log.itemName || '';
         const orderNumStr = log.orderNumber ? String(log.orderNumber) : '';
         const notesStr = log.notes || '';
         const matchesSearch = itemNameStr.toLowerCase().includes(searchTerm.toLowerCase()) || 
                              orderNumStr.toLowerCase().includes(searchTerm.toLowerCase()) ||
                              notesStr.toLowerCase().includes(searchTerm.toLowerCase());
-        return matchesType && matchesSearch;
+        return matchesType && matchesCategory && matchesSearch;
     });
 
     if (!isOpen) return null;
@@ -350,6 +354,15 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
                                 Search
                             </button>
                         </div>
+                        <select
+                            value={categoryFilter}
+                            onChange={(e) => setCategoryFilter(e.target.value as any)}
+                            className="bg-dark/40 w-full sm:w-auto border border-border-subtle text-[10px] font-black uppercase tracking-widest rounded-xl px-4 py-3.5 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer hover:bg-surface-light transition-all"
+                        >
+                            <option value="all">ALL STOCK TYPES</option>
+                            <option value="ingredient">RECIPE INGREDIENTS</option>
+                            <option value="menu_item">MENU DIRECT STOCK</option>
+                        </select>
                         <select
                             value={filterType}
                             onChange={(e) => setFilterType(e.target.value)}
