@@ -3,6 +3,7 @@ import { db } from '../../firebase';
 import { collection, addDoc, updateDoc, doc, serverTimestamp, query, getDocs, orderBy, onSnapshot, where, setDoc } from 'firebase/firestore';
 import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, ScrollText, ChevronDown } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
 import { useMenuStore } from '../../store/useMenuStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import axios from 'axios';
@@ -52,6 +53,7 @@ interface MenuModalProps {
 
 export default function MenuModal({ onClose, editingItem, categories, menuItems, onEditItem }: MenuModalProps) {
     const { activeBranchId, role, branchAccess, businessId } = useAuth();
+    const { features } = useConfig();
     const isSuperAdmin = role === 'superadmin';
 
     const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -275,7 +277,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                     expiryDate: editingItem.inventoryConfig?.expiryDate || '',
                     nearExpiryDaysThreshold: editingItem.inventoryConfig?.nearExpiryDaysThreshold ?? 7
                 },
-                order: editingItem.order || (menuItems.length > 0 ? Math.max(...menuItems.map(i => i.order || 0)) + 1 : 1),
+                order: editingItem.order || 0,
                 branchIds: (editingItem.branchIds || (editingItem.branchId ? [editingItem.branchId] : [])) as string[],
                 showOnAllBranches: editingItem.id
                     ? ((editingItem.branchIds || []).includes('all') || (!editingItem.branchIds?.length && editingItem.branchId === 'all'))
@@ -303,6 +305,35 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             setOrderDuplicateItem(null);
             setBarcodeDuplicateItem(null);
             setQrcodeDuplicateItem(null);
+
+            // Calculate exact max order from database if creating a new item
+            if (!editingItem?.id && !features?.scanCentricMode) {
+                (async () => {
+                    try {
+                        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore.getState();
+                        let maxOrd = 0;
+
+                        if (isSqliteLocalEnabled) {
+                            const { sqliteService } = await import('../../services/sqliteService');
+                            await sqliteService.initialize();
+                            const rows = await sqliteService.query('SELECT data FROM products');
+                            const allProds = rows.map((r: any) => JSON.parse(r.data));
+                            maxOrd = allProds.reduce((max: number, p: any) => Math.max(max, p.order || 0), 0);
+                        } else if (isMongoLocalEnabled) {
+                            const resp = await axios.get(`http://${mongoIp}:3001/api/products`, { timeout: 3000 });
+                            const allProds = resp.data.products || resp.data || [];
+                            maxOrd = allProds.reduce((max: number, p: any) => Math.max(max, p.order || 0), 0);
+                        } else {
+                            maxOrd = menuItems.reduce((max: number, p: any) => Math.max(max, p.order || 0), 0);
+                        }
+                        setFormData(prev => ({ ...prev, order: maxOrd + 1 }));
+                    } catch (err) {
+                        console.error('Failed to calculate max order:', err);
+                        const fallbackMax = menuItems.reduce((max: number, p: any) => Math.max(max, p.order || 0), 0);
+                        setFormData(prev => ({ ...prev, order: fallbackMax + 1 }));
+                    }
+                })();
+            }
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editingItem?.id]);
@@ -490,28 +521,30 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         e.preventDefault();
         setLoading(true);
 
-        const duplicateItem = menuItems.find(item => item.id !== editingItem?.id && item.order === formData.order && formData.order > 0);
-        if (duplicateItem) {
-            setOrderError(`Order #${formData.order} is already assigned to `);
-            setOrderDuplicateItem(duplicateItem);
-            setLoading(false);
-            setTimeout(() => {
-                const el = document.getElementById('order-input');
-                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                el?.focus();
-            }, 50);
-            return;
-        }
+        if (!features?.scanCentricMode) {
+            const duplicateItem = menuItems.find(item => item.id !== editingItem?.id && item.order === formData.order && formData.order > 0);
+            if (duplicateItem) {
+                setOrderError(`Order #${formData.order} is already assigned to `);
+                setOrderDuplicateItem(duplicateItem);
+                setLoading(false);
+                setTimeout(() => {
+                    const el = document.getElementById('order-input');
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el?.focus();
+                }, 50);
+                return;
+            }
 
-        if (formData.order < 1) {
-            setOrderError(`Order number must be 1 or greater.`);
-            setLoading(false);
-            setTimeout(() => {
-                const el = document.getElementById('order-input');
-                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                el?.focus();
-            }, 50);
-            return;
+            if (formData.order < 1) {
+                setOrderError(`Order number must be 1 or greater.`);
+                setLoading(false);
+                setTimeout(() => {
+                    const el = document.getElementById('order-input');
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    el?.focus();
+                }, 50);
+                return;
+            }
         }
 
         // Validate barcode uniqueness (Items and Variants)
@@ -1010,44 +1043,46 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                 />
                             </div>
 
-                            <div className="space-y-2">
-                                <div className="flex justify-between items-center">
-                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1 text-primary">Display Order (No.)</label>
-                                    {orderError && (
-                                        <span className="text-[8px] font-black text-red-500 uppercase animate-pulse">
-                                            {orderError}
-                                            {orderDuplicateItem && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        if (onEditItem) {
-                                                            onEditItem(orderDuplicateItem);
-                                                        }
-                                                    }}
-                                                    className="underline hover:text-white cursor-pointer ml-1 font-black transition-colors"
-                                                >
-                                                    &ldquo;{orderDuplicateItem.title}&rdquo;
-                                                </button>
-                                            )}
-                                        </span>
-                                    )}
+                            {!features?.scanCentricMode && (
+                                <div className="space-y-2">
+                                    <div className="flex justify-between items-center">
+                                        <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1 text-primary">Display Order (No.)</label>
+                                        {orderError && (
+                                            <span className="text-[8px] font-black text-red-500 uppercase animate-pulse">
+                                                {orderError}
+                                                {orderDuplicateItem && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            if (onEditItem) {
+                                                                onEditItem(orderDuplicateItem);
+                                                            }
+                                                        }}
+                                                        className="underline hover:text-white cursor-pointer ml-1 font-black transition-colors"
+                                                    >
+                                                        &ldquo;{orderDuplicateItem.title}&rdquo;
+                                                    </button>
+                                                )}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <input
+                                        id="order-input"
+                                        type="number"
+                                        min="1"
+                                        className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono transition-colors ${orderError ? 'border-red-500' : 'border-border-subtle'} `}
+                                        value={formData.order}
+                                        onChange={e => {
+                                            const val = parseInt(e.target.value) || 0;
+                                            setFormData({ ...formData, order: val });
+                                            if (orderError) setOrderError('');
+                                            if (orderDuplicateItem) setOrderDuplicateItem(null);
+                                        }}
+                                        placeholder="e.g. 1"
+                                    />
+                                    <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest ml-1 opacity-60 italic">Items will be sorted by this number in Order Taker.</p>
                                 </div>
-                                <input
-                                    id="order-input"
-                                    type="number"
-                                    min="1"
-                                    className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono transition-colors ${orderError ? 'border-red-500' : 'border-border-subtle'} `}
-                                    value={formData.order}
-                                    onChange={e => {
-                                        const val = parseInt(e.target.value) || 0;
-                                        setFormData({ ...formData, order: val });
-                                        if (orderError) setOrderError('');
-                                        if (orderDuplicateItem) setOrderDuplicateItem(null);
-                                    }}
-                                    placeholder="e.g. 1"
-                                />
-                                <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest ml-1 opacity-60 italic">Items will be sorted by this number in Order Taker.</p>
-                            </div>
+                            )}
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                                 <div className="space-y-2">
