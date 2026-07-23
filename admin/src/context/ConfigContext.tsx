@@ -44,6 +44,7 @@ export interface Features {
     cartItemDiscount?: boolean;
     riderLocationPinning?: boolean;
     dataImport?: boolean;
+    urduSupport?: boolean;
 }
 
 interface ConfigContextType {
@@ -137,6 +138,7 @@ const DEFAULT_FEATURES: Features = {
     cartItemDiscount: true,
     riderLocationPinning: true,
     dataImport: true,
+    urduSupport: true,
 };
 
 import { useAuth } from './AuthContext';

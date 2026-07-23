@@ -275,7 +275,7 @@ export class ReceiptGenerator {
     if (s.showItems) {
       if (s.design === 'modern') {
           order.items?.forEach((item: any) => {
-              const title = (item.title || item.name || 'Item');
+              const title = (item.titleUrdu || item.nameUrdu) ? `${item.title || item.name || 'Item'} (${item.titleUrdu || item.nameUrdu})` : (item.title || item.name || 'Item');
               res += this.CMD.LEFT + title + '\n';
               
               const effectiveUnitPrice = item.price + (item.subItems?.reduce((acc: number, si: any) => acc + (si.price || 0), 0) || 0);
@@ -285,7 +285,8 @@ export class ReceiptGenerator {
 
               // Customizations
               if (item.selectedVariant) {
-                  res += `    - ${item.selectedVariant.label}\n`;
+                  const vLabel = (item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu) ? `${item.selectedVariant.label} (${item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu})` : item.selectedVariant.label;
+                  res += `    - ${vLabel}\n`;
               }
               if (item.selectedFlavor) {
                   res += `    - ${item.selectedFlavor.label}\n`;
@@ -341,7 +342,7 @@ export class ReceiptGenerator {
           res += this.drawLine(options.width, '-');
  
           order.items?.forEach((item: any) => {
-              const title = item.title || item.name || 'Item';
+              const title = (item.titleUrdu || item.nameUrdu) ? `${item.title || item.name || 'Item'} (${item.titleUrdu || item.nameUrdu})` : (item.title || item.name || 'Item');
               const effectiveUnitPrice = item.price + (item.subItems?.reduce((acc: number, si: any) => acc + (si.price || 0), 0) || 0);
               if (options.width === 80) {
                   res += this.formatRow([
@@ -359,7 +360,8 @@ export class ReceiptGenerator {
               }
               
               if (item.selectedVariant) {
-                  res += `  - SIZE: ${item.selectedVariant.label}\n`;
+                  const vLabel = (item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu) ? `${item.selectedVariant.label} (${item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu})` : item.selectedVariant.label;
+                  res += `  - SIZE: ${vLabel}\n`;
               }
               if (item.selectedFlavor) {
                   res += `  - FLAVOR: ${item.selectedFlavor.label}\n`;
@@ -664,11 +666,15 @@ export class ReceiptGenerator {
         else if (isDecreased) titleSuffix = ` (${item.diffQty})`;
       }
 
-      res += `${qtyStr}x ${item.title || item.name}${titleSuffix}\n`;
+      const itemTitleText = (item.titleUrdu || item.nameUrdu) ? `${item.title || item.name}${titleSuffix} (${item.titleUrdu || item.nameUrdu})` : `${item.title || item.name}${titleSuffix}`;
+      res += `${qtyStr}x ${itemTitleText}\n`;
       
       if (item.selectedVariant || item.selectedFlavor || (item.instructions && options.receiptSettings?.showItemNotesOnKOT !== false)) {
         res += this.CMD.NORMAL_TEXT + this.CMD.BOLD_ON;
-        if (item.selectedVariant) res += `   > ${item.selectedVariant.label}\n`;
+        if (item.selectedVariant) {
+            const vLabel = (item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu) ? `${item.selectedVariant.label} (${item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu})` : item.selectedVariant.label;
+            res += `   > ${vLabel}\n`;
+        }
         if (item.selectedFlavor) res += `   > ${item.selectedFlavor.label}\n`;
         if (item.instructions && options.receiptSettings?.showItemNotesOnKOT !== false) res += `   * NOTE: ${item.instructions}\n`;
         res += this.CMD.DOUBLE_HEIGHT;

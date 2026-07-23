@@ -21,7 +21,8 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
     const navigate = useNavigate();
     const { features } = useConfig();
     const [isExpanded, setIsExpanded] = useState(false);
-    const { title, price, description, imageUrl, isAvailable, inventoryConfig, variants, costPrice, discountType, discountValue, isOpenPrice } = item;
+    const { title, titleUrdu, nameUrdu, price, description, imageUrl, isAvailable, inventoryConfig, variants, costPrice, discountType, discountValue, isOpenPrice } = item;
+    const displayUrdu = titleUrdu || nameUrdu || '';
 
     const hasDiscount = !isOpenPrice && discountValue && discountValue > 0;
     const discountedPrice = hasDiscount
@@ -154,7 +155,10 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
                         </div>
 
                         <div className="min-w-0">
-                            <h3 className="text-[13px] font-black text-text-main truncate uppercase tracking-tight">{title}</h3>
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <h3 className="text-[13px] font-black text-text-main truncate uppercase tracking-tight">{title}</h3>
+                                {displayUrdu && <span className="text-xs font-bold text-primary font-serif shrink-0" dir="rtl">({displayUrdu})</span>}
+                            </div>
                             <div className="flex items-center gap-2 mt-0.5">
                                 <span className="text-[9px] font-black text-text-muted uppercase tracking-[0.15em] leading-none shrink-0">
                                     {categoryLabel}
@@ -464,7 +468,10 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
             {/* Content section */}
             <div className="px-3.5 py-3.5 md:p-6 flex flex-col flex-1 -mt-6 md:-mt-10 relative z-20 min-w-0">
                 <div className="flex justify-between items-start gap-2 mb-1 md:mb-2">
-                    <h3 className="text-xs sm:text-base md:text-lg lg:text-xl font-black text-text-main drop-shadow-sm leading-tight tracking-tight line-clamp-1 min-w-0">{title}</h3>
+                    <div>
+                        <h3 className="text-xs sm:text-base md:text-lg lg:text-xl font-black text-text-main drop-shadow-sm leading-tight tracking-tight line-clamp-1 min-w-0">{title}</h3>
+                        {displayUrdu && <p className="text-[10px] md:text-xs font-bold text-primary font-serif leading-none mt-0.5" dir="rtl">{displayUrdu}</p>}
+                    </div>
                     <div className="flex flex-col items-end shrink-0">
                         <span className="text-[7px] md:text-[9px] text-text-muted font-bold uppercase tracking-tight leading-none mb-0.5">
                             {variants && variants.length > 0 ? 'Options' : 'Profit'}

@@ -7,6 +7,8 @@ export interface Category {
 export interface Variant {
     id: string;
     label: string;
+    labelUrdu?: string;
+    nameUrdu?: string;
     price: number;
     isAvailable: boolean;
     costPrice?: number;
@@ -30,6 +32,8 @@ export interface Flavor {
 export interface MenuItem {
     id: string;
     title: string;
+    titleUrdu?: string;
+    nameUrdu?: string;
     description: string;
     price: number;
     imageUrl: string;

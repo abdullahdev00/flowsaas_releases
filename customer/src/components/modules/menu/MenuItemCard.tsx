@@ -9,6 +9,8 @@ import VariantSelectionModal from './VariantSelectionModal';
 interface MenuItemCardProps {
     id: string;
     title: string;
+    titleUrdu?: string;
+    nameUrdu?: string;
     description: string;
     price: number;
     image: string;
@@ -20,7 +22,8 @@ interface MenuItemCardProps {
 
 import { useCartStore } from '../../../store/useCartStore';
 
-export default function MenuItemCard({ id, title, price, description, image, isAvailable = true, variants, onAdd, variant = 'list' }: MenuItemCardProps) {
+export default function MenuItemCard({ id, title, titleUrdu, nameUrdu, price, description, image, isAvailable = true, variants, onAdd, variant = 'list' }: MenuItemCardProps) {
+    const displayUrdu = titleUrdu || nameUrdu || '';
     const { profile, toggleFavorite } = useUserProfileStore();
     const { settings, isTableActive } = useSettingsStore();
     const tableNumber = useCartStore(state => state.tableNumber);
@@ -189,6 +192,7 @@ export default function MenuItemCard({ id, title, price, description, image, isA
                             <h3 className={`${isGrid ? 'text-[11px] md:text-sm' : 'text-sm md:text-xl'} font-black text-main group-hover:text-primary transition-colors truncate uppercase tracking-tight italic`}>
                                 {title}
                             </h3>
+                            {displayUrdu && <p className="text-[10px] md:text-xs font-bold text-primary font-serif leading-none mt-0.5" dir="rtl">{displayUrdu}</p>}
                             {!isGrid && description && (
                                 <p className="hidden md:block text-muted text-[11px] font-medium leading-relaxed mt-2 opacity-50 line-clamp-2 italic">
                                     {description}

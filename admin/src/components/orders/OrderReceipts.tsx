@@ -404,11 +404,11 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                         </td>
                                                         <td className="py-2 px-3 border-r border-black align-top">
                                                             <div style={getTypoStyle('letter', 'itemTitle')} className="font-black text-black text-xs leading-snug">
-                                                                {item.title}
+                                                                {item.title} {(item.titleUrdu || item.nameUrdu) ? `(${item.titleUrdu || item.nameUrdu})` : ''}
                                                             </div>
                                                             <div className="flex flex-wrap gap-2 mt-0.5 text-[10px] text-black font-bold">
                                                                 {item.selectedVariant && (
-                                                                    <span>- Size: {item.selectedVariant.label}</span>
+                                                                    <span>- Size: {item.selectedVariant.label} {(item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu) ? `(${item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu})` : ''}</span>
                                                                 )}
                                                                 {item.selectedFlavor && (
                                                                     <span>- Flavor: {item.selectedFlavor.label}</span>
@@ -663,11 +663,11 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                         const effectiveUnitPrice = item.price + (item.subItems?.reduce((acc: number, si: any) => acc + (si.price || 0), 0) || 0);
                                         return (
                                             <div key={idx} className="flex flex-col border-b border-black/5 pb-2">
-                                                <span style={getTypoStyle('modern', 'itemTitle')} className="tracking-tight mb-0.5 leading-normal text-black">{item.title}</span>
+                                                <span style={getTypoStyle('modern', 'itemTitle')} className="tracking-tight mb-0.5 leading-normal text-black">{item.title} {(item.titleUrdu || item.nameUrdu) ? `(${item.titleUrdu || item.nameUrdu})` : ''}</span>
                                                 <div className="flex justify-between items-baseline">
                                                     <div style={getTypoStyle('modern', 'itemContent')} className="text-black">
                                                         {item.quantity}x {effectiveUnitPrice.toFixed(0)}
-                                                        {item.selectedVariant && <span className="ml-1">- {item.selectedVariant.label}</span>}
+                                                        {item.selectedVariant && <span className="ml-1">- {item.selectedVariant.label} {(item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu) ? `(${item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu})` : ''}</span>}
                                                         {item.selectedFlavor && <span className="ml-1 pl-1"> / {item.selectedFlavor.label}</span>}
                                                     </div>
                                                     <span style={getTypoStyle('modern', 'itemContent')} className="text-black">{(effectiveUnitPrice * item.quantity).toFixed(0)}</span>
@@ -919,8 +919,8 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                         <React.Fragment key={idx}>
                                                             <tr className="border-b border-black">
                                                                 <td className="py-1.5 pr-2 align-top">
-                                                                    <span style={getTypoStyle('classic', 'itemTitle')} className="leading-tight block break-words">{item.title}</span>
-                                                                    {item.selectedVariant && <span style={getTypoStyle('classic', 'itemSubContent')} className="block">- SIZE: {item.selectedVariant.label}</span>}
+                                                                    <span style={getTypoStyle('classic', 'itemTitle')} className="leading-tight block break-words">{item.title} {(item.titleUrdu || item.nameUrdu) ? `(${item.titleUrdu || item.nameUrdu})` : ''}</span>
+                                                                    {item.selectedVariant && <span style={getTypoStyle('classic', 'itemSubContent')} className="block">- SIZE: {item.selectedVariant.label} {(item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu) ? `(${item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu})` : ''}</span>}
                                                                     {item.selectedFlavor && <span style={getTypoStyle('classic', 'itemSubContent')} className="block">- FLAVOR: {item.selectedFlavor.label}</span>}
                                                                     {(item.notes || item.instructions) && receiptSettings?.showItemNotesOnReceipt !== false && <span style={getTypoStyle('classic', 'itemSubContent')} className="block italic font-bold">* NOTE: {item.notes || item.instructions}</span>}
                                                                 </td>
@@ -1132,7 +1132,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                 </td>
                                                 <td className="py-2 pl-3 leading-tight break-words">
                                                     <span style={getTypoStyle('kot', 'itemDescription')} className="text-black">
-                                                        {item.title}
+                                                        {item.title} {(item.titleUrdu || item.nameUrdu) ? `(${item.titleUrdu || item.nameUrdu})` : ''}
                                                         {suffix && (
                                                             <span className="ml-1 text-[9px] font-black tracking-tight text-black">
                                                                 {suffix}
@@ -1140,7 +1140,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                                         )}
                                                     </span>
                                                     <div className="flex flex-wrap gap-x-2 mt-0.5">
-                                                        {item.selectedVariant && <span style={getTypoStyle('kot', 'itemSubContent')}>- {item.selectedVariant.label}</span>}
+                                                        {item.selectedVariant && <span style={getTypoStyle('kot', 'itemSubContent')}>- {item.selectedVariant.label} {(item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu) ? `(${item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu})` : ''}</span>}
                                                         {item.selectedFlavor && <span style={getTypoStyle('kot', 'itemSubContent')}>- {item.selectedFlavor.label}</span>}
                                                     </div>
                                                     {(item.notes || item.instructions) && receiptSettings?.showItemNotesOnKOT !== false && (

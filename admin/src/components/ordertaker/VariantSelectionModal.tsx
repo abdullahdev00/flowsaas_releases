@@ -184,7 +184,10 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                                                 </div>
                                             )}
                                             <div className="flex flex-col items-start transition-transform group-active:scale-95">
-                                                <span className="font-black uppercase tracking-widest text-[11px] group-hover:text-text-main transition-colors">{v.label}</span>
+                                                <span className="font-black uppercase tracking-widest text-[11px] group-hover:text-text-main transition-colors flex items-center gap-1.5">
+                                                    <span>{v.label}</span>
+                                                    {(v.labelUrdu || v.nameUrdu) && <span className="font-serif font-bold text-primary text-xs" dir="rtl">({v.labelUrdu || v.nameUrdu})</span>}
+                                                </span>
                                                 <span className="font-mono font-bold text-[10px] mt-0.5">
                                                     {v.isOpenPrice ? (
                                                         'Open Price'

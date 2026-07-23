@@ -1,6 +1,8 @@
 export interface Variant {
     id: string;
     label: string;
+    labelUrdu?: string;
+    nameUrdu?: string;
     price: number;
     isAvailable: boolean;
     isOpenPrice?: boolean;
@@ -26,6 +28,8 @@ export interface Flavor {
 export interface MenuItem {
     id: string;
     title: string;
+    titleUrdu?: string;
+    nameUrdu?: string;
     description: string;
     price: number;
     imageUrl: string;

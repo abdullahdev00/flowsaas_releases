@@ -1,4 +1,4 @@
-import { LayoutGrid, PlusSquare, PlusCircle, Edit2, Trash2, Server, Building2, AlertTriangle, Clock, CalendarX, Upload, CheckSquare, XSquare } from 'lucide-react';
+import { LayoutGrid, PlusSquare, PlusCircle, Edit2, Trash2, Server, Building2, AlertTriangle, Clock, CalendarX, Upload, CheckSquare, XSquare, MoreHorizontal } from 'lucide-react';
 
 interface MenuFiltersProps {
     categories: any[];
@@ -8,6 +8,7 @@ interface MenuFiltersProps {
     onAddCategory: () => void;
     onManageCompanies?: () => void;
     onImportData?: () => void;
+    onOpenMoreActions?: () => void;
     onEditCategory: (cat: any) => void;
     onDeleteCategory: (cat: any) => void;
     advancedFilter: 'all' | 'low_stock' | 'near_expiry' | 'expired';
@@ -29,6 +30,7 @@ export default function MenuFilters({
     onAddCategory,
     onManageCompanies,
     onImportData,
+    onOpenMoreActions,
     onEditCategory,
     onDeleteCategory,
     advancedFilter,
@@ -210,7 +212,15 @@ export default function MenuFilters({
                     <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">Companies</span>
                 </button>
 
-                {onImportData && (
+                {onOpenMoreActions ? (
+                    <button
+                        onClick={onOpenMoreActions}
+                        className="w-full lg:w-auto flex items-center justify-center gap-2 px-4 py-3.5 bg-surface-lighter border border-primary/30 rounded-xl text-primary hover:bg-primary/10 hover:border-primary transition-all cursor-pointer shadow-sm hover:shadow-md"
+                    >
+                        <MoreHorizontal className="w-5 h-5" />
+                        <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">More</span>
+                    </button>
+                ) : onImportData && (
                     <button
                         onClick={onImportData}
                         className="w-full lg:w-auto flex items-center justify-center gap-2 px-4 py-3.5 bg-surface-lighter border border-primary/30 rounded-xl text-primary hover:bg-primary/10 hover:border-primary transition-all cursor-pointer"

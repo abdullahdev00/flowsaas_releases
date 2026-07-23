@@ -18,6 +18,8 @@ import InventoryHistoryModal from '../inventory/InventoryHistoryModal';
 interface Variant {
     id: string;
     label: string;
+    labelUrdu?: string;
+    nameUrdu?: string;
     price: number;
     costPrice: number;
     isAvailable: boolean;
@@ -82,6 +84,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
 
     const [formData, setFormData] = useState({
         title: editingItem?.title || '',
+        titleUrdu: editingItem?.titleUrdu || editingItem?.nameUrdu || '',
         price: editingItem?.price || 0,
         costPrice: editingItem?.costPrice || 0,
         category: editingItem?.category || (categories.length > 0 ? categories[0].id : ''),
@@ -258,6 +261,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         if (editingItem) {
             setFormData({
                 title: editingItem.title || '',
+                titleUrdu: editingItem.titleUrdu || editingItem.nameUrdu || '',
                 price: editingItem.price || 0,
                 costPrice: editingItem.costPrice || 0,
                 category: editingItem.category || (categories.length > 0 ? categories[0].id : ''),
@@ -389,6 +393,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         const newVariant: Variant = {
             id: Math.random().toString(36).substr(2, 9),
             label: '',
+            labelUrdu: '',
             price: 0,
             costPrice: 0,
             isAvailable: true,
@@ -768,10 +773,13 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                 dataToSave.branchOverrides = filteredOverrides;
             }
 
-            // Explicitly filter variant branchOverrides
+            // Explicitly filter variant branchOverrides & map Urdu names
             if (dataToSave.variants && Array.isArray(dataToSave.variants)) {
                 dataToSave.variants = dataToSave.variants.map(v => {
                     const { showOverrides, ...vCopy } = v;
+                    if (vCopy.labelUrdu) {
+                        vCopy.nameUrdu = vCopy.labelUrdu;
+                    }
                     if (vCopy.branchOverrides) {
                         const filteredVOverrides: Record<string, any> = {};
                         Object.entries(vCopy.branchOverrides).forEach(([branchId, overrides]: [string, any]) => {
@@ -787,6 +795,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             // Final deep sanitize to catch any undefined/NaN/null
             const itemData = {
                 ...cleanData(dataToSave),
+                titleUrdu: formData.titleUrdu?.trim() || undefined,
+                nameUrdu: formData.titleUrdu?.trim() || undefined,
                 businessId: formData.businessId || businessId,
                 updatedAt: serverTimestamp(),
             };
@@ -1032,15 +1042,30 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                         </div>
 
                         <div className="space-y-4 sm:space-y-6">
-                            <div className="space-y-2">
-                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Title</label>
-                                <input
-                                    required
-                                    className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
-                                    value={formData.title}
-                                    onChange={e => setFormData({ ...formData, title: e.target.value })}
-                                    placeholder="e.g. Signature Ribeye"
-                                />
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Item Name (English)</label>
+                                    <input
+                                        required
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
+                                        value={formData.title}
+                                        onChange={e => setFormData({ ...formData, title: e.target.value })}
+                                        placeholder="e.g. Signature Ribeye"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-[10px] font-bold text-primary uppercase tracking-widest ml-1 flex items-center justify-between">
+                                        <span>نام (Urdu Name)</span>
+                                        <span className="text-[9px] font-bold text-text-muted">اردو</span>
+                                    </label>
+                                    <input
+                                        dir="rtl"
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/40 font-serif"
+                                        value={formData.titleUrdu || ''}
+                                        onChange={e => setFormData({ ...formData, titleUrdu: e.target.value })}
+                                        placeholder="مثال: چکن کڑاہی"
+                                    />
+                                </div>
                             </div>
 
                             {!features?.scanCentricMode && (
@@ -2140,13 +2165,23 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                 >
                                                     {v.isAvailable ? <CheckCircle2 className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
                                                 </button>
-                                                <div className="flex-1 min-w-0">
+                                                <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
                                                     <input
                                                         required
                                                         placeholder="Label (e.g. Half Plate)"
                                                         className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
                                                         value={v.label}
                                                         onChange={e => updateVariant(v.id, 'label', e.target.value)}
+                                                    />
+                                                    <input
+                                                        dir="rtl"
+                                                        placeholder="Urdu Label (مثال: ہاف پلیٹ)"
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/40 font-serif"
+                                                        value={v.labelUrdu || v.nameUrdu || ''}
+                                                        onChange={e => {
+                                                            updateVariant(v.id, 'labelUrdu', e.target.value);
+                                                            updateVariant(v.id, 'nameUrdu', e.target.value);
+                                                        }}
                                                     />
                                                 </div>
                                                 <div className="sm:w-64 relative flex items-center">

@@ -18,6 +18,7 @@ const isUrdu = (text: string) => {
 
 const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, cardDesign = 'classic', selectedPartner }) => {
     const isUrduTitle = isUrdu(item.title);
+    const displayUrduTitle = item.titleUrdu || item.nameUrdu || '';
     const [isAdded, setIsAdded] = useState(false);
     
     const basePrice = (() => {
@@ -262,6 +263,9 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                         <h4 className={`text-text-main font-black uppercase tracking-tight line-clamp-2 ${isUrduTitle ? 'text-xs sm:text-sm lg:text-[17px] leading-relaxed' : 'text-[9px] sm:text-[10px] lg:text-[12px] leading-tight'}`}>
                             {item.title}
                         </h4>
+                        {displayUrduTitle && !isUrduTitle && (
+                            <p className="text-primary text-[9px] lg:text-[11px] font-bold font-serif leading-tight" dir="rtl">{displayUrduTitle}</p>
+                        )}
                         <div className="mt-auto">
                             <p className="text-text-main font-black text-[9px] sm:text-[11px] lg:text-base leading-none flex items-center gap-1.5 flex-wrap">
                                 {item.isAvailable === false ? (

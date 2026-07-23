@@ -31,6 +31,7 @@ interface TargetFieldDefinition {
 
 const ITEM_FIELDS: TargetFieldDefinition[] = [
     { key: 'title', label: 'Item Name *', required: true, aliases: ['item description', 'description', 'title', 'name', 'item', 'product', 'item name', 'product name', 'particulars', 'goods description'] },
+    { key: 'titleUrdu', label: 'Item Name (Urdu)', required: false, aliases: ['urdu name', 'title urdu', 'name urdu', 'titleurdu', 'nameurdu', 'urdu title', 'urdu', 'نام'] },
     { key: 'price', label: 'Sale Price / Rate (Price) *', required: true, aliases: ['dealer price', 'price', 'rate', 'retail price', 'sale price', 'selling price', 'unit price', 'mrp', 's.price', 's_price', 'sales price', 'dealer'] },
     { key: 'costPrice', label: 'Cost Price / Purchase Price (CostPrice)', required: false, aliases: ['cost price', 'costprice', 'cost', 'purchase price', 'buying price', 'p.price', 'cost rate', 'purchase rate', 'c.price', 'c_price', 'trade price', 'tp'] },
     { key: 'barcode', label: 'Barcode / Code', required: false, aliases: ['bar code', 'barcode', 'code', 'sku', 'item code', 'product code', 'b.code', 'upc', 'ean', 'part no'] },
@@ -629,9 +630,12 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
             try {
                 if (targetEntity === 'items') {
                     const itemTitle = String(row.title || '').trim();
+                    const itemTitleUrdu = row.titleUrdu ? String(row.titleUrdu).trim() : (row.nameUrdu ? String(row.nameUrdu).trim() : '');
                     const itemData: Record<string, any> = {
                         title: itemTitle,
                         name: itemTitle,
+                        titleUrdu: itemTitleUrdu,
+                        nameUrdu: itemTitleUrdu,
                         price: row.price || 0,
                         costPrice: row.costPrice || 0,
                         barcode: row.barcode ? String(row.barcode).trim() : '',

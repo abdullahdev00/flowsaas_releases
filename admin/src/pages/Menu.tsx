@@ -19,6 +19,7 @@ import CompanyManagementModal from '../components/menu/CompanyManagementModal';
 import MenuSkeleton from '../components/menu/MenuSkeleton';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import StockDetailModal from '../components/menu/StockDetailModal';
+import MoreActionsModal from '../components/menu/MoreActionsModal';
 import DataImportModal from '../components/common/DataImportModal';
 import { useMenuStore } from '../store/useMenuStore';
 import { useLocalServerStore } from '../store/useLocalServerStore';
@@ -112,6 +113,7 @@ export default function Menu() {
     const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
     const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
     const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+    const [isMoreActionsModalOpen, setIsMoreActionsModalOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
     const [editingCategory, setEditingCategory] = useState<Category | null>(null);
     const [isStockModalOpen, setIsStockModalOpen] = useState(false);
@@ -669,6 +671,7 @@ export default function Menu() {
                             setIsCategoryModalOpen(true);
                         }}
                         onManageCompanies={() => setIsCompanyModalOpen(true)}
+                        onOpenMoreActions={features?.dataImport !== false ? () => setIsMoreActionsModalOpen(true) : undefined}
                         onImportData={features?.dataImport !== false ? () => setIsImportModalOpen(true) : undefined}
                         onEditCategory={(cat) => {
                             setEditingCategory(cat);
@@ -784,6 +787,12 @@ export default function Menu() {
                 confirmText={confirmModal.btnText}
                 isLoading={isActionLoading}
                 variant={confirmModal.variant}
+            />
+
+            <MoreActionsModal
+                isOpen={isMoreActionsModalOpen}
+                onClose={() => setIsMoreActionsModalOpen(false)}
+                onNewData={() => setIsImportModalOpen(true)}
             />
 
             <DataImportModal
