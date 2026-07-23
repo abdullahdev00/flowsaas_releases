@@ -1,0 +1,883 @@
+import { useState, useRef, useMemo } from 'react';
+import { 
+    X, 
+    FileSpreadsheet, 
+    CheckCircle2, 
+    ArrowRight, 
+    Loader2, 
+    Search, 
+    Sparkles, 
+    RefreshCw, 
+    Database, 
+    Sliders, 
+    AlertCircle,
+    Check,
+    HelpCircle
+} from 'lucide-react';
+import * as XLSX from 'xlsx';
+import Papa from 'papaparse';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import axios from 'axios';
+import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { db } from '../../firebase';
+import { useAuth } from '../../context/AuthContext';
+import { useConfig } from '../../context/ConfigContext';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
+import { useMenuStore } from '../../store/useMenuStore';
+import { logInventoryTransaction } from '../../utils/inventory_control';
+
+if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+}
+
+export interface DataUpdateModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    onUpdateSuccess?: () => void;
+}
+
+interface UpdateableFieldDefinition {
+    key: string;
+    label: string;
+    type: 'number' | 'string' | 'array';
+    aliases: string[];
+}
+
+const UPDATEABLE_FIELDS: UpdateableFieldDefinition[] = [
+    { key: 'price', label: 'Sale Price / Rate', type: 'number', aliases: ['sale price', 'selling price', 'price', 'rate', 'retail price', 'unit price', 's.price', 's_price', 'mrp'] },
+    { key: 'costPrice', label: 'Cost Price / Purchase Rate', type: 'number', aliases: ['cost price', 'purchase price', 'buying price', 'cost', 'cost rate', 'c.price', 'c_price', 'p.price', 'trade price', 'tp'] },
+    { key: 'stock', label: 'Stock / Quantity', type: 'number', aliases: ['stock', 'qty', 'quantity', 'c.q', 'cq', 'balance', 'current stock'] },
+    { key: 'title', label: 'Item Name / Title', type: 'string', aliases: ['item name', 'name', 'title', 'product name', 'item description', 'description', 'particulars'] },
+    { key: 'titleUrdu', label: 'Urdu Name', type: 'string', aliases: ['urdu name', 'title urdu', 'name urdu', 'urdu', 'نام'] },
+    { key: 'category', label: 'Category', type: 'string', aliases: ['category', 'cat', 'group', 'dept', 'department'] },
+    { key: 'company', label: 'Company / Brand', type: 'string', aliases: ['company', 'brand', 'make', 'manufacturer', 'vendor'] },
+    { key: 'barcode', label: 'Barcode', type: 'string', aliases: ['barcode', 'bar code', 'sku', 'upc', 'ean'] },
+    { key: 'models', label: 'Models / Spare Parts', type: 'array', aliases: ['models', 'model', 'vehicle model'] },
+    { key: 'formulas', label: 'Formulas / Active Ingredients', type: 'array', aliases: ['formulas', 'formula', 'composition', 'salt'] },
+    { key: 'batches', label: 'Batches / Lot Nos', type: 'array', aliases: ['batches', 'batch', 'batch no', 'lot no'] },
+];
+
+type MatchKeyType = 'barcode' | 'title' | 'id';
+
+export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: DataUpdateModalProps) {
+    const { activeBranchId, businessId, isFirebaseLegacy, user } = useAuth();
+    const { settings } = useConfig();
+    const { products: dbProducts, sync: syncMenu } = useMenuStore();
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
+    // Step 1: Upload, Step 2: Mapping & Key Match, Step 3: Diff Preview, Step 4: Execution
+    const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+
+    // Raw File Data
+    const [fileName, setFileName] = useState<string>('');
+    const [rawHeaders, setRawHeaders] = useState<string[]>([]);
+    const [rawRows, setRawRows] = useState<Record<string, any>[]>([]);
+    const [parsingError, setParsingError] = useState<string | null>(null);
+
+    // Key Match Configuration
+    const [matchKeyType, setMatchKeyType] = useState<MatchKeyType>('barcode');
+    const [matchKeyFileColumn, setMatchKeyFileColumn] = useState<string>('');
+
+    // Field Mapping: fileHeader -> targetFieldKey (or 'ignore')
+    const [fieldMapping, setFieldMapping] = useState<Record<string, string>>({});
+
+    // Step 3 Filtering & Selection
+    const [previewSearch, setPreviewSearch] = useState<string>('');
+    const [previewFilter, setPreviewFilter] = useState<'all' | 'matched' | 'unmatched'>('all');
+    const [excludedRowIndices, setExcludedRowIndices] = useState<Set<number>>(new Set());
+
+    // Step 4 Execution State
+    const [isUpdating, setIsUpdating] = useState<boolean>(false);
+    const [updateProgress, setUpdateProgress] = useState<number>(0);
+    const [updateResult, setUpdateResult] = useState<{ updated: number; skipped: number; failed: number } | null>(null);
+
+    // --- RESET STATE ---
+    const handleReset = () => {
+        setStep(1);
+        setFileName('');
+        setRawHeaders([]);
+        setRawRows([]);
+        setParsingError(null);
+        setMatchKeyType('barcode');
+        setMatchKeyFileColumn('');
+        setFieldMapping({});
+        setPreviewSearch('');
+        setPreviewFilter('all');
+        setExcludedRowIndices(new Set());
+        setIsUpdating(false);
+        setUpdateProgress(0);
+        setUpdateResult(null);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+
+    // --- AUTOMATIC FIELD & KEY MATCHING ---
+    const autoDetectMappingAndKey = (headers: string[]) => {
+        const mapping: Record<string, string> = {};
+        let detectedMatchKeyCol = '';
+
+        headers.forEach(header => {
+            const cleanHeader = header.toLowerCase().trim();
+
+            // Check if this header matches barcode or item name for key identification
+            if (!detectedMatchKeyCol) {
+                if (['barcode', 'bar code', 'code', 'sku', 'upc', 'b.code'].includes(cleanHeader)) {
+                    setMatchKeyType('barcode');
+                    detectedMatchKeyCol = header;
+                } else if (['item description', 'description', 'title', 'item name', 'product name', 'name', 'item'].includes(cleanHeader)) {
+                    if (matchKeyType !== 'barcode') {
+                        setMatchKeyType('title');
+                        detectedMatchKeyCol = header;
+                    }
+                }
+            }
+
+            // Auto-map fields
+            let matchedField = 'ignore';
+            for (const field of UPDATEABLE_FIELDS) {
+                const isAlias = field.aliases.some(alias => cleanHeader === alias || cleanHeader.includes(alias));
+                if (isAlias) {
+                    matchedField = field.key;
+                    break;
+                }
+            }
+            mapping[header] = matchedField;
+        });
+
+        setMatchKeyFileColumn(detectedMatchKeyCol || headers[0] || '');
+        setFieldMapping(mapping);
+    };
+
+    // --- FILE PARSING HANDLER ---
+    const handleFileUpload = async (file: File) => {
+        setParsingError(null);
+        setFileName(file.name);
+        const extension = file.name.split('.').pop()?.toLowerCase();
+
+        if (extension === 'csv') {
+            Papa.parse(file, {
+                header: true,
+                skipEmptyLines: true,
+                complete: (results) => {
+                    if (results.meta.fields && results.meta.fields.length > 0) {
+                        setRawHeaders(results.meta.fields);
+                        setRawRows(results.data as Record<string, any>[]);
+                        autoDetectMappingAndKey(results.meta.fields);
+                        setStep(2);
+                    } else {
+                        setParsingError('Could not detect header columns in CSV file.');
+                    }
+                },
+                error: (err) => setParsingError(`CSV parsing error: ${err.message}`)
+            });
+        } else if (extension === 'xlsx' || extension === 'xls') {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = new Uint8Array(e.target?.result as ArrayBuffer);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const sheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[sheetName];
+                    const jsonData = XLSX.utils.sheet_to_json<Record<string, any>>(worksheet, { header: 1 });
+
+                    if (jsonData.length > 1) {
+                        const headers = (jsonData[0] as any[]).map(h => String(h).trim()).filter(Boolean);
+                        const rows = jsonData.slice(1).map(rowArray => {
+                            const rowObj: Record<string, any> = {};
+                            headers.forEach((h, idx) => {
+                                rowObj[h] = (rowArray as any[])[idx] ?? '';
+                            });
+                            return rowObj;
+                        }).filter(row => Object.values(row).some(v => String(v).trim() !== ''));
+
+                        setRawHeaders(headers);
+                        setRawRows(rows);
+                        autoDetectMappingAndKey(headers);
+                        setStep(2);
+                    } else {
+                        setParsingError('Excel file appears empty or missing data rows.');
+                    }
+                } catch (err: any) {
+                    setParsingError(`Excel read error: ${err.message}`);
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        } else {
+            setParsingError('Unsupported file format. Please upload Excel (.xlsx, .xls) or CSV (.csv) file.');
+        }
+    };
+
+    // --- COMPUTE MATCHES AND DIFFS ---
+    const parsedMatchedItems = useMemo(() => {
+        if (!matchKeyFileColumn || rawRows.length === 0) return [];
+
+        return rawRows.map((row, index) => {
+            const keyValue = String(row[matchKeyFileColumn] || '').trim();
+            let matchedDbItem: any = null;
+
+            if (keyValue) {
+                const cleanKeyLower = keyValue.toLowerCase();
+                if (matchKeyType === 'barcode') {
+                    matchedDbItem = dbProducts.find(p => 
+                        (p.barcode && String(p.barcode).trim().toLowerCase() === cleanKeyLower) ||
+                        (p.barcodes && Array.isArray(p.barcodes) && p.barcodes.some((bc: string) => String(bc).trim().toLowerCase() === cleanKeyLower))
+                    );
+                } else if (matchKeyType === 'title') {
+                    matchedDbItem = dbProducts.find(p => 
+                        (p.title && String(p.title).trim().toLowerCase() === cleanKeyLower) ||
+                        (p.description && String(p.description).trim().toLowerCase() === cleanKeyLower)
+                    );
+                } else if (matchKeyType === 'id') {
+                    matchedDbItem = dbProducts.find(p => String(p.id).trim().toLowerCase() === cleanKeyLower);
+                }
+            }
+
+            // Extract updates from mapped fields
+            const proposedUpdates: Record<string, { oldValue: any; newValue: any }> = {};
+            let hasChanges = false;
+
+            if (matchedDbItem) {
+                Object.entries(fieldMapping).forEach(([fileCol, dbFieldKey]) => {
+                    if (!dbFieldKey || dbFieldKey === 'ignore' || fileCol === matchKeyFileColumn) return;
+
+                    const rawVal = row[fileCol];
+                    if (rawVal === undefined || rawVal === '') return;
+
+                    const fieldDef = UPDATEABLE_FIELDS.find(f => f.key === dbFieldKey);
+                    let formattedVal: any = rawVal;
+
+                    if (fieldDef?.type === 'number') {
+                        formattedVal = parseFloat(String(rawVal).replace(/[^0-9.]/g, ''));
+                        if (isNaN(formattedVal)) return;
+                    } else if (fieldDef?.type === 'array') {
+                        formattedVal = String(rawVal).split(/[,;]/).map(s => s.trim()).filter(Boolean);
+                    } else {
+                        formattedVal = String(rawVal).trim();
+                    }
+
+                    // Get current value from matched item
+                    let currentVal: any = matchedDbItem[dbFieldKey];
+                    if (dbFieldKey === 'stock') {
+                        currentVal = matchedDbItem.inventoryConfig?.currentStock ?? 0;
+                    }
+
+                    // Compare values to highlight changes
+                    const isDifferent = JSON.stringify(currentVal) !== JSON.stringify(formattedVal);
+                    if (isDifferent) {
+                        hasChanges = true;
+                        proposedUpdates[dbFieldKey] = {
+                            oldValue: currentVal ?? '—',
+                            newValue: formattedVal
+                        };
+                    }
+                });
+            }
+
+            return {
+                rowIndex: index,
+                rawRow: row,
+                keyValue,
+                matchedDbItem,
+                isMatched: !!matchedDbItem,
+                hasChanges,
+                proposedUpdates,
+                isExcluded: excludedRowIndices.has(index)
+            };
+        });
+    }, [rawRows, matchKeyFileColumn, matchKeyType, fieldMapping, dbProducts, excludedRowIndices]);
+
+    const matchedCount = parsedMatchedItems.filter(i => i.isMatched).length;
+    const itemsWithChangesCount = parsedMatchedItems.filter(i => i.isMatched && i.hasChanges && !i.isExcluded).length;
+    const unmatchedCount = parsedMatchedItems.length - matchedCount;
+
+    // Filter Step 3 Rows
+    const filteredPreviewItems = useMemo(() => {
+        return parsedMatchedItems.filter(item => {
+            if (previewFilter === 'matched' && !item.isMatched) return false;
+            if (previewFilter === 'unmatched' && item.isMatched) return false;
+
+            if (previewSearch.trim() !== '') {
+                const query = previewSearch.toLowerCase().trim();
+                const keyMatch = item.keyValue.toLowerCase().includes(query);
+                const titleMatch = String(item.matchedDbItem?.title || '').toLowerCase().includes(query);
+                return keyMatch || titleMatch;
+            }
+            return true;
+        });
+    }, [parsedMatchedItems, previewFilter, previewSearch]);
+
+    // --- EXECUTE BULK UPDATE ---
+    const handleExecuteUpdate = async () => {
+        setStep(4);
+        setIsUpdating(true);
+        setUpdateProgress(0);
+
+        const itemsToUpdate = parsedMatchedItems.filter(i => i.isMatched && i.hasChanges && !i.isExcluded);
+        const { isSqliteLocalEnabled, isMongoLocalEnabled, mongoIp, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
+
+        let updatedCount = 0;
+        let failedCount = 0;
+
+        for (let i = 0; i < itemsToUpdate.length; i++) {
+            const item = itemsToUpdate[i];
+            const targetId = item.matchedDbItem.id;
+
+            try {
+                // Build updated object payload
+                const updatesPayload: Record<string, any> = {
+                    updatedAt: new Date().toISOString(),
+                    businessId: isFirebaseLegacy ? null : businessId
+                };
+
+                Object.entries(item.proposedUpdates).forEach(([fieldKey, diff]) => {
+                    if (fieldKey === 'stock') {
+                        const newStockVal = Number(diff.newValue) || 0;
+                        updatesPayload.inventoryConfig = {
+                            ...(item.matchedDbItem.inventoryConfig || {}),
+                            mode: newStockVal > 0 ? 'stock' : (item.matchedDbItem.inventoryConfig?.mode || 'none'),
+                            currentStock: newStockVal,
+                            totalStock: newStockVal
+                        };
+                    } else {
+                        updatesPayload[fieldKey] = diff.newValue;
+                    }
+                });
+
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    const rows = await sqliteService.query('SELECT data FROM products WHERE id = ?', [targetId]);
+                    if (rows.length > 0) {
+                        const existingData = JSON.parse(rows[0].data);
+                        const mergedData = { ...existingData, ...updatesPayload };
+
+                        let syncStatus = 'pending';
+                        if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                            try {
+                                await updateDoc(doc(db, 'products', targetId), {
+                                    ...updatesPayload,
+                                    updatedAt: serverTimestamp()
+                                });
+                                syncStatus = 'synced';
+                            } catch (fbErr) {
+                                console.error('[SQLite Update Sync] Firestore sync error:', fbErr);
+                            }
+                        }
+
+                        await sqliteService.run(
+                            'INSERT INTO products (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [targetId, JSON.stringify(mergedData), new Date().toISOString(), syncStatus]
+                        );
+                    }
+                } else if (isMongoLocalEnabled) {
+                    await axios.put(`http://${mongoIp || 'localhost'}:3001/api/products/${targetId}`, updatesPayload, { timeout: 4000 });
+                } else {
+                    await updateDoc(doc(db, 'products', targetId), {
+                        ...updatesPayload,
+                        updatedAt: serverTimestamp()
+                    });
+                }
+
+                // Record Inventory Transaction Log if stock was updated
+                if (item.proposedUpdates.stock) {
+                    const oldStock = Number(item.proposedUpdates.stock.oldValue) || 0;
+                    const newStock = Number(item.proposedUpdates.stock.newValue) || 0;
+                    const currentBusinessDate = settings?.businessDate || new Date().toISOString().split('T')[0];
+
+                    await logInventoryTransaction({
+                        type: 'manual_update',
+                        itemId: targetId,
+                        itemName: item.matchedDbItem.title || 'Product Stock Update',
+                        quantity: newStock - oldStock,
+                        previousQuantity: oldStock,
+                        newQuantity: newStock,
+                        trackingMode: 'stock',
+                        itemCategory: 'menu_item',
+                        branchId: activeBranchId || 'global',
+                        userId: user?.uid || 'admin',
+                        userName: user?.displayName || user?.email || 'Admin User',
+                        notes: `Bulk Stock Update from file "${fileName}"`,
+                        businessDate: currentBusinessDate,
+                        items: [
+                            {
+                                itemId: targetId,
+                                itemName: item.matchedDbItem.title || 'Product Stock Update',
+                                quantityChange: newStock - oldStock,
+                                previousQuantity: oldStock,
+                                newQuantity: newStock,
+                                trackingMode: 'stock',
+                                itemCategory: 'menu_item'
+                            }
+                        ]
+                    });
+                }
+
+                updatedCount++;
+            } catch (err) {
+                console.error(`Update failed for product ${targetId}:`, err);
+                failedCount++;
+            }
+
+            setUpdateProgress(Math.round(((i + 1) / itemsToUpdate.length) * 100));
+        }
+
+        setIsUpdating(false);
+        setUpdateResult({
+            updated: updatedCount,
+            skipped: parsedMatchedItems.length - updatedCount,
+            failed: failedCount
+        });
+
+        // Trigger real-time store sync
+        syncMenu('bulk-update-complete', null, businessId, isFirebaseLegacy, true);
+        if (onUpdateSuccess) onUpdateSuccess();
+    };
+
+    if (!isOpen) return null;
+
+    return (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-300">
+            <div className="bg-surface border border-border-subtle rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden text-text-main">
+
+                {/* Header */}
+                <div className="px-6 py-4 bg-surface-light border-b border-border-subtle flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                        <div className="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400">
+                            <RefreshCw className="w-5 h-5" />
+                        </div>
+                        <div>
+                            <h2 className="text-base font-bold uppercase tracking-tight text-text-main flex items-center gap-2">
+                                Bulk Update Items Data
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 font-black">
+                                    Price / Stock / Info Mapper
+                                </span>
+                            </h2>
+                            <p className="text-xs text-text-muted">
+                                Match items by Barcode or Name and update prices, stocks & details in bulk
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        onClick={onClose}
+                        type="button"
+                        className="p-2 rounded-xl text-text-muted hover:text-text-main hover:bg-surface-lighter transition-all cursor-pointer"
+                    >
+                        <X className="w-5 h-5" />
+                    </button>
+                </div>
+
+                {/* Step Progress */}
+                <div className="px-6 py-3 bg-surface border-b border-border-subtle flex items-center justify-between text-xs font-semibold text-text-muted">
+                    {[
+                        { num: 1, label: 'Upload File' },
+                        { num: 2, label: 'Key & Field Mapping' },
+                        { num: 3, label: 'Diff & Review' },
+                        { num: 4, label: 'Update Progress' },
+                    ].map((st, idx) => (
+                        <div key={st.num} className="flex items-center gap-2">
+                            <div className={`size-6 rounded-full flex items-center justify-center text-[10px] font-black transition-all ${step === st.num ? 'bg-blue-500 text-black scale-110 shadow-lg shadow-blue-500/20' : step > st.num ? 'bg-green-500 text-black' : 'bg-surface-light text-text-muted'}`}>
+                                {step > st.num ? <CheckCircle2 className="w-3.5 h-3.5" /> : st.num}
+                            </div>
+                            <span className={step === st.num ? 'text-text-main font-bold' : ''}>{st.label}</span>
+                            {idx < 3 && <ArrowRight className="w-3.5 h-3.5 text-text-muted opacity-40 ml-2" />}
+                        </div>
+                    ))}
+                </div>
+
+                {/* Body Area */}
+                <div className="p-6 flex-1 overflow-y-auto custom-scrollbar">
+
+                    {/* STEP 1: FILE UPLOAD */}
+                    {step === 1 && (
+                        <div className="space-y-6 py-6 max-w-xl mx-auto text-center">
+                            <div
+                                onClick={() => fileInputRef.current?.click()}
+                                className="border-2 border-dashed border-border-subtle hover:border-blue-500/60 bg-surface-lighter/50 hover:bg-surface-lighter rounded-3xl p-10 transition-all cursor-pointer flex flex-col items-center justify-center space-y-4 group"
+                            >
+                                <div className="size-16 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 group-hover:scale-110 transition-transform">
+                                    <FileSpreadsheet className="w-8 h-8" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-text-main">
+                                        Click to Browse or Drag File Here
+                                    </h3>
+                                    <p className="text-xs text-text-muted mt-1">
+                                        Supports Excel (.xlsx, .xls) and CSV (.csv) files
+                                    </p>
+                                </div>
+                                <span className="px-4 py-2 bg-blue-500 text-black rounded-xl text-xs font-black uppercase tracking-wider hover:bg-white transition-all shadow-lg shadow-blue-500/10">
+                                    Select File
+                                </span>
+                                <input
+                                    ref={fileInputRef}
+                                    type="file"
+                                    accept=".xlsx,.xls,.csv"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        if (file) handleFileUpload(file);
+                                    }}
+                                />
+                            </div>
+
+                            {parsingError && (
+                                <div className="p-4 bg-red-500/10 border border-red-500/30 rounded-2xl text-red-400 text-xs font-medium flex items-center gap-3 text-left">
+                                    <AlertCircle className="w-5 h-5 shrink-0" />
+                                    <span>{parsingError}</span>
+                                </div>
+                            )}
+
+                            <div className="p-4 bg-surface-lighter/60 border border-border-subtle rounded-2xl text-left text-xs space-y-2">
+                                <div className="font-bold text-text-main flex items-center gap-1.5">
+                                    <Sparkles className="w-4 h-4 text-blue-400" />
+                                    How Data Update Works:
+                                </div>
+                                <p className="text-text-muted leading-relaxed">
+                                    1. Upload your price list or stock file.<br />
+                                    2. Choose how to match items (e.g. by Barcode or Item Name).<br />
+                                    3. Map columns to update (e.g., New Sale Price, Purchase Cost, Stock).<br />
+                                    4. Review changes in side-by-side diff before applying updates.
+                                </p>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* STEP 2: KEY MATCH & COLUMN MAPPING */}
+                    {step === 2 && (
+                        <div className="space-y-6">
+                            {/* Key Identifier Selection Box */}
+                            <div className="p-5 bg-blue-500/10 border border-blue-500/20 rounded-2xl space-y-4">
+                                <div className="flex items-center gap-2">
+                                    <Database className="w-5 h-5 text-blue-400" />
+                                    <h3 className="text-sm font-bold text-text-main uppercase tracking-wider">
+                                        1. Select Match Key Identifier
+                                    </h3>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted block mb-1">
+                                            Match Existing Products By:
+                                        </label>
+                                        <select
+                                            value={matchKeyType}
+                                            onChange={(e) => setMatchKeyType(e.target.value as MatchKeyType)}
+                                            className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 px-3 text-xs font-bold text-text-main outline-none focus:border-blue-500 cursor-pointer"
+                                        >
+                                            <option value="barcode">Barcode / SKU / Code</option>
+                                            <option value="title">Item Name / Title</option>
+                                            <option value="id">Product ID</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted block mb-1">
+                                            File Column Containing Match Key:
+                                        </label>
+                                        <select
+                                            value={matchKeyFileColumn}
+                                            onChange={(e) => setMatchKeyFileColumn(e.target.value)}
+                                            className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 px-3 text-xs font-bold text-text-main outline-none focus:border-blue-500 cursor-pointer"
+                                        >
+                                            {rawHeaders.map((hdr) => (
+                                                <option key={hdr} value={hdr}>
+                                                    {hdr}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Column Field Mapping Grid */}
+                            <div className="space-y-3">
+                                <div className="flex justify-between items-center">
+                                    <h3 className="text-sm font-bold text-text-main uppercase tracking-wider flex items-center gap-2">
+                                        <Sliders className="w-4 h-4 text-blue-400" />
+                                        2. Map File Columns to Update Fields
+                                    </h3>
+                                    <span className="text-xs text-text-muted font-mono">
+                                        File: {fileName} ({rawRows.length} rows)
+                                    </span>
+                                </div>
+
+                                <div className="border border-border-subtle rounded-2xl overflow-hidden bg-surface">
+                                    <table className="w-full text-left text-xs">
+                                        <thead className="bg-surface-light border-b border-border-subtle text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                                            <tr>
+                                                <th className="py-3 px-4">File Column</th>
+                                                <th className="py-3 px-4">Sample Data</th>
+                                                <th className="py-3 px-4">Target Field to Update</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-border-subtle/50">
+                                            {rawHeaders.map((header) => {
+                                                const isMatchKeyCol = header === matchKeyFileColumn;
+                                                const sampleVal = String(rawRows[0]?.[header] ?? '');
+
+                                                return (
+                                                    <tr key={header} className={isMatchKeyCol ? 'bg-blue-500/5' : 'hover:bg-surface-lighter'}>
+                                                        <td className="py-2.5 px-4 font-bold text-text-main flex items-center gap-2">
+                                                            {header}
+                                                            {isMatchKeyCol && (
+                                                                <span className="px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 text-[9px] font-black uppercase">
+                                                                    Match Key
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                        <td className="py-2.5 px-4 font-mono text-text-muted max-w-[200px] truncate">
+                                                            {sampleVal || <span className="italic opacity-40">empty</span>}
+                                                        </td>
+                                                        <td className="py-2.5 px-4">
+                                                            <select
+                                                                value={fieldMapping[header] || 'ignore'}
+                                                                onChange={(e) => setFieldMapping({ ...fieldMapping, [header]: e.target.value })}
+                                                                className="w-full max-w-xs bg-surface-lighter border border-border-subtle rounded-xl py-1.5 px-3 text-xs text-text-main outline-none focus:border-blue-500 cursor-pointer"
+                                                            >
+                                                                <option value="ignore">-- Skip / Do Not Update --</option>
+                                                                {UPDATEABLE_FIELDS.map((f) => (
+                                                                    <option key={f.key} value={f.key}>
+                                                                        {f.label}
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* STEP 3: DIFF & MATCH PREVIEW */}
+                    {step === 3 && (
+                        <div className="space-y-4">
+                            {/* Summary Banner */}
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="p-3.5 bg-green-500/10 border border-green-500/20 rounded-2xl flex items-center justify-between">
+                                    <div>
+                                        <div className="text-[10px] font-bold uppercase tracking-wider text-green-400">Ready to Update</div>
+                                        <div className="text-xl font-black text-green-400">{itemsWithChangesCount} Items</div>
+                                    </div>
+                                    <CheckCircle2 className="w-7 h-7 text-green-400/40" />
+                                </div>
+
+                                <div className="p-3.5 bg-blue-500/10 border border-blue-500/20 rounded-2xl flex items-center justify-between">
+                                    <div>
+                                        <div className="text-[10px] font-bold uppercase tracking-wider text-blue-400">Total Matched in DB</div>
+                                        <div className="text-xl font-black text-blue-400">{matchedCount} / {parsedMatchedItems.length}</div>
+                                    </div>
+                                    <Database className="w-7 h-7 text-blue-400/40" />
+                                </div>
+
+                                <div className="p-3.5 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center justify-between">
+                                    <div>
+                                        <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">Not Found in DB</div>
+                                        <div className="text-xl font-black text-amber-400">{unmatchedCount} Items</div>
+                                    </div>
+                                    <HelpCircle className="w-7 h-7 text-amber-400/40" />
+                                </div>
+                            </div>
+
+                            {/* Search and Filters */}
+                            <div className="flex flex-wrap items-center justify-between gap-3 bg-surface-lighter p-2 rounded-2xl border border-border-subtle">
+                                <div className="flex items-center gap-2 bg-surface px-3 py-1.5 rounded-xl border border-border-subtle w-full sm:w-64">
+                                    <Search className="w-4 h-4 text-text-muted shrink-0" />
+                                    <input
+                                        type="text"
+                                        placeholder="Search preview..."
+                                        value={previewSearch}
+                                        onChange={(e) => setPreviewSearch(e.target.value)}
+                                        className="bg-transparent text-xs text-text-main outline-none w-full placeholder:text-text-muted/50"
+                                    />
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                    {(['all', 'matched', 'unmatched'] as const).map((filterType) => (
+                                        <button
+                                            key={filterType}
+                                            onClick={() => setPreviewFilter(filterType)}
+                                            className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                                                previewFilter === filterType
+                                                    ? 'bg-blue-500 text-black shadow-md'
+                                                    : 'text-text-muted hover:text-text-main hover:bg-surface'
+                                            }`}
+                                        >
+                                            {filterType === 'all' && `All (${parsedMatchedItems.length})`}
+                                            {filterType === 'matched' && `Matched (${matchedCount})`}
+                                            {filterType === 'unmatched' && `Unmatched (${unmatchedCount})`}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {/* Diff Table */}
+                            <div className="border border-border-subtle rounded-2xl overflow-hidden bg-surface max-h-[350px] overflow-y-auto custom-scrollbar">
+                                <table className="w-full text-left text-xs">
+                                    <thead className="bg-surface-light border-b border-border-subtle text-[10px] font-bold uppercase tracking-wider text-text-muted sticky top-0 z-10">
+                                        <tr>
+                                            <th className="py-3 px-4">Match Key</th>
+                                            <th className="py-3 px-4">Matched DB Item</th>
+                                            <th className="py-3 px-4">Proposed Field Changes (Diff)</th>
+                                            <th className="py-3 px-4 text-right">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-border-subtle/50">
+                                        {filteredPreviewItems.map((item) => (
+                                            <tr key={item.rowIndex} className={`hover:bg-surface-lighter ${!item.isMatched ? 'bg-amber-500/5' : item.hasChanges ? 'bg-green-500/5' : ''}`}>
+                                                <td className="py-2.5 px-4 font-mono font-bold text-text-main">
+                                                    {item.keyValue || <span className="italic opacity-40">missing</span>}
+                                                </td>
+
+                                                <td className="py-2.5 px-4">
+                                                    {item.isMatched ? (
+                                                        <div>
+                                                            <div className="font-bold text-text-main">{item.matchedDbItem.title}</div>
+                                                            <div className="text-[10px] text-text-muted font-mono">{item.matchedDbItem.category || 'General'}</div>
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-amber-400 italic text-[11px]">No matching product found</span>
+                                                    )}
+                                                </td>
+
+                                                <td className="py-2.5 px-4">
+                                                    {item.isMatched && item.hasChanges ? (
+                                                        <div className="flex flex-wrap gap-2">
+                                                            {Object.entries(item.proposedUpdates).map(([fieldKey, diff]) => {
+                                                                const label = UPDATEABLE_FIELDS.find(f => f.key === fieldKey)?.label || fieldKey;
+                                                                return (
+                                                                    <div key={fieldKey} className="px-2.5 py-1 rounded-lg bg-surface border border-green-500/30 text-[11px] font-mono">
+                                                                        <span className="font-bold text-text-muted mr-1">{label}:</span>
+                                                                        <span className="text-red-400 line-through mr-1">{String(diff.oldValue)}</span>
+                                                                        <span className="text-green-400 font-bold">➔ {String(diff.newValue)}</span>
+                                                                    </div>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    ) : item.isMatched ? (
+                                                        <span className="text-text-muted italic text-[11px]">No price/stock changes detected</span>
+                                                    ) : (
+                                                        <span className="text-text-muted/50">—</span>
+                                                    )}
+                                                </td>
+
+                                                <td className="py-2.5 px-4 text-right">
+                                                    {item.isMatched && item.hasChanges ? (
+                                                        <span className="px-2.5 py-1 rounded-full bg-green-500/20 text-green-400 text-[10px] font-black uppercase">
+                                                            Ready to Update
+                                                        </span>
+                                                    ) : item.isMatched ? (
+                                                        <span className="px-2.5 py-1 rounded-full bg-surface-lighter text-text-muted text-[10px] font-bold">
+                                                            No Changes
+                                                        </span>
+                                                    ) : (
+                                                        <span className="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-400 text-[10px] font-bold">
+                                                            Will Skip
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* STEP 4: EXECUTION PROGRESS */}
+                    {step === 4 && (
+                        <div className="py-12 max-w-md mx-auto text-center space-y-6">
+                            {isUpdating ? (
+                                <div className="space-y-4">
+                                    <div className="size-16 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 mx-auto animate-pulse">
+                                        <Loader2 className="w-8 h-8 animate-spin" />
+                                    </div>
+                                    <h3 className="text-lg font-bold text-text-main">
+                                        Updating Products in Database...
+                                    </h3>
+                                    <div className="w-full bg-surface-lighter rounded-full h-3 overflow-hidden border border-border-subtle">
+                                        <div
+                                            className="bg-blue-500 h-full transition-all duration-300 rounded-full"
+                                            style={{ width: `${updateProgress}%` }}
+                                        />
+                                    </div>
+                                    <p className="text-xs text-text-muted font-mono">{updateProgress}% Complete</p>
+                                </div>
+                            ) : updateResult ? (
+                                <div className="space-y-4 animate-in zoom-in-95 duration-300">
+                                    <div className="size-16 rounded-2xl bg-green-500/10 border border-green-500/20 flex items-center justify-center text-green-400 mx-auto">
+                                        <Check className="w-8 h-8" />
+                                    </div>
+                                    <h3 className="text-xl font-black text-text-main">
+                                        Bulk Update Completed Successfully!
+                                    </h3>
+                                    <div className="p-4 bg-surface-lighter border border-border-subtle rounded-2xl text-xs space-y-1 text-text-muted">
+                                        <div>Updated Products: <strong className="text-green-400">{updateResult.updated}</strong></div>
+                                        <div>Skipped / Unchanged: <strong className="text-text-main">{updateResult.skipped}</strong></div>
+                                        {updateResult.failed > 0 && (
+                                            <div>Failed: <strong className="text-red-400">{updateResult.failed}</strong></div>
+                                        )}
+                                    </div>
+                                </div>
+                            ) : null}
+                        </div>
+                    )}
+                </div>
+
+                {/* Footer Controls */}
+                <div className="px-6 py-4 bg-surface-light border-t border-border-subtle flex items-center justify-between">
+                    {step > 1 && step < 4 ? (
+                        <button
+                            type="button"
+                            onClick={() => setStep((step - 1) as any)}
+                            className="px-5 py-2.5 rounded-xl border border-border-subtle text-text-muted text-xs font-bold hover:text-text-main hover:bg-surface-lighter transition-all cursor-pointer"
+                        >
+                            Back
+                        </button>
+                    ) : (
+                        <div />
+                    )}
+
+                    <div className="flex items-center gap-3">
+                        {step === 4 && !isUpdating ? (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    handleReset();
+                                    onClose();
+                                }}
+                                className="px-6 py-2.5 bg-blue-500 text-black font-black rounded-xl text-xs uppercase tracking-wider hover:bg-white transition-all cursor-pointer shadow-lg shadow-blue-500/20"
+                            >
+                                Done
+                            </button>
+                        ) : step === 2 ? (
+                            <button
+                                type="button"
+                                onClick={() => setStep(3)}
+                                className="px-6 py-2.5 bg-blue-500 text-black font-black rounded-xl text-xs uppercase tracking-wider hover:bg-white transition-all cursor-pointer flex items-center gap-2 shadow-lg shadow-blue-500/20"
+                            >
+                                Preview Diff Changes
+                                <ArrowRight className="w-4 h-4" />
+                            </button>
+                        ) : step === 3 ? (
+                            <button
+                                type="button"
+                                onClick={handleExecuteUpdate}
+                                disabled={itemsWithChangesCount === 0}
+                                className="px-6 py-2.5 bg-green-500 text-black font-black rounded-xl text-xs uppercase tracking-wider hover:bg-white transition-all cursor-pointer flex items-center gap-2 shadow-lg shadow-green-500/20 disabled:opacity-50"
+                            >
+                                Apply {itemsWithChangesCount} Updates
+                                <ArrowRight className="w-4 h-4" />
+                            </button>
+                        ) : null}
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    );
+}

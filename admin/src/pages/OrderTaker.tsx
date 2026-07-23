@@ -1788,11 +1788,16 @@ export default function OrderTaker() {
                 }
 
                 // 3. Search Query match
-                const matchTitle = item.title.toLowerCase().includes(searchQuery.toLowerCase());
-                const matchBarcode = (item.barcode && String(item.barcode).toLowerCase().includes(searchQuery.toLowerCase())) ||
-                    (item.barcodes && Array.isArray(item.barcodes) && item.barcodes.some((bc: string) => String(bc).toLowerCase().includes(searchQuery.toLowerCase())));
-                const matchQrcode = item.qrcode && String(item.qrcode).toLowerCase().includes(searchQuery.toLowerCase());
-                return !!(matchTitle || matchBarcode || matchQrcode);
+                const queryLower = searchQuery.toLowerCase();
+                const matchTitle = item.title.toLowerCase().includes(queryLower);
+                const matchBarcode = (item.barcode && String(item.barcode).toLowerCase().includes(queryLower)) ||
+                    (item.barcodes && Array.isArray(item.barcodes) && item.barcodes.some((bc: string) => String(bc).toLowerCase().includes(queryLower)));
+                const matchQrcode = item.qrcode && String(item.qrcode).toLowerCase().includes(queryLower);
+                const matchModel = (item.models && Array.isArray(item.models) && item.models.some((m: string) => String(m).toLowerCase().includes(queryLower))) ||
+                    (typeof (item as any).model === 'string' && (item as any).model.toLowerCase().includes(queryLower));
+                const matchFormula = (item.formulas && Array.isArray(item.formulas) && item.formulas.some((f: string) => String(f).toLowerCase().includes(queryLower))) ||
+                    (typeof (item as any).formula === 'string' && (item as any).formula.toLowerCase().includes(queryLower));
+                return !!(matchTitle || matchBarcode || matchQrcode || matchModel || matchFormula);
             })
             .sort((a, b) => {
                 // Always put deals at the end

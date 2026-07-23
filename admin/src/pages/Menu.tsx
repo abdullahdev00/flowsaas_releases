@@ -21,6 +21,8 @@ import ConfirmationModal from '../components/ui/ConfirmationModal';
 import StockDetailModal from '../components/menu/StockDetailModal';
 import MoreActionsModal from '../components/menu/MoreActionsModal';
 import DataImportModal from '../components/common/DataImportModal';
+import DataUpdateModal from '../components/menu/DataUpdateModal';
+import InventoryAddModal from '../components/menu/InventoryAddModal';
 import { useMenuStore } from '../store/useMenuStore';
 import { useLocalServerStore } from '../store/useLocalServerStore';
 import axios from 'axios';
@@ -114,6 +116,8 @@ export default function Menu() {
     const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
     const [isImportModalOpen, setIsImportModalOpen] = useState(false);
     const [isMoreActionsModalOpen, setIsMoreActionsModalOpen] = useState(false);
+    const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
+    const [isInventoryAddModalOpen, setIsInventoryAddModalOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
     const [editingCategory, setEditingCategory] = useState<Category | null>(null);
     const [isStockModalOpen, setIsStockModalOpen] = useState(false);
@@ -793,12 +797,24 @@ export default function Menu() {
                 isOpen={isMoreActionsModalOpen}
                 onClose={() => setIsMoreActionsModalOpen(false)}
                 onNewData={() => setIsImportModalOpen(true)}
+                onUpdateData={() => setIsUpdateModalOpen(true)}
+                onAddInventory={() => setIsInventoryAddModalOpen(true)}
             />
 
             <DataImportModal
                 isOpen={isImportModalOpen}
                 onClose={() => setIsImportModalOpen(false)}
                 targetEntity="items"
+            />
+
+            <DataUpdateModal
+                isOpen={isUpdateModalOpen}
+                onClose={() => setIsUpdateModalOpen(false)}
+            />
+
+            <InventoryAddModal
+                isOpen={isInventoryAddModalOpen}
+                onClose={() => setIsInventoryAddModalOpen(false)}
             />
         </div>
     );

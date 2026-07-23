@@ -66,6 +66,43 @@ const getItemAlertFlags = (item: any) => {
     return { isLowStock, isExpired, isNearExpiry };
 };
 
+const getProductModelOrFormula = (item: any) => {
+    // 1. Check models
+    if (item.models) {
+        if (Array.isArray(item.models) && item.models.length > 0) {
+            return { type: 'model', label: 'Model', value: item.models.join(', ') };
+        } else if (typeof item.models === 'string' && item.models.trim()) {
+            return { type: 'model', label: 'Model', value: item.models.trim() };
+        }
+    }
+    if (item.model) {
+        if (Array.isArray(item.model) && item.model.length > 0) {
+            return { type: 'model', label: 'Model', value: item.model.join(', ') };
+        } else if (typeof item.model === 'string' && item.model.trim()) {
+            return { type: 'model', label: 'Model', value: item.model.trim() };
+        }
+    }
+
+    // 2. Check formulas
+    if (item.formulas) {
+        if (Array.isArray(item.formulas) && item.formulas.length > 0) {
+            return { type: 'formula', label: 'Formula', value: item.formulas.join(', ') };
+        } else if (typeof item.formulas === 'string' && item.formulas.trim()) {
+            return { type: 'formula', label: 'Formula', value: item.formulas.trim() };
+        }
+    }
+    if (item.formula) {
+        if (Array.isArray(item.formula) && item.formula.length > 0) {
+            return { type: 'formula', label: 'Formula', value: item.formula.join(', ') };
+        } else if (typeof item.formula === 'string' && item.formula.trim()) {
+            return { type: 'formula', label: 'Formula', value: item.formula.trim() };
+        }
+    }
+
+    // 3. Fallback to category
+    return { type: 'category', label: 'Category', value: item.category || 'General' };
+};
+
 const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
     filteredItems,
     addToCart,
@@ -223,10 +260,10 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                             className="flex-1 overflow-y-auto p-2 space-y-1.5 custom-scrollbar"
                         >
                             {/* Column Headers */}
-                            <div className="grid grid-cols-[140px_1fr_120px_110px_90px] gap-4 px-4 py-2 text-[10px] font-black tracking-wider uppercase text-text-muted border-b border-border-subtle/50 mb-1 select-none">
+                            <div className="grid grid-cols-[140px_1fr_140px_110px_90px] gap-4 px-4 py-2 text-[10px] font-black tracking-wider uppercase text-text-muted border-b border-border-subtle/50 mb-1 select-none">
                                 <div>Code / Barcode</div>
                                 <div>Product Title</div>
-                                <div>Category</div>
+                                <div>Model / Formula</div>
                                 <div className="text-right">Price</div>
                                 <div className="text-center">Action</div>
                             </div>
@@ -236,6 +273,7 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                 const isHighlighted = index === highlightedIndex;
                                 const price = getItemPrice(item);
                                 const barcodeVal = item.barcode || (item.barcodes && item.barcodes[0]) || item.qrcode || item.id.substring(0, 8);
+                                const detail = getProductModelOrFormula(item);
                                 
                                 // Parse Stock
                                 const stockConfig = item.inventoryConfig;
@@ -249,7 +287,7 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                         key={item.id}
                                         data-highlighted={isHighlighted ? "true" : "false"}
                                         onClick={() => addToCart(item)}
-                                        className={`w-full grid grid-cols-[140px_1fr_120px_110px_90px] gap-4 items-center px-4 py-3 rounded-xl border text-left transition-all duration-150 cursor-pointer ${
+                                        className={`w-full grid grid-cols-[140px_1fr_140px_110px_90px] gap-4 items-center px-4 py-3 rounded-xl border text-left transition-all duration-150 cursor-pointer ${
                                             isHighlighted 
                                                 ? 'bg-primary/10 border-primary shadow-md shadow-primary/5 text-primary' 
                                                 : 'bg-surface border-border-subtle hover:bg-surface-lighter hover:border-border-hover text-text-main'
@@ -290,9 +328,9 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                             )}
                                         </div>
 
-                                        {/* Category */}
-                                        <div className="text-xs text-text-muted truncate capitalize">
-                                            {item.category}
+                                        {/* Model / Formula / Category */}
+                                        <div className="text-xs font-semibold text-text-main/90 truncate">
+                                            {detail.value}
                                         </div>
 
                                         {/* Price */}
