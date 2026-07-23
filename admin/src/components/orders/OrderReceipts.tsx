@@ -64,9 +64,6 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
         ? `${restaurantInfo.phone} / ${restaurantInfo.phone2}` 
         : restaurantInfo.phone;
 
-    const showCustomer = printType === 'customer' || printType === 'all';
-    const showKot = printType === 'kot' || printType === 'all';
-
     // Resolve Settings (Enhanced Logic)
     const activeOrderType = order.deliveryMethod === 'kiosk' ? 'kiosk' : (order.deliveryMethod || 'default');
     const typeSettings = (receiptSettings?.types && receiptSettings.types[activeOrderType]) || 
@@ -101,6 +98,9 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
         footerMessage: typeSettings.footerMessage || receiptSettings?.showFooterMessage || receiptSettings?.footerMessage || receiptSettings?.common?.footerMessage || 'Thank you! Visit again.',
         design: typeSettings?.receiptDesign || receiptSettings?.receiptDesign || 'classic'
     };
+
+    const showCustomer = printType === 'customer' || printType === 'all';
+    const showKot = s.design !== 'letter' && (printType === 'kot' || printType === 'all');
 
     const isLedgerOrder = order.paymentMethod === 'ledger' || 
                           order.paymentStatus === 'ledger' || 
@@ -217,7 +217,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
 
     const kotItems = getKOTItems();
 
-    const getTypoStyle = (design: 'modern' | 'classic' | 'kot', element: string) => {
+    const getTypoStyle = (design: 'modern' | 'classic' | 'letter' | 'kot', element: string) => {
         const typo = receiptSettings?.typography?.[design]?.[element];
         if (!typo) return {};
         
@@ -235,14 +235,306 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
 
 
     const receiptContent = (
-        <div style={{ padding: `${receiptSettings?.pagePadding || 0}px` }} className={`${!preview ? 'print-only' : ''} receipt-container bg-white text-black font-mono`}>
+        <div style={{ padding: `${receiptSettings?.pagePadding || 0}px` }} data-design={s.design} className={`${!preview ? 'print-only' : ''} receipt-container ${s.design === 'letter' ? 'letter-mode w-full' : ''} bg-white text-black font-mono`}>
 
             {/* 1. CUSTOMER RECEIPT */}
             {showCustomer && (
                 <div className={`${showKot ? 'mb-6 border-b-2 border-dashed border-black pb-6' : ''}`}>
                     {/* Header - Controlled by Settings */}
-                    {/* MODERN DESIGN */}
-                    {s.design === 'modern' ? (
+                    {s.design === 'letter' ? (
+                        /* LETTER / A4 PAGE INVOICE DESIGN - PURE BLACK & WHITE HIGH CONTRAST */
+                        <div className="letter-receipt letter-mode bg-white text-black font-sans p-6 md:p-8 border-2 border-black w-full">
+                            {/* 1. Header Banner & Info */}
+                            <div className="flex justify-between items-start border-b-2 border-black pb-4 mb-4">
+                                {/* Left: Logo & Restaurant Branding */}
+                                <div className="space-y-1 max-w-[55%]">
+                                    {s.showLogo && logoBase64 && (
+                                        <div className="mb-2">
+                                            <img
+                                                src={logoBase64}
+                                                alt="Logo"
+                                                className="max-h-20 max-w-[200px] object-contain filter grayscale"
+                                            />
+                                        </div>
+                                    )}
+                                    {s.showRestaurantInfo && (
+                                        <>
+                                            <h1 style={getTypoStyle('letter', 'restaurantName')} className="text-2xl font-black text-black tracking-tight leading-tight m-0 uppercase">
+                                                {restaurantInfo.restaurantName}
+                                            </h1>
+                                            {(restaurantInfo.branchName || restaurantInfo.address) && (
+                                                <p style={getTypoStyle('letter', 'addressInfo')} className="text-xs text-black m-0 leading-relaxed font-bold">
+                                                    {restaurantInfo.branchName ? `${restaurantInfo.branchName.toUpperCase()} : ` : ''}{restaurantInfo.address}
+                                                </p>
+                                            )}
+                                            {displayPhone && (
+                                                <p style={getTypoStyle('letter', 'addressInfo')} className="text-xs text-black m-0 font-bold">
+                                                    Phone: {displayPhone}
+                                                </p>
+                                            )}
+                                        </>
+                                    )}
+                                </div>
+
+                                {/* Right: Invoice Title, QR Code & Order Meta */}
+                                <div className="text-right space-y-1">
+                                    <div className="flex items-start justify-end gap-3">
+                                        {s.showQRCode && (
+                                            <div className="p-1 border border-black inline-block bg-white shrink-0">
+                                                <QRCodeSVG
+                                                    value={
+                                                        features.receiptQrPayment 
+                                                            ? `upi://pay?pa=merchant@upi&pn=${encodeURIComponent(settings?.restaurantName || 'TechDine')}&am=${order.total || 0}&tn=${encodeURIComponent(`Order #${order.orderNumber || order.id.slice(-6).toUpperCase()}`)}`
+                                                            : (id || order.orderNumber?.toString() || '000')
+                                                    }
+                                                    size={52}
+                                                    level="L"
+                                                    includeMargin={false}
+                                                />
+                                            </div>
+                                        )}
+                                        <div className="text-right">
+                                            <div className="inline-block bg-black text-white px-3 py-1 text-xs font-black tracking-widest uppercase mb-1">
+                                                INVOICE
+                                            </div>
+                                            {s.showOrderNumber && (
+                                                <div style={getTypoStyle('letter', 'orderNumber')} className="text-lg font-black text-black tracking-tight leading-none">
+                                                    #{orderNumber ? orderNumber.toString().split('-').pop() : '000'}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {s.showOrderInfo && (
+                                        <div className="text-xs text-black font-bold space-y-0.5 mt-1">
+                                            <p style={getTypoStyle('letter', 'orderInfo')} className="m-0">
+                                                <span>Date:</span> {formattedDate}
+                                            </p>
+                                            <p style={getTypoStyle('letter', 'orderInfo')} className="m-0">
+                                                <span>Payment:</span>{' '}
+                                                <span className="uppercase font-black">
+                                                    {order.paymentMethod === 'split' ? 'SPLIT (MIXED)' : (order.paymentMethod === 'ledger' || order.paymentStatus === 'ledger'
+                                                        ? (order.paymentStatus === 'paid' ? 'PAID (KHATA)' : 'UNPAID (KHATA)')
+                                                        : (order.paymentStatus === 'paid' ? 'PAID' : 'UNPAID'))}
+                                                </span>
+                                            </p>
+                                            <p style={getTypoStyle('letter', 'orderInfo')} className="m-0">
+                                                <span>Order Type:</span>{' '}
+                                                <span className="uppercase font-black">
+                                                    {deliveryMethod?.replace('_', ' ')}
+                                                    {deliveryMethod === 'dine_in' && order.tableNumber ? ` (Table ${order.tableNumber})` : ''}
+                                                </span>
+                                            </p>
+                                            {order.deliveryPartnerName && (
+                                                <p style={getTypoStyle('letter', 'orderInfo')} className="m-0">
+                                                    <span>Source:</span> <span className="uppercase font-black">{order.deliveryPartnerName}</span>
+                                                </p>
+                                            )}
+                                            {s.showCashierName && (
+                                                <p style={getTypoStyle('letter', 'orderInfo')} className="m-0">
+                                                    <span>Cashier:</span> {order.processedBy?.name || order.assignedByName || 'Counter'}
+                                                </p>
+                                            )}
+                                            {s.showRiderName && order.riderName && (
+                                                <p style={getTypoStyle('letter', 'orderInfo')} className="m-0">
+                                                    <span>Rider:</span> {order.riderName}
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* 2. Customer Information (Bill To Box) */}
+                            {s.showCustomerDetails && (contactInfo?.fullName || contactInfo?.phoneNumber || shippingAddress) && (
+                                <div className="mb-4 border-2 border-black p-3 grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div>
+                                        <h3 className="text-[11px] font-black text-black uppercase tracking-wider mb-1 border-b border-black pb-0.5">Billed To</h3>
+                                        <p style={getTypoStyle('letter', 'customerInfo')} className="text-sm font-black text-black m-0">
+                                            {contactInfo?.fullName || 'Walk-in Customer'}
+                                        </p>
+                                        {contactInfo?.phoneNumber && (
+                                            <p style={getTypoStyle('letter', 'customerInfo')} className="text-xs text-black font-bold m-0 mt-0.5">
+                                                Tel: {contactInfo?.phoneNumber}
+                                            </p>
+                                        )}
+                                        {deliveryMethod === 'delivery' && shippingAddress && (
+                                            <p style={getTypoStyle('letter', 'customerInfo')} className="text-xs text-black font-bold m-0 mt-1 leading-normal">
+                                                Address: {shippingAddress}
+                                            </p>
+                                        )}
+                                    </div>
+                                    {deliveryInstructions && receiptSettings?.showGeneralNotesOnReceipt !== false && (
+                                        <div>
+                                            <h3 className="text-[11px] font-black text-black uppercase tracking-wider mb-1 border-b border-black pb-0.5">Customer Note</h3>
+                                            <p className="text-xs text-black font-bold border border-black p-2 m-0 leading-normal uppercase">
+                                                "{deliveryInstructions}"
+                                            </p>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* 3. Itemized Manifest Table */}
+                            {s.showItems && (
+                                <div className="mb-3">
+                                    <table className="w-full text-left text-xs border-collapse border-2 border-black">
+                                        <thead>
+                                            <tr className="border-b-2 border-black text-black font-black uppercase tracking-wider bg-white">
+                                                <th className="py-2 px-3 w-10 text-center border-r border-black">SR#</th>
+                                                <th className="py-2 px-3 border-r border-black">Item Name</th>
+                                                <th className="py-2 px-3 w-12 text-center border-r border-black">Qty</th>
+                                                <th className="py-2 px-3 w-20 text-right border-r border-black">Price</th>
+                                                <th className="py-2 px-3 w-16 text-right border-r border-black">Disc</th>
+                                                <th className="py-2 px-3 w-24 text-right">Total</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="border-b-2 border-black text-black font-bold">
+                                            {items.map((item: any, idx: number) => {
+                                                const effectiveUnitPrice = item.price + (item.subItems?.reduce((acc: number, si: any) => acc + (si.price || 0), 0) || 0);
+                                                const itemDiscount = (item.discount !== undefined && item.discount > 0) ? item.discount : 
+                                                    (item.itemDiscount !== undefined && item.itemDiscount > 0) ? item.itemDiscount :
+                                                    (item.cartDiscountValue ? (item.cartDiscountType === 'percentage' ? (effectiveUnitPrice * item.quantity * (item.cartDiscountValue / 100)) : item.cartDiscountValue) : 0);
+                                                const itemTotal = (effectiveUnitPrice * item.quantity) - itemDiscount;
+
+                                                return (
+                                                    <tr key={idx} className="border-b border-black">
+                                                        <td className="py-2 px-3 text-center font-bold text-black border-r border-black align-top">
+                                                            {idx + 1}
+                                                        </td>
+                                                        <td className="py-2 px-3 border-r border-black align-top">
+                                                            <div style={getTypoStyle('letter', 'itemTitle')} className="font-black text-black text-xs leading-snug">
+                                                                {item.title}
+                                                            </div>
+                                                            <div className="flex flex-wrap gap-2 mt-0.5 text-[10px] text-black font-bold">
+                                                                {item.selectedVariant && (
+                                                                    <span>- Size: {item.selectedVariant.label}</span>
+                                                                )}
+                                                                {item.selectedFlavor && (
+                                                                    <span>- Flavor: {item.selectedFlavor.label}</span>
+                                                                )}
+                                                            </div>
+
+                                                            {/* Deal Contents */}
+                                                            {item.category === 'deals' && item.items && item.items
+                                                                .filter((sub: any, sIdx: number) => {
+                                                                    if (sub.selectionType === 'category' || sub.isFlavorDynamic) return false;
+                                                                    return !item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === sIdx);
+                                                                })
+                                                                .map((sub: any, sIdx: number) => (
+                                                                    <div key={sIdx} style={getTypoStyle('letter', 'itemSubContent')} className="text-black text-[10px] font-bold mt-0.5 pl-2">
+                                                                        + {sub.productTitle} (x{sub.quantity})
+                                                                    </div>
+                                                                ))}
+
+                                                            {/* Dynamic Selections */}
+                                                            {item.selectedSelections && item.selectedSelections.length > 0 && groupSubItems(item.selectedSelections).map((group, sIdx) => {
+                                                                const variantText = group.item.selectedVariant?.label || group.item.variantLabel;
+                                                                const flavorText = group.item.selectedFlavor?.label || group.item.flavorLabel;
+                                                                return (
+                                                                    <div key={`sel-${sIdx}`} style={getTypoStyle('letter', 'itemSubContent')} className="text-black text-[10px] font-bold mt-0.5 pl-2">
+                                                                        + {group.item.productTitle || group.item.title} (x{group.quantity})
+                                                                        {variantText && <span className="ml-1">- {variantText}</span>}
+                                                                        {flavorText && <span className="ml-1">/ {flavorText}</span>}
+                                                                    </div>
+                                                                );
+                                                            })}
+
+                                                            {/* Bundled Items */}
+                                                            {item.subItems && item.subItems.length > 0 && groupSubItems(item.subItems).map((group, sIdx) => (
+                                                                <div key={sIdx} style={getTypoStyle('letter', 'itemSubContent')} className="text-black text-[10px] font-bold mt-0.5 pl-2">
+                                                                    + {group.quantity > 1 ? `${group.quantity}x ` : ''}{group.item.title} {group.item.price > 0 && `(+${(group.item.price * group.quantity).toFixed(0)})`}
+                                                                </div>
+                                                            ))}
+
+                                                            {/* Notes */}
+                                                            {(item.notes || item.instructions) && receiptSettings?.showItemNotesOnReceipt !== false && (
+                                                                <div style={getTypoStyle('letter', 'itemSubContent')} className="text-black italic text-[10px] mt-0.5 font-bold">
+                                                                    * Note: {item.notes || item.instructions}
+                                                                </div>
+                                                            )}
+                                                        </td>
+                                                        <td style={getTypoStyle('letter', 'itemContent')} className="py-2 px-3 text-center font-black text-black border-r border-black align-top">
+                                                            {item.quantity}
+                                                        </td>
+                                                        <td style={getTypoStyle('letter', 'itemContent')} className="py-2 px-3 text-right font-bold text-black border-r border-black align-top">
+                                                            {effectiveUnitPrice.toFixed(0)}
+                                                        </td>
+                                                        <td style={getTypoStyle('letter', 'itemContent')} className="py-2 px-3 text-right font-bold text-black border-r border-black align-top">
+                                                            {itemDiscount > 0 ? itemDiscount.toFixed(0) : '0'}
+                                                        </td>
+                                                        <td style={getTypoStyle('letter', 'itemContent')} className="py-2 px-3 text-right font-black text-black align-top">
+                                                            {itemTotal.toFixed(0)}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+
+                            {/* 4. Financial Summary & Footer (Directly under Items Table) */}
+                            <div className="flex justify-between items-start pt-1 gap-4">
+                                {/* Left Side: Footer Note */}
+                                <div className="flex-1 text-xs text-black font-bold pt-1">
+                                    {s.showFooter && (
+                                        <p style={getTypoStyle('letter', 'footerText')} className="m-0">{s.footerMessage}</p>
+                                    )}
+                                </div>
+
+                                {/* Right Side: Financial Calculation Box (Directly under table) */}
+                                {s.showTotals && (
+                                    <div className="w-64 border-2 border-black p-2.5 space-y-1 text-black font-bold text-xs shrink-0">
+                                        <div className="flex justify-between">
+                                            <span style={getTypoStyle('letter', 'financialRows')}>Subtotal:</span>
+                                            <span style={getTypoStyle('letter', 'financialRows')}>{(subtotal || 0).toFixed(0)}</span>
+                                        </div>
+                                        {discount > 0 && (
+                                            <div className="flex justify-between">
+                                                <span style={getTypoStyle('letter', 'financialRows')}>Total Discount:</span>
+                                                <span style={getTypoStyle('letter', 'financialRows')}>-{(discount || 0).toFixed(0)}</span>
+                                            </div>
+                                        )}
+                                        {tax > 0 && (
+                                            <div className="flex justify-between">
+                                                <span style={getTypoStyle('letter', 'financialRows')}>Tax:</span>
+                                                <span style={getTypoStyle('letter', 'financialRows')}>{(tax || 0).toFixed(0)}</span>
+                                            </div>
+                                        )}
+                                        {deliveryFee > 0 && (
+                                            <div className="flex justify-between">
+                                                <span style={getTypoStyle('letter', 'financialRows')}>Delivery Fee:</span>
+                                                <span style={getTypoStyle('letter', 'financialRows')}>{(deliveryFee || 0).toFixed(0)}</span>
+                                            </div>
+                                        )}
+                                        {packagingCharges > 0 && (
+                                            <div className="flex justify-between">
+                                                <span style={getTypoStyle('letter', 'financialRows')}>Service Charge:</span>
+                                                <span style={getTypoStyle('letter', 'financialRows')}>{(packagingCharges || 0).toFixed(0)}</span>
+                                            </div>
+                                        )}
+
+                                        <div className="border-t-2 border-black pt-1.5 mt-1 flex justify-between items-center text-black">
+                                            <span style={getTypoStyle('letter', 'totalRow')} className="text-xs font-black uppercase">
+                                                Total:
+                                            </span>
+                                            <span style={getTypoStyle('letter', 'totalRow')} className="text-base font-black">
+                                                {(total || 0).toFixed(0)}
+                                            </span>
+                                        </div>
+
+                                        {s.showLedgerBalance && isLedgerOrder && order.customerLedgerBalance !== undefined && (
+                                            <div className="border-t border-dashed border-black pt-1 mt-1 flex justify-between text-[11px] font-black">
+                                                <span style={getTypoStyle('letter', 'financialRows')}>Remaining Khata:</span>
+                                                <span style={getTypoStyle('letter', 'financialRows')}>{order.customerLedgerBalance.toLocaleString()}</span>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    ) : s.design === 'modern' ? (
                         <div className="modern-receipt bg-white text-black font-sans px-2 pt-0">
 
                             {/* 1. Restaurant Branding - Controlled by showRestaurantInfo & showLogo */}

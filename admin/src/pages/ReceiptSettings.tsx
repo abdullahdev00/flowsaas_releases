@@ -60,8 +60,8 @@ interface ReceiptSectionSettings {
 }
 
 interface ReceiptSettingsData {
-    printWidth: '80mm';
-    receiptDesign: 'classic' | 'modern';
+    printWidth: '80mm' | 'letter';
+    receiptDesign: 'classic' | 'modern' | 'letter';
     common: {
         footerMessage: string;
     };
@@ -71,6 +71,7 @@ interface ReceiptSettingsData {
     typography?: {
         modern: DesignTypography;
         classic: DesignTypography;
+        letter?: DesignTypography;
         kot: KOTTypography;
     };
     pagePadding?: number;
@@ -116,6 +117,20 @@ const DEFAULT_CLASSIC_TYPO: DesignTypography = {
     financialRows: DEFAULT_TYPO(14, 'black', false),
     totalRow: DEFAULT_TYPO(18, 'black'),
     footerText: DEFAULT_TYPO(12, 'black', false),
+};
+
+const DEFAULT_LETTER_TYPO: DesignTypography = {
+    restaurantName: DEFAULT_TYPO(22, 'bold', false),
+    addressInfo: DEFAULT_TYPO(12, 'bold', false),
+    orderNumber: DEFAULT_TYPO(26, 'bold', true),
+    orderInfo: DEFAULT_TYPO(13, 'bold', false),
+    customerInfo: DEFAULT_TYPO(13, 'bold', false),
+    itemTitle: DEFAULT_TYPO(14, 'bold', false),
+    itemContent: DEFAULT_TYPO(13, 'normal', false),
+    itemSubContent: DEFAULT_TYPO(11, 'normal', false),
+    financialRows: DEFAULT_TYPO(13, 'normal', false),
+    totalRow: DEFAULT_TYPO(18, 'bold', true),
+    footerText: DEFAULT_TYPO(12, 'normal', false),
 };
 
 const DEFAULT_KOT_TYPO: KOTTypography = {
@@ -165,6 +180,7 @@ const DEFAULT_SETTINGS: ReceiptSettingsData = {
     typography: {
         modern: DEFAULT_MODERN_TYPO,
         classic: DEFAULT_CLASSIC_TYPO,
+        letter: DEFAULT_LETTER_TYPO,
         kot: DEFAULT_KOT_TYPO
     },
     pagePadding: 8
@@ -229,6 +245,7 @@ export default function ReceiptSettings() {
                 typography: {
                     modern: { ...DEFAULT_MODERN_TYPO, ...receiptSettings.typography?.modern },
                     classic: { ...DEFAULT_CLASSIC_TYPO, ...receiptSettings.typography?.classic },
+                    letter: { ...DEFAULT_LETTER_TYPO, ...receiptSettings.typography?.letter },
                     kot: { ...DEFAULT_KOT_TYPO, ...receiptSettings.typography?.kot },
                 }
             });
@@ -331,20 +348,32 @@ export default function ReceiptSettings() {
         updateTypeSetting(key, !current);
     };
 
-    const updateTypography = (design: 'modern' | 'classic' | 'kot', element: string, key: keyof TypographySettings, value: any) => {
-        setLocalSettings(prev => ({
-            ...prev,
-            typography: {
-                ...prev.typography!,
-                [design]: {
-                    ...prev.typography![design],
-                    [element]: {
-                        ...prev.typography![design][element as keyof (DesignTypography | KOTTypography)],
-                        [key]: value
+    const updateTypography = (design: 'modern' | 'classic' | 'letter' | 'kot', element: string, key: keyof TypographySettings, value: any) => {
+        setLocalSettings(prev => {
+            const typoObj = {
+                modern: DEFAULT_MODERN_TYPO,
+                classic: DEFAULT_CLASSIC_TYPO,
+                letter: DEFAULT_LETTER_TYPO,
+                kot: DEFAULT_KOT_TYPO,
+                ...(prev.typography || {})
+            };
+            const currentDesignObj = (typoObj[design] as any) || {};
+            const currentElementObj = currentDesignObj[element] || {};
+
+            return {
+                ...prev,
+                typography: {
+                    ...typoObj,
+                    [design]: {
+                        ...currentDesignObj,
+                        [element]: {
+                            ...currentElementObj,
+                            [key]: value
+                        }
                     }
                 }
-            }
-        }));
+            };
+        });
         setHasChanges(true);
     };
 
@@ -354,6 +383,7 @@ export default function ReceiptSettings() {
             typography: {
                 modern: { ...DEFAULT_MODERN_TYPO },
                 classic: { ...DEFAULT_CLASSIC_TYPO },
+                letter: { ...DEFAULT_LETTER_TYPO },
                 kot: { ...DEFAULT_KOT_TYPO },
             },
             pagePadding: 8
@@ -365,7 +395,7 @@ export default function ReceiptSettings() {
     const effectiveSettings = {
         ...localSettings, // Pass full structure
         ...localSettings.types[activeTab], // Flatten current tab flags at root
-        printWidth: '80mm' as const,
+        printWidth: (localSettings.receiptDesign === 'letter' ? 'letter' : '80mm') as '80mm' | 'letter',
         receiptDesign: localSettings.receiptDesign,
         footerMessage: localSettings.types[activeTab].footerMessage || localSettings.common.footerMessage,
         typography: localSettings.typography,
@@ -422,15 +452,19 @@ export default function ReceiptSettings() {
                                 <Layout className="w-3 h-3 text-purple-500" />
                                 Receipt Design & Context
                             </h3>
-                            <div className="grid grid-cols-2 gap-3 mb-4">
-                                {([{ key: 'classic', label: 'Classic' }, { key: 'modern', label: 'Modern' }] as const).map(design => (
+                            <div className="grid grid-cols-3 gap-2 mb-4">
+                                {([
+                                    { key: 'classic', label: 'Classic' },
+                                    { key: 'modern', label: 'Modern' },
+                                    { key: 'letter', label: 'Letter Invoice' }
+                                ] as const).map(design => (
                                     <button
                                         key={design.key}
                                         onClick={() => {
                                             setLocalSettings(prev => ({ ...prev, receiptDesign: design.key }));
                                             setHasChanges(true);
                                         }}
-                                        className={`p-3 rounded-2xl border-2 flex items-center justify-center gap-2 transition-all cursor-pointer font-black uppercase text-[10px] ${localSettings.receiptDesign === design.key ? 'border-primary bg-primary/5 text-text-main' : 'border-border-subtle bg-surface-light text-text-muted hover:bg-surface'}`}
+                                        className={`p-2.5 rounded-2xl border-2 flex items-center justify-center gap-1.5 transition-all cursor-pointer font-black uppercase text-[9px] text-center ${localSettings.receiptDesign === design.key ? 'border-primary bg-primary/5 text-text-main' : 'border-border-subtle bg-surface-light text-text-muted hover:bg-surface'}`}
                                     >
                                         {design.label}
                                     </button>
@@ -610,9 +644,16 @@ export default function ReceiptSettings() {
                             </div>
 
                             <div className="space-y-3">
-                                {Object.keys(localSettings.typography![activeTypoElement === 'kot' ? 'kot' : localSettings.receiptDesign]).map((elKey) => {
+                                {(() => {
                                     const currentDesign = activeTypoElement === 'kot' ? 'kot' : localSettings.receiptDesign;
-                                    const typo = localSettings.typography![currentDesign][elKey as keyof (DesignTypography | KOTTypography)];
+                                    const designTypo = localSettings.typography?.[currentDesign] || (
+                                        currentDesign === 'kot' ? DEFAULT_KOT_TYPO :
+                                        currentDesign === 'letter' ? DEFAULT_LETTER_TYPO :
+                                        currentDesign === 'modern' ? DEFAULT_MODERN_TYPO : DEFAULT_CLASSIC_TYPO
+                                    );
+                                    return Object.keys(designTypo).map((elKey) => {
+                                        const typo = (designTypo as any)[elKey] as TypographySettings;
+                                        if (!typo) return null;
 
                                     return (
                                         <div key={elKey} className="group bg-surface-light border border-border-subtle rounded-2xl overflow-hidden transition-all duration-300">
@@ -696,7 +737,8 @@ export default function ReceiptSettings() {
                                             )}
                                         </div>
                                     );
-                                })}
+                                    });
+                                })()}
                             </div>
                         </section>
                     </div>
@@ -711,7 +753,7 @@ export default function ReceiptSettings() {
                                     <Layout className="w-4 h-4 text-primary" />
                                     Live Visualizer
                                 </h3>
-                                <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-tight">Real-time print preview (80mm)</p>
+                                <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-tight">Real-time print preview ({localSettings.receiptDesign === 'letter' ? 'Letter Page / A4' : '80mm'})</p>
                             </div>
 
                             <div className="flex items-center gap-2">
@@ -725,14 +767,14 @@ export default function ReceiptSettings() {
                             </div>
                         </div>
 
-                        <div className="flex-1 p-8 flex justify-center overflow-auto relative custom-scrollbar bg-[radial-gradient(#888_1px,transparent_1px)] dark:bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:16px_16px]">
+                        <div className="flex-1 p-4 md:p-8 flex justify-center overflow-auto relative custom-scrollbar bg-[radial-gradient(#888_1px,transparent_1px)] dark:bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:16px_16px]">
                             {showOriginal && (
                                 <div className="absolute top-10 left-1/2 -translate-x-1/2 bg-black dark:bg-primary text-white dark:text-black px-6 py-2.5 rounded-full text-[10px] font-black uppercase shadow-2xl z-50 animate-bounce flex items-center gap-2 border-2 border-primary dark:border-white">
                                     <span className="size-2 bg-primary dark:bg-black rounded-full animate-pulse" />
                                     Viewing Database Settings
                                 </div>
                             )}
-                            <div className="w-[350px] sm:w-[400px] h-fit bg-white shadow-[0_30px_60px_-15px_rgba(0,0,0,0.3)] rounded-sm border border-black/5 origin-top transition-all duration-300">
+                            <div className={`${localSettings.receiptDesign === 'letter' ? 'w-full max-w-[780px]' : 'w-[350px] sm:w-[400px]'} h-fit bg-white shadow-[0_30px_60px_-15px_rgba(0,0,0,0.3)] rounded-sm border border-black/5 origin-top transition-all duration-300`}>
                                 <OrderReceipts
                                     order={previewOrder}
                                     settings={restaurantSettings}
