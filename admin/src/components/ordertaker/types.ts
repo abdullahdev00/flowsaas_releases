@@ -4,6 +4,7 @@ export interface Variant {
     labelUrdu?: string;
     nameUrdu?: string;
     price: number;
+    wholesalePrice?: number;
     isAvailable: boolean;
     isOpenPrice?: boolean;
     costPrice?: number;
@@ -32,6 +33,7 @@ export interface MenuItem {
     nameUrdu?: string;
     description: string;
     price: number;
+    wholesalePrice?: number;
     imageUrl: string;
     category: string;
     isAvailable: boolean;
@@ -128,6 +130,7 @@ export interface CartItem extends MenuItem {
     selectedFlavor?: Flavor;
     originalPrice?: number;
     menuPrice?: number;
+    priceMode?: 'retail' | 'wholesale' | 'cost';
     cartDiscountType?: 'percentage' | 'fixed' | null;
     cartDiscountValue?: number;
     isReady?: boolean;

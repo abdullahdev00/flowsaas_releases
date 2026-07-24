@@ -84,6 +84,9 @@ interface CartSectionProps {
     onChangeGeneralNote: (note: string) => void;
     onOpenItemDiscountModal?: (cartItemKey: string) => void;
     canAddDiscount?: boolean;
+    globalPriceMode?: 'retail' | 'wholesale' | 'cost';
+    onApplyGlobalPriceMode?: (mode: 'retail' | 'wholesale' | 'cost') => void;
+    onUpdateItemPriceMode?: (cartItemKey: string, mode: 'retail' | 'wholesale' | 'cost') => void;
 }
 
 const CartSection: FC<CartSectionProps> = memo(({
@@ -147,13 +150,15 @@ const CartSection: FC<CartSectionProps> = memo(({
     generalNote,
     onChangeGeneralNote,
     onOpenItemDiscountModal,
-    canAddDiscount
+    canAddDiscount,
+    onUpdateItemPriceMode
 }) => {
     const { features } = useConfig();
     const { plan } = usePlan();
     const [expandedBundles, setExpandedBundles] = useState<Record<string, boolean>>({});
     const [expandedBuildingSubs, setExpandedBuildingSubs] = useState<Record<string, boolean>>({});
     const [expandedCompletedSubs, setExpandedCompletedSubs] = useState<Record<string, boolean>>({});
+    const [rateModalItem, setRateModalItem] = useState<{ item: any; cartItemKey: string } | null>(null);
 
     // Helper to group identical sub-items or selections for display
     const groupSubItems = (items: any[]) => {
@@ -605,15 +610,28 @@ const CartSection: FC<CartSectionProps> = memo(({
                                                 <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover" />
                                             </div>
                                         )}
-                                        <div className="flex-1 min-w-0" onClick={() => hasDetails && toggleBundle(cartItemKey)}>
-                                            <div className="flex items-center gap-1.5 cursor-pointer group/title">
-                                                <h5 className="text-text-main font-bold text-[11px] lg:text-[14px] truncate uppercase leading-tight">
+                                        <div className="flex-1 min-w-0">
+                                            <div 
+                                                className="flex items-center gap-1.5 cursor-pointer group/title"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setRateModalItem({ item, cartItemKey });
+                                                }}
+                                                title="Click to select Rate Mode (Retail / Wholesale / Cost)"
+                                            >
+                                                <h5 className="text-text-main font-bold text-[11px] lg:text-[14px] truncate uppercase leading-tight group-hover/title:text-primary transition-colors">
                                                     {item.title}
                                                     {item.selectedVariant && <span className="text-text-muted text-[9px] lg:text-[10px]"> ({item.selectedVariant.label})</span>}
                                                     {item.selectedFlavor && <span className="text-text-muted/60 text-[9px] lg:text-[9px] ml-1"> [{item.selectedFlavor.label}]</span>}
                                                 </h5>
                                                 {hasDetails && (
-                                                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''} text-primary`} />
+                                                    <ChevronDown 
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            toggleBundle(cartItemKey);
+                                                        }}
+                                                        className={`w-3.5 h-3.5 transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''} text-primary`} 
+                                                    />
                                                 )}
                                                 {isBundle && (
                                                     <button 
@@ -676,7 +694,14 @@ const CartSection: FC<CartSectionProps> = memo(({
                                                     ))}
                                                 </div>
                                             )}
-                                            <div className="flex items-center gap-2 mt-0.5">
+                                            <div 
+                                                className="flex items-center gap-2 mt-0.5 cursor-pointer"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setRateModalItem({ item, cartItemKey });
+                                                }}
+                                                title="Click to select Rate Mode"
+                                            >
                                                 {(() => {
                                                     const unitPrice = item.price + (item.subItems?.reduce((acc, s) => acc + s.price, 0) || 0);
                                                     const originalUnitPrice = (item.originalPrice !== undefined ? item.originalPrice : item.price) + (item.subItems?.reduce((acc, s) => acc + s.price, 0) || 0);
@@ -696,6 +721,13 @@ const CartSection: FC<CartSectionProps> = memo(({
                                                                 <p className="text-text-main font-black text-[9px] lg:text-[10px] border-l border-border-subtle pl-2 font-mono">
                                                                     {totalPrice.toFixed(0)}
                                                                 </p>
+                                                            )}
+                                                            {item.priceMode && item.priceMode !== 'retail' && (
+                                                                <span className={`px-1 py-0.2 text-[7px] font-black uppercase rounded ${
+                                                                    item.priceMode === 'wholesale' ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30' : 'bg-purple-500/20 text-purple-400 border border-purple-500/30'
+                                                                }`}>
+                                                                    {item.priceMode === 'wholesale' ? 'WS' : 'Cost'}
+                                                                </span>
                                                             )}
                                                         </>
                                                     );
@@ -726,7 +758,8 @@ const CartSection: FC<CartSectionProps> = memo(({
                                                         )}
                                                     </button>
                                                 )}
-                                            </div>
+
+                                             </div>
                                         </div>
                                         <div className="flex items-center bg-surface-lighter p-1 lg:p-1 rounded-xl border border-border-subtle gap-1.5 lg:gap-3">
                                             <button
@@ -1125,6 +1158,114 @@ const CartSection: FC<CartSectionProps> = memo(({
                     setIsPartialModalOpen(false);
                 }}
             />
+
+            {/* Rate Selection Fixed Overlay Modal */}
+            {rateModalItem && (
+                <div 
+                    className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+                    onClick={() => setRateModalItem(null)}
+                >
+                    <div 
+                        className="bg-surface border border-border-subtle rounded-2xl max-w-xs w-full p-4 shadow-2xl space-y-3 relative animate-in zoom-in-95 duration-150 text-left"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between border-b border-border-subtle/50 pb-2">
+                            <div>
+                                <h4 className="text-xs font-black uppercase text-text-main truncate max-w-[200px]">
+                                    {rateModalItem.item.title}
+                                </h4>
+                                <p className="text-[10px] text-text-muted">Select Rate Mode to Apply</p>
+                            </div>
+                            <button
+                                onClick={() => setRateModalItem(null)}
+                                className="size-6 rounded-lg bg-surface-lighter hover:bg-red-500/10 hover:text-red-500 flex items-center justify-center text-text-muted text-xs cursor-pointer transition-colors"
+                            >
+                                &times;
+                            </button>
+                        </div>
+
+                        {(() => {
+                            const item = rateModalItem.item;
+                            const rPrice = item.price;
+                            const wPrice = item.wholesalePrice;
+                            const cPrice = item.costPrice;
+                            const hasWholesale = Boolean(wPrice && Number(wPrice) > 0);
+                            const hasCost = Boolean(cPrice && Number(cPrice) > 0);
+                            const currentMode = item.priceMode || 'retail';
+
+                            const handleApply = (mode: 'retail' | 'wholesale' | 'cost') => {
+                                onUpdateItemPriceMode?.(rateModalItem.cartItemKey, mode);
+                                setRateModalItem(null);
+                            };
+
+                            return (
+                                <div className="space-y-2">
+                                    {/* Retail Rate Option */}
+                                    <button
+                                        type="button"
+                                        onClick={() => handleApply('retail')}
+                                        className={`w-full p-2.5 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
+                                            currentMode === 'retail'
+                                                ? 'bg-primary/10 border-primary text-primary shadow-sm font-bold'
+                                                : 'bg-surface-lighter/50 border-border-subtle hover:border-primary/40 text-text-main'
+                                        }`}
+                                    >
+                                        <div className="flex flex-col text-left">
+                                            <span className="text-[10px] font-black uppercase">Retail Rate</span>
+                                            <span className="text-[9px] text-text-muted">Standard price</span>
+                                        </div>
+                                        <span className="font-mono font-black text-sm">{rPrice.toFixed(0)}</span>
+                                    </button>
+
+                                    {/* Wholesale Rate Option */}
+                                    <button
+                                        type="button"
+                                        disabled={!hasWholesale}
+                                        onClick={() => hasWholesale && handleApply('wholesale')}
+                                        className={`w-full p-2.5 rounded-xl border flex items-center justify-between transition-all ${
+                                            !hasWholesale
+                                                ? 'opacity-35 cursor-not-allowed border-border-subtle/40 bg-surface-lighter/20 text-text-muted/50'
+                                                : currentMode === 'wholesale'
+                                                    ? 'bg-blue-500/10 border-blue-500 text-blue-400 shadow-sm font-bold cursor-pointer'
+                                                    : 'bg-surface-lighter/50 border-border-subtle hover:border-blue-500/40 text-text-main cursor-pointer'
+                                        }`}
+                                    >
+                                        <div className="flex flex-col text-left">
+                                            <span className={`text-[10px] font-black uppercase ${hasWholesale ? 'text-blue-400' : 'text-text-muted/50'}`}>Wholesale Rate</span>
+                                            <span className="text-[9px] text-text-muted">Bulk price</span>
+                                        </div>
+                                        <span className={`font-mono font-black text-sm ${hasWholesale ? 'text-blue-400' : 'text-text-muted/40'}`}>
+                                            {hasWholesale ? Number(wPrice).toFixed(0) : '-'}
+                                        </span>
+                                    </button>
+
+                                    {/* Purchase Cost Rate Option */}
+                                    <button
+                                        type="button"
+                                        disabled={!hasCost}
+                                        onClick={() => hasCost && handleApply('cost')}
+                                        className={`w-full p-2.5 rounded-xl border flex items-center justify-between transition-all ${
+                                            !hasCost
+                                                ? 'opacity-35 cursor-not-allowed border-border-subtle/40 bg-surface-lighter/20 text-text-muted/50'
+                                                : currentMode === 'cost'
+                                                    ? 'bg-purple-500/10 border-purple-500 text-purple-400 shadow-sm font-bold cursor-pointer'
+                                                    : 'bg-surface-lighter/50 border-border-subtle hover:border-purple-500/40 text-text-main cursor-pointer'
+                                        }`}
+                                    >
+                                        <div className="flex flex-col text-left">
+                                            <span className={`text-[10px] font-black uppercase ${hasCost ? 'text-purple-400' : 'text-text-muted/50'}`}>Purchase Cost</span>
+                                            <span className="text-[9px] text-text-muted">Cost price</span>
+                                        </div>
+                                        <span className={`font-mono font-black text-sm ${hasCost ? 'text-purple-300' : 'text-text-muted/40'}`}>
+                                            {hasCost ? Number(cPrice).toFixed(0) : '-'}
+                                        </span>
+                                    </button>
+                                </div>
+                            );
+                        })()}
+                    </div>
+                </div>
+            )}
         </div>
     );
 });

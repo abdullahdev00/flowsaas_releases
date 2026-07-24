@@ -21,7 +21,7 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
     const navigate = useNavigate();
     const { features } = useConfig();
     const [isExpanded, setIsExpanded] = useState(false);
-    const { title, titleUrdu, nameUrdu, price, description, imageUrl, isAvailable, inventoryConfig, variants, costPrice, discountType, discountValue, isOpenPrice } = item;
+    const { title, titleUrdu, nameUrdu, price, wholesalePrice, description, imageUrl, isAvailable, inventoryConfig, variants, costPrice, discountType, discountValue, isOpenPrice } = item;
     const displayUrdu = titleUrdu || nameUrdu || '';
 
     const hasDiscount = !isOpenPrice && discountValue && discountValue > 0;
@@ -223,6 +223,11 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
                             <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-0.5">Selling Price</span>
                             <div className="flex items-center gap-2 flex-wrap">
                                 <span className={`text-[12px] font-black ${priceColor}`}>{isOpenPrice ? 'Open Price' : discountedPrice}</span>
+                                {wholesalePrice && wholesalePrice > 0 ? (
+                                    <span className="text-[9px] font-bold text-blue-400 font-mono bg-blue-500/10 px-1 py-0.2 rounded border border-blue-500/20" title="Wholesale Price">
+                                        WS: {wholesalePrice}
+                                    </span>
+                                ) : null}
                                 {!isOpenPrice && hasDiscount ? (
                                     <span className="text-[9px] text-text-muted line-through opacity-40">{price}</span>
                                 ) : (

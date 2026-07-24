@@ -33,6 +33,8 @@ interface MenuItem {
     title: string;
     description: string;
     price: number;
+    wholesalePrice?: number;
+    costPrice?: number;
     isOpenPrice?: boolean;
     platformPrices?: Record<string, number>;
     imageUrl: string;

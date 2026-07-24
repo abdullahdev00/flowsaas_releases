@@ -45,7 +45,8 @@ interface UpdateableFieldDefinition {
 }
 
 const UPDATEABLE_FIELDS: UpdateableFieldDefinition[] = [
-    { key: 'price', label: 'Sale Price / Rate', type: 'number', aliases: ['sale price', 'selling price', 'price', 'rate', 'retail price', 'unit price', 's.price', 's_price', 'mrp'] },
+    { key: 'price', label: 'Sale Price / Retail Rate', type: 'number', aliases: ['sale price', 'selling price', 'price', 'rate', 'retail price', 'retail rate', 'unit price', 's.price', 's_price', 'mrp'] },
+    { key: 'wholesalePrice', label: 'Wholesale Price / Thok Rate', type: 'number', aliases: ['wholesale price', 'wholesale rate', 'thok price', 'thok rate', 'w.price', 'w_price', 'wholesaleprice', 'ws price', 'w.rate', 'ws rate'] },
     { key: 'costPrice', label: 'Cost Price / Purchase Rate', type: 'number', aliases: ['cost price', 'purchase price', 'buying price', 'cost', 'cost rate', 'c.price', 'c_price', 'p.price', 'trade price', 'tp'] },
     { key: 'stock', label: 'Stock / Quantity', type: 'number', aliases: ['stock', 'qty', 'quantity', 'c.q', 'cq', 'balance', 'current stock'] },
     { key: 'title', label: 'Item Name / Title', type: 'string', aliases: ['item name', 'name', 'title', 'product name', 'item description', 'description', 'particulars'] },

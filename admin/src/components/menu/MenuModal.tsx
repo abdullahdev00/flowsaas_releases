@@ -21,6 +21,7 @@ interface Variant {
     labelUrdu?: string;
     nameUrdu?: string;
     price: number;
+    wholesalePrice?: number;
     costPrice: number;
     isAvailable: boolean;
     isOpenPrice?: boolean;
@@ -86,6 +87,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         title: editingItem?.title || '',
         titleUrdu: editingItem?.titleUrdu || editingItem?.nameUrdu || '',
         price: editingItem?.price || 0,
+        wholesalePrice: editingItem?.wholesalePrice || 0,
         costPrice: editingItem?.costPrice || 0,
         category: editingItem?.category || (categories.length > 0 ? categories[0].id : ''),
         company: editingItem?.company || '',
@@ -263,6 +265,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                 title: editingItem.title || '',
                 titleUrdu: editingItem.titleUrdu || editingItem.nameUrdu || '',
                 price: editingItem.price || 0,
+                wholesalePrice: editingItem.wholesalePrice || 0,
                 costPrice: editingItem.costPrice || 0,
                 category: editingItem.category || (categories.length > 0 ? categories[0].id : ''),
                 company: editingItem.company || '',
@@ -395,6 +398,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             label: '',
             labelUrdu: '',
             price: 0,
+            wholesalePrice: 0,
             costPrice: 0,
             isAvailable: true,
             isOpenPrice: false,
@@ -1467,15 +1471,16 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                         ))}
                                     </div>
                                 )}
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-                                {!formData.isCustomizable && (
-                                    <>
-                                        <div className="space-y-2">
-                                            <div className="flex justify-between items-center px-1">
-                                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Selling Price</label>
-                                                <label className="inline-flex items-center gap-1.5 cursor-pointer text-[9px] font-bold text-text-muted uppercase tracking-wider">
+                                       {/* Item Pricing / Rates Section */}
+                            {!formData.isCustomizable && (
+                                <div className="space-y-1.5">
+                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1 block">Item Pricing & Rates</label>
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                        {/* Retail Price */}
+                                        <div className="space-y-1.5">
+                                            <div className="flex justify-between items-center px-1 h-4">
+                                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest truncate">Retail Price</label>
+                                                <label className="inline-flex items-center gap-1 cursor-pointer text-[8px] font-bold text-text-muted uppercase tracking-wider shrink-0">
                                                     <input
                                                         type="checkbox"
                                                         className="sr-only peer"
@@ -1489,49 +1494,75 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                             });
                                                         }}
                                                     />
-                                                    <div className="relative w-7 h-4 bg-border-subtle rounded-full peer peer-focus:outline-none peer-checked:after:translate-x-3 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-primary"></div>
-                                                    <span>Open Price</span>
+                                                    <div className="relative w-6 h-3.5 bg-border-subtle rounded-full peer peer-focus:outline-none peer-checked:after:translate-x-2.5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-2.5 after:w-2.5 after:transition-all peer-checked:bg-primary"></div>
+                                                    <span>Open</span>
                                                 </label>
-                                                {!formData.isOpenPrice && formData.price > 0 && formData.costPrice > 0 && (
-                                                    <span className={`text-[8px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} `}>
-                                                        Profit: {(formData.price - formData.costPrice).toFixed(0)}
-                                                    </span>
-                                                )}
                                             </div>
                                             <input
                                                 required={!formData.isOpenPrice}
                                                 disabled={formData.isOpenPrice}
                                                 type="number"
                                                 step="0.01"
-                                                className={`w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none font-mono ${formData.isOpenPrice ? 'opacity-50 cursor-not-allowed' : 'placeholder:text-text-muted/50'}`}
+                                                className={`w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 px-3 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none font-mono ${formData.isOpenPrice ? 'opacity-50 cursor-not-allowed' : 'placeholder:text-text-muted/50'}`}
                                                 value={formData.isOpenPrice ? '' : (formData.price || '')}
-                                                placeholder={formData.isOpenPrice ? "Open Price (Flexible)" : "0.00"}
+                                                placeholder={formData.isOpenPrice ? "Flexible" : "0.00"}
                                                 onChange={e => {
                                                     const val = e.target.value;
                                                     setFormData({ ...formData, price: val === '' ? 0 : parseFloat(val) });
                                                 }}
                                             />
                                         </div>
-                                        <div className="space-y-2">
-                                            <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Cost Price</label>
+
+                                        {/* Wholesale Price */}
+                                        <div className="space-y-1.5">
+                                            <div className="flex justify-between items-center px-1 h-4">
+                                                <label className="text-[10px] font-bold text-blue-400 uppercase tracking-widest truncate">Wholesale Rate</label>
+                                            </div>
                                             <input
                                                 type="number"
                                                 step="0.01"
-                                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
+                                                className="w-full bg-surface-lighter border border-blue-500/30 rounded-xl py-2.5 px-3 text-text-main text-sm focus:ring-1 focus:ring-blue-500 outline-none placeholder:text-text-muted/50 font-mono"
+                                                value={formData.wholesalePrice || ''}
+                                                placeholder="0.00"
+                                                onChange={e => {
+                                                    const val = e.target.value;
+                                                    setFormData({ ...formData, wholesalePrice: val === '' ? 0 : parseFloat(val) });
+                                                }}
+                                            />
+                                        </div>
+
+                                        {/* Cost Price */}
+                                        <div className="space-y-1.5">
+                                            <div className="flex justify-between items-center px-1 h-4">
+                                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest truncate">Cost Price</label>
+                                                {!formData.isOpenPrice && formData.price > 0 && formData.costPrice > 0 && (
+                                                    <span className={`text-[8px] font-black uppercase ${(formData.price - formData.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'} truncate`}>
+                                                        Prof: {(formData.price - formData.costPrice).toFixed(0)}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 px-3 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
                                                 value={formData.costPrice || ''}
+                                                placeholder="0.00"
                                                 onChange={e => {
                                                     const val = e.target.value;
                                                     setFormData({ ...formData, costPrice: val === '' ? 0 : parseFloat(val) });
                                                 }}
                                             />
                                         </div>
-                                    </>
-                                )}
+                                    </div>
+                                </div>
+                            )}
 
-                                <div className="space-y-2">
+                            {/* Discounts Grid */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="space-y-1.5">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Discount Type</label>
                                     <select
-                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none"
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 px-3 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none"
                                         value={formData.discountType || 'percentage'}
                                         onChange={e => setFormData({ ...formData, discountType: e.target.value as 'percentage' | 'fixed' })}
                                     >
@@ -1539,12 +1570,12 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                         <option value="fixed">Fixed Amount (PKR)</option>
                                     </select>
                                 </div>
-                                <div className="space-y-2">
+                                <div className="space-y-1.5">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Discount Value</label>
                                     <input
                                         type="number"
                                         step="0.01"
-                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 px-3 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
                                         value={formData.discountValue || ''}
                                         onChange={e => {
                                             const val = e.target.value;
@@ -1553,121 +1584,122 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                         placeholder="0"
                                     />
                                 </div>
+                            </div>
 
-                                {/* Platform Pricing Overrides */}
-                                {deliveryPartners.length > 0 && !formData.isCustomizable && (
-                                    <div className="col-span-1 md:col-span-2 space-y-4 bg-surface-lighter/50 p-5 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
-                                        <div className="flex items-center justify-between">
-                                            <div className="flex flex-col gap-1">
-                                                <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-2">
-                                                    <Zap className="size-3.5 text-primary" />
-                                                    Platform Prices (e.g. Foodpanda)
-                                                </h4>
-                                                <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest italic opacity-60 ml-5">Items will use base price unless overridden below</p>
-                                            </div>
-                                        </div>
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pl-5 border-l-2 border-border-subtle/50 group-hover/overrides:border-primary/30 transition-colors">
-                                            {deliveryPartners.map(partner => (
-                                                <div key={partner.id} className="flex items-center gap-2">
-                                                    <div className="flex-1 space-y-1">
-                                                        <label className="text-[9px] font-bold text-text-muted uppercase tracking-wider pl-1">{partner.name} Price</label>
-                                                        <input
-                                                            type="number"
-                                                            className="w-full bg-surface border border-border-subtle rounded-lg py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/30 font-mono"
-                                                            placeholder={`Base: ${formData.price}`}
-                                                            value={formData.platformPrices?.[partner.name] ?? ''}
-                                                            onChange={e => {
-                                                                const val = e.target.value;
-                                                                setFormData(prev => ({
-                                                                    ...prev,
-                                                                    platformPrices: {
-                                                                        ...(prev.platformPrices || {}),
-                                                                        [partner.name]: val === '' ? undefined : parseFloat(val)
-                                                                    } as Record<string, number>
-                                                                }));
-                                                            }}
-                                                        />
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* Branch Pricing Overrides */}
-                                {((formData.branchIds.length > ((formData.branchIds.includes('all') || formData.showOnAllBranches) ? 0 : 1)) || formData.showOnAllBranches) && !formData.isCustomizable && (
-                                    <div className="col-span-1 md:col-span-2 space-y-4 bg-surface-lighter/50 p-5 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
-                                        <div className="flex items-center justify-between">
+                            {/* Platform Pricing Overrides */}
+                            {deliveryPartners.length > 0 && !formData.isCustomizable && (
+                                <div className="space-y-4 bg-surface-lighter/50 p-4 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex flex-col gap-1">
                                             <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-2">
                                                 <Zap className="size-3.5 text-primary" />
-                                                Location Based Price Adjustments
+                                                Platform Prices (e.g. Foodpanda)
                                             </h4>
-                                            <button
-                                                type="button"
-                                                onClick={() => setIsBranchPricingOpen(!isBranchPricingOpen)}
-                                                className="p-1.5 rounded-lg bg-surface hover:bg-surface-light border border-border-subtle text-text-muted hover:text-primary transition-all cursor-pointer flex items-center justify-center shrink-0"
-                                                title={isBranchPricingOpen ? 'Collapse' : 'Expand Options'}
-                                            >
-                                                <ChevronDown className={`size-4 transition-transform duration-200 ${isBranchPricingOpen ? 'rotate-180 text-primary' : ''}`} />
-                                            </button>
+                                            <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest italic opacity-60 ml-5">Items will use base price unless overridden below</p>
                                         </div>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-5 border-l-2 border-border-subtle/50 group-hover/overrides:border-primary/30 transition-colors">
+                                        {deliveryPartners.map(partner => (
+                                            <div key={partner.id} className="flex items-center gap-2">
+                                                <div className="flex-1 space-y-1">
+                                                    <label className="text-[9px] font-bold text-text-muted uppercase tracking-wider pl-1">{partner.name} Price</label>
+                                                    <input
+                                                        type="number"
+                                                        className="w-full bg-surface border border-border-subtle rounded-lg py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/30 font-mono"
+                                                        placeholder={`Base: ${formData.price}`}
+                                                        value={formData.platformPrices?.[partner.name] ?? ''}
+                                                        onChange={e => {
+                                                            const val = e.target.value;
+                                                            setFormData(prev => ({
+                                                                ...prev,
+                                                                platformPrices: {
+                                                                    ...(prev.platformPrices || {}),
+                                                                    [partner.name]: val === '' ? undefined : parseFloat(val)
+                                                                } as Record<string, number>
+                                                            }));
+                                                        }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
 
-                                        {isBranchPricingOpen && (
-                                            <div className="grid grid-cols-1 gap-2.5 max-h-72 overflow-y-auto pr-1 thin-scrollbar mt-3 animate-in fade-in slide-in-from-top-2 duration-300">
-                                                {branches.filter(b => formData.showOnAllBranches || formData.branchIds.includes(b.id)).map(branch => {
-                                                    const override = formData.branchOverrides[branch.id] || {};
-                                                    return (
-                                                        <div key={branch.id} className="p-4 bg-surface rounded-2xl border border-border-subtle shadow-sm transition-all hover:border-primary/40 hover:shadow-md space-y-3">
-                                                            {/* Branch Name Header */}
-                                                            <div className="flex items-center gap-2 border-b border-border-subtle/50 pb-2">
-                                                                <div className="size-2 rounded-full bg-primary/20 flex items-center justify-center">
-                                                                    <div className="size-1 rounded-full bg-primary" />
-                                                                </div>
-                                                                <span className="text-[10px] font-black text-text-main uppercase tracking-tighter">{branch.name}</span>
+                            {/* Branch Pricing Overrides */}
+                            {((formData.branchIds.length > ((formData.branchIds.includes('all') || formData.showOnAllBranches) ? 0 : 1)) || formData.showOnAllBranches) && !formData.isCustomizable && (
+                                <div className="space-y-4 bg-surface-lighter/50 p-4 rounded-3xl border border-border-subtle group/overrides animate-in fade-in slide-in-from-top-4 duration-500">
+                                    <div className="flex items-center justify-between">
+                                        <h4 className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none flex items-center gap-2">
+                                            <Zap className="size-3.5 text-primary" />
+                                            Location Based Price Adjustments
+                                        </h4>
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsBranchPricingOpen(!isBranchPricingOpen)}
+                                            className="p-1.5 rounded-lg bg-surface hover:bg-surface-light border border-border-subtle text-text-muted hover:text-primary transition-all cursor-pointer flex items-center justify-center shrink-0"
+                                            title={isBranchPricingOpen ? 'Collapse' : 'Expand Options'}
+                                        >
+                                            <ChevronDown className={`size-4 transition-transform duration-200 ${isBranchPricingOpen ? 'rotate-180 text-primary' : ''}`} />
+                                        </button>
+                                    </div>
+
+                                    {isBranchPricingOpen && (
+                                        <div className="grid grid-cols-1 gap-2.5 max-h-72 overflow-y-auto pr-1 thin-scrollbar mt-3 animate-in fade-in slide-in-from-top-2 duration-300">
+                                            {branches.filter(b => formData.showOnAllBranches || formData.branchIds.includes(b.id)).map(branch => {
+                                                const override = formData.branchOverrides[branch.id] || {};
+                                                return (
+                                                    <div key={branch.id} className="p-4 bg-surface rounded-2xl border border-border-subtle shadow-sm transition-all hover:border-primary/40 hover:shadow-md space-y-3">
+                                                        {/* Branch Name Header */}
+                                                        <div className="flex items-center gap-2 border-b border-border-subtle/50 pb-2">
+                                                            <div className="size-2 rounded-full bg-primary/20 flex items-center justify-center">
+                                                                <div className="size-1 rounded-full bg-primary" />
                                                             </div>
+                                                            <span className="text-[10px] font-black text-text-main uppercase tracking-tighter">{branch.name}</span>
+                                                        </div>
 
-                                                            {/* Override Inputs Side-by-Side */}
-                                                            <div className="grid grid-cols-2 gap-3">
-                                                                <div className="flex flex-col gap-1.5">
-                                                                    <label className="text-[8px] font-black text-primary uppercase tracking-widest ml-1">Override Price</label>
-                                                                    <input
-                                                                        type="number"
-                                                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-[11px] font-mono outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
-                                                                        placeholder={`Base: ${formData.price}`}
-                                                                        value={override.price ?? ''}
-                                                                        onChange={e => {
-                                                                            const val = e.target.value;
-                                                                            setFormData({
-                                                                                ...formData,
-                                                                                branchOverrides: {
-                                                                                    ...formData.branchOverrides,
-                                                                                    [branch.id]: { ...override, price: val === '' ? undefined : parseFloat(val) }
-                                                                                }
-                                                                            });
-                                                                        }}
-                                                                    />
-                                                                </div>
-                                                                <div className="flex flex-col gap-1.5">
-                                                                    <label className="text-[8px] font-black text-text-muted uppercase tracking-widest ml-1">Override Cost</label>
-                                                                    <input
-                                                                        type="number"
-                                                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-[11px] font-mono outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
-                                                                        placeholder={`Base: ${formData.costPrice}`}
-                                                                        value={override.costPrice ?? ''}
-                                                                        onChange={e => {
-                                                                            const val = e.target.value;
-                                                                            setFormData({
-                                                                                ...formData,
-                                                                                branchOverrides: {
-                                                                                    ...formData.branchOverrides,
-                                                                                    [branch.id]: { ...override, costPrice: val === '' ? undefined : parseFloat(val) }
-                                                                                }
-                                                                            });
-                                                                        }}
-                                                                    />
-                                                                </div>
+                                                        {/* Override Inputs Side-by-Side */}
+                                                        <div className="grid grid-cols-2 gap-3">
+                                                            <div className="flex flex-col gap-1.5">
+                                                                <label className="text-[8px] font-black text-primary uppercase tracking-widest ml-1">Override Price</label>
+                                                                <input
+                                                                    type="number"
+                                                                    className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-[11px] font-mono outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
+                                                                    placeholder={`Base: ${formData.price}`}
+                                                                    value={override.price ?? ''}
+                                                                    onChange={e => {
+                                                                        const val = e.target.value;
+                                                                        setFormData({
+                                                                            ...formData,
+                                                                            branchOverrides: {
+                                                                                ...formData.branchOverrides,
+                                                                                [branch.id]: { ...override, price: val === '' ? undefined : parseFloat(val) }
+                                                                            }
+                                                                        });
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                            <div className="flex flex-col gap-1.5">
+                                                                <label className="text-[8px] font-black text-text-muted uppercase tracking-widest ml-1">Override Cost</label>
+                                                                <input
+                                                                    type="number"
+                                                                    className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-[11px] font-mono outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
+                                                                    placeholder={`Base: ${formData.costPrice}`}
+                                                                    value={override.costPrice ?? ''}
+                                                                    onChange={e => {
+                                                                        const val = e.target.value;
+                                                                        setFormData({
+                                                                            ...formData,
+                                                                            branchOverrides: {
+                                                                                ...formData.branchOverrides,
+                                                                                [branch.id]: { ...override, costPrice: val === '' ? undefined : parseFloat(val) }
+                                                                            }
+                                                                        });
+                                                                    }}
+                                                                />
                                                             </div>
                                                         </div>
+                                                    </div>
                                                 );
                                             })}
                                         </div>
@@ -1675,7 +1707,9 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                 </div>
                             )}
 
-                                <div className="space-y-2">
+                            {/* Category & Company Grid */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="space-y-1.5">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Category</label>
                                     <SearchableSelect
                                         options={[
@@ -1690,7 +1724,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                     />
                                 </div>
 
-                                <div className="space-y-2">
+                                <div className="space-y-1.5">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Company</label>
                                     <SearchableSelect
                                         options={[
@@ -1704,70 +1738,72 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                         createLabel="Create / Manage Companies"
                                     />
                                 </div>
+                            </div>
 
-                                <div className="space-y-2">
+                            {/* Business ID & Branch Selection */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                                <div className="space-y-1.5">
                                     <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Business ID</label>
                                     <input
-                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
+                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
                                         value={formData.businessId}
                                         onChange={e => setFormData({ ...formData, businessId: e.target.value })}
                                         placeholder="e.g. hafiz_sons"
                                     />
                                 </div>
-                                <div className="space-y-4 col-span-1 md:col-span-2">
-                                    {isSuperAdmin && (
-                                        <div className="flex items-center justify-between bg-surface-lighter p-3 rounded-xl border border-border-subtle">
-                                            <div className="flex flex-col gap-0.5">
-                                                <label className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none">Show on All Branches</label>
-                                                <p className="text-[9px] text-text-muted font-bold uppercase tracking-tighter">Will be visible at every location</p>
-                                            </div>
-                                            <label className="inline-flex items-center cursor-pointer">
+
+                                {isSuperAdmin && (
+                                    <div className="flex items-center justify-between bg-surface-lighter p-3 rounded-xl border border-border-subtle h-[46px]">
+                                        <div className="flex flex-col gap-0.5">
+                                            <label className="text-[10px] font-black text-text-main uppercase tracking-widest leading-none">Show on All Branches</label>
+                                            <p className="text-[8px] text-text-muted font-bold uppercase tracking-tighter">Visible everywhere</p>
+                                        </div>
+                                        <label className="inline-flex items-center cursor-pointer shrink-0">
+                                            <input
+                                                type="checkbox"
+                                                className="sr-only peer"
+                                                checked={formData.showOnAllBranches}
+                                                onChange={e => {
+                                                     const isGlobal = e.target.checked;
+                                                     setFormData(prev => ({
+                                                         ...prev,
+                                                         showOnAllBranches: isGlobal,
+                                                         branchIds: isGlobal ? ['all'] : prev.branchIds.filter((id: string) => id !== 'all')
+                                                     }));
+                                                 }}
+                                            />
+                                            <div className="relative w-8 h-4 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-primary"></div>
+                                        </label>
+                                    </div>
+                                )}
+                            </div>
+
+                            {(!formData.showOnAllBranches || !isSuperAdmin) && (
+                                <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
+                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1 text-primary">Target Branches</label>
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1 max-h-40 overflow-y-auto no-scrollbar p-1">
+                                        {branches.map(b => (
+                                            <label key={b.id} className={`flex items-center gap-2 p-3 bg-surface-lighter border rounded-xl cursor-pointer hover:border-primary/50 transition-all ${formData.branchIds.includes(b.id) ? 'border-primary bg-primary/5' : 'border-border-subtle'} `}>
                                                 <input
                                                     type="checkbox"
-                                                    className="sr-only peer"
-                                                    checked={formData.showOnAllBranches}
-                                                    onChange={e => {
-                                                         const isGlobal = e.target.checked;
-                                                         setFormData(prev => ({
-                                                             ...prev,
-                                                             showOnAllBranches: isGlobal,
-                                                             branchIds: isGlobal ? ['all'] : prev.branchIds.filter((id: string) => id !== 'all')
-                                                         }));
-                                                     }}
+                                                    className="sr-only"
+                                                    checked={formData.branchIds.includes(b.id)}
+                                                    onChange={(e) => {
+                                                        const newIds = e.target.checked
+                                                            ? [...formData.branchIds.filter(id => id !== 'all'), b.id]
+                                                            : formData.branchIds.filter(id => id !== b.id && id !== 'all');
+                                                        setFormData({ ...formData, branchIds: newIds });
+                                                    }}
                                                 />
-                                                <div className="relative w-9 h-5 bg-border-subtle peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                                                <div className={`size-3.5 rounded border flex items-center justify-center transition-all ${formData.branchIds.includes(b.id) ? 'bg-primary border-primary' : 'bg-surface border-border-subtle'} `}>
+                                                    {formData.branchIds.includes(b.id) && <X size={10} className="text-black rotate-45" />}
+                                                </div>
+                                                <span className="text-[10px] font-bold text-text-main uppercase tracking-tight line-clamp-1">{b.name}</span>
                                             </label>
-                                        </div>
-                                    )}
-
-                                    {(!formData.showOnAllBranches || !isSuperAdmin) && (
-                                        <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
-                                            <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1 text-primary">Target Branches</label>
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1 max-h-40 overflow-y-auto no-scrollbar p-1">
-                                                {branches.map(b => (
-                                                    <label key={b.id} className={`flex items-center gap-2 p-3 bg-surface-lighter border rounded-xl cursor-pointer hover:border-primary/50 transition-all ${formData.branchIds.includes(b.id) ? 'border-primary bg-primary/5' : 'border-border-subtle'} `}>
-                                                        <input
-                                                            type="checkbox"
-                                                            className="sr-only"
-                                                            checked={formData.branchIds.includes(b.id)}
-                                                            onChange={(e) => {
-                                                                const newIds = e.target.checked
-                                                                    ? [...formData.branchIds.filter(id => id !== 'all'), b.id]
-                                                                    : formData.branchIds.filter(id => id !== b.id && id !== 'all');
-                                                                setFormData({ ...formData, branchIds: newIds });
-                                                            }}
-                                                        />
-                                                        <div className={`size-3.5 rounded border flex items-center justify-center transition-all ${formData.branchIds.includes(b.id) ? 'bg-primary border-primary' : 'bg-surface border-border-subtle'} `}>
-                                                            {formData.branchIds.includes(b.id) && <X size={10} className="text-black rotate-45" />}
-                                                        </div>
-                                                        <span className="text-[10px] font-bold text-text-main uppercase tracking-tight line-clamp-1">{b.name}</span>
-                                                    </label>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
+                                        ))}
+                                    </div>
                                 </div>
-                            </div>
+                            )}                     </div>
 
                             <div className="space-y-2">
                                 <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Description</label>
@@ -2212,10 +2248,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                 >
                                                     <Trash2 className="w-4 h-4" />
                                                 </button>
-                                            </div>
-
-                                            {/* Bottom Row: Pricing, Profit, Inventory, Overrides */}
-                                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-3 border-t border-border-subtle/50 items-end">
+                                                             {/* Bottom Row: Pricing, Profit, Inventory, Overrides */}
+                                            <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 pt-3 border-t border-border-subtle/50 items-end">
                                                 <div className="relative flex flex-col gap-1">
                                                     <div className="flex justify-between items-center px-1">
                                                         <span className="text-[8px] font-bold text-text-muted uppercase">Sell Price</span>
@@ -2249,6 +2283,16 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                     </div>
                                                 </div>
                                                 <div className="relative flex flex-col gap-1">
+                                                    <span className="text-[8px] font-bold text-blue-400 uppercase px-1">Wholesale Rate</span>
+                                                    <input
+                                                        type="number"
+                                                        placeholder="0.00"
+                                                        className="w-full bg-surface border border-blue-500/30 rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-blue-500 outline-none font-mono"
+                                                        value={v.wholesalePrice || ''}
+                                                        onChange={e => updateVariant(v.id, 'wholesalePrice', parseFloat(e.target.value) || 0)}
+                                                    />
+                                                </div>
+                                                <div className="relative flex flex-col gap-1">
                                                     <span className="text-[8px] font-bold text-text-muted uppercase px-1">Cost Price</span>
                                                     <input
                                                         type="number"
@@ -2257,7 +2301,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                         value={v.costPrice || ''}
                                                         onChange={e => updateVariant(v.id, 'costPrice', parseFloat(e.target.value) || 0)}
                                                     />
-                                                </div>
+                                                </div>                                </div>
                                                 <div className="flex items-center justify-between sm:justify-center gap-2 bg-surface border border-border-subtle px-3 py-2 rounded-xl h-[38px]">
                                                     <span className="text-[8px] font-black text-text-muted uppercase tracking-wider">Profit</span>
                                                     <span className={`text-xs font-black ${(!v.isOpenPrice && (v.price - v.costPrice) >= 0) ? 'text-green-500' : 'text-red-500'} `}>

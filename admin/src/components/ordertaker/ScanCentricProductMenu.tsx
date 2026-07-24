@@ -7,12 +7,13 @@ import type { MenuItem } from './types';
 
 interface ScanCentricProductMenuProps {
     filteredItems: MenuItem[];
-    addToCart: (item: MenuItem, variant?: any, flavor?: any, quantity?: number, clearSearch?: boolean) => void;
+    addToCart: (item: MenuItem, variant?: any, flavor?: any, quantity?: number, clearSearch?: boolean, overridePrice?: number) => void;
     selectedPartner?: any | null;
     cart?: any[];
     updateQuantity?: (key: string, delta: number) => void;
     onOpenItemDiscountModal?: (cartItemKey: string) => void;
     canAddDiscount?: boolean;
+    onUpdateItemPriceMode?: (cartItemKey: string, mode: 'retail' | 'wholesale' | 'cost') => void;
 }
 
 const getCartItemKey = (i: any) => {
@@ -110,11 +111,13 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
     cart,
     updateQuantity,
     onOpenItemDiscountModal,
-    canAddDiscount
+    canAddDiscount,
+    onUpdateItemPriceMode
 }) => {
     const { features } = useConfig();
     const { searchQuery, setSearchQuery } = useSearch();
     const [highlightedIndex, setHighlightedIndex] = useState(0);
+    const [selectedRateModalItem, setSelectedRateModalItem] = useState<{ item: any; isCartItem?: boolean; cartItemKey?: string } | null>(null);
     const listContainerRef = useRef<HTMLDivElement>(null);
 
     // Focuses the main product search input
@@ -282,12 +285,15 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                 const isOutOfStock = isStockTracked && currentStock <= 0;
                                 const isLowStock = isStockTracked && currentStock > 0 && currentStock <= 10;
 
+                                const rPrice = selectedPartner && item.platformPrices && item.platformPrices[selectedPartner.name] ? Number(item.platformPrices[selectedPartner.name]) : item.price;
+                                const hasDiscount = Boolean(item.discountValue && Number(item.discountValue) > 0);
+
                                 return (
-                                    <button
+                                    <div
                                         key={item.id}
                                         data-highlighted={isHighlighted ? "true" : "false"}
                                         onClick={() => addToCart(item)}
-                                        className={`w-full grid grid-cols-[140px_1fr_140px_110px_90px] gap-4 items-center px-4 py-3 rounded-xl border text-left transition-all duration-150 cursor-pointer ${
+                                        className={`w-full grid grid-cols-[140px_1fr_140px_110px_90px] gap-4 items-center px-4 py-2.5 rounded-xl border text-left transition-all duration-150 cursor-pointer ${
                                             isHighlighted 
                                                 ? 'bg-primary/10 border-primary shadow-md shadow-primary/5 text-primary' 
                                                 : 'bg-surface border-border-subtle hover:bg-surface-lighter hover:border-border-hover text-text-main'
@@ -333,26 +339,35 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                             {detail.value}
                                         </div>
 
-                                        {/* Price */}
-                                        <div className="font-black text-sm text-right flex flex-col items-end shrink-0 justify-center">
+                                        {/* Price Cell - Clicking opens Rate Selection Modal */}
+                                        <div 
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (!item.isOpenPrice) {
+                                                    setSelectedRateModalItem({ item, isCartItem: false });
+                                                }
+                                            }}
+                                            className="font-black text-sm text-right flex flex-col items-end shrink-0 justify-center cursor-pointer group/price"
+                                            title="Click to select Rate Mode (Retail / Wholesale / Cost)"
+                                        >
                                             {item.isOpenPrice ? (
-                                                <span className="text-primary font-extrabold">Open Price</span>
+                                                <span className="text-primary font-extrabold text-xs">Open Price</span>
                                             ) : (
-                                                <>
-                                                    {item.discountValue && item.discountValue > 0 && (
-                                                        <span className="text-[10px] text-text-muted line-through font-mono leading-none mb-0.5">
-                                                            {formatPrice(selectedPartner && item.platformPrices && item.platformPrices[selectedPartner.name] ? Number(item.platformPrices[selectedPartner.name]) : item.price)}
+                                                <div className="py-0.5 px-1.5 rounded-lg hover:bg-surface-lighter transition-colors text-right">
+                                                    {hasDiscount && (
+                                                        <span className="text-[10px] text-text-muted line-through font-mono leading-none block mb-0.5">
+                                                            {formatPrice(rPrice)}
                                                         </span>
                                                     )}
-                                                    <span className={item.discountValue && item.discountValue > 0 ? 'text-primary font-extrabold' : ''}>
+                                                    <span className={`font-mono text-xs ${hasDiscount ? 'text-primary font-extrabold' : ''}`}>
                                                         {formatPrice(price)}
                                                     </span>
-                                                </>
+                                                </div>
                                             )}
                                         </div>
 
                                         {/* Action Badge */}
-                                        <div className="flex items-center justify-center">
+                                        <div className="flex items-center justify-center cursor-pointer" onClick={() => addToCart(item)}>
                                             {isHighlighted ? (
                                                 <span className="flex items-center gap-1 px-2 py-0.5 bg-primary border border-primary text-black text-[9px] font-extrabold rounded-md shadow animate-pulse">
                                                     <CornerDownLeft size={8} className="stroke-[3]" /> ENTER
@@ -371,7 +386,7 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                                 </span>
                                             )}
                                         </div>
-                                    </button>
+                                    </div>
                                 );
                             })}
                         </div>
@@ -490,9 +505,13 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                     </div>
 
                                     {/* Title & Customization Details */}
-                                    <div className="flex flex-col min-w-0">
+                                    <div 
+                                        onClick={() => setSelectedRateModalItem({ item, isCartItem: true, cartItemKey })}
+                                        className="flex flex-col min-w-0 cursor-pointer"
+                                        title="Click to select Rate Mode"
+                                    >
                                         <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="font-bold text-sm text-text-main truncate block uppercase">
+                                            <span className="font-bold text-sm text-text-main truncate block uppercase hover:text-primary transition-colors">
                                                 {item.title}
                                             </span>
                                             {(() => {
@@ -507,6 +526,13 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                                     </span>
                                                 );
                                             })()}
+                                            {item.priceMode && item.priceMode !== 'retail' && (
+                                                <span className={`px-1.5 py-0.5 text-[8px] font-black uppercase rounded ${
+                                                    item.priceMode === 'wholesale' ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30' : 'bg-purple-500/20 text-purple-400 border border-purple-500/30'
+                                                }`}>
+                                                    {item.priceMode === 'wholesale' ? 'WS Rate' : 'Cost Rate'}
+                                                </span>
+                                            )}
                                             {item.selectedVariant && (
                                                 <span className="px-1.5 py-0.5 text-[9px] font-extrabold bg-primary/10 border border-primary/20 text-primary rounded-md">
                                                     {item.selectedVariant.label}
@@ -541,16 +567,22 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                         )}
                                     </div>
 
-                                    {/* Unit Price */}
-                                    <div className="font-semibold text-sm text-right text-text-muted flex flex-col items-end justify-center shrink-0">
-                                        {hasItemDiscount && (
-                                            <span className="text-[10px] text-text-muted line-through font-mono leading-none mb-0.5">
-                                                {formatPrice(originalUnitPrice)}
+                                    {/* Unit Price Cell - Click opens Rate Modal */}
+                                    <div 
+                                        onClick={() => setSelectedRateModalItem({ item, isCartItem: true, cartItemKey })}
+                                        className="font-semibold text-sm text-right flex flex-col items-end justify-center shrink-0 cursor-pointer group/cartprice"
+                                        title="Click to change Rate Mode"
+                                    >
+                                        <div className="py-0.5 px-1.5 rounded-lg hover:bg-surface-lighter transition-colors text-right">
+                                            {hasItemDiscount && (
+                                                <span className="text-[10px] text-text-muted line-through font-mono leading-none block mb-0.5">
+                                                    {formatPrice(originalUnitPrice)}
+                                                </span>
+                                            )}
+                                            <span className="font-mono font-black text-primary text-sm leading-none">
+                                                {formatPrice(unitPrice)}
                                             </span>
-                                        )}
-                                        <span className={hasItemDiscount ? 'text-primary font-extrabold' : ''}>
-                                            {formatPrice(unitPrice)}
-                                        </span>
+                                        </div>
                                     </div>
 
                                     {/* Quantity Controls */}
@@ -601,10 +633,11 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                         )}
                                         <button
                                             onClick={() => updateQuantity && updateQuantity(cartItemKey, -item.quantity)}
-                                            className="px-2 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-500 text-[10px] font-black uppercase tracking-wider rounded-lg border border-red-500/20 hover:border-red-500/40 active:scale-95 cursor-pointer transition-all duration-150 flex items-center gap-1"
-                                            title="Remove Item"
+                                            className="px-2 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-lg border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white active:scale-95 cursor-pointer transition-all duration-150 flex items-center gap-1 bg-red-500/5"
+                                            title="Remove Item from Cart"
                                         >
-                                            <Trash2 size={12} /> <span className="hidden sm:inline">Remove</span>
+                                            <Trash2 size={10} />
+                                            <span className="hidden sm:inline">REMOVE</span>
                                         </button>
                                     </div>
                                 </div>
@@ -613,6 +646,120 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                     </div>
                 </div>
             ) : null}
+
+            {/* Rate Selection Fixed Overlay Modal */}
+            {selectedRateModalItem && (
+                <div 
+                    className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+                    onClick={() => setSelectedRateModalItem(null)}
+                >
+                    <div 
+                        className="bg-surface border border-border-subtle rounded-2xl max-w-xs w-full p-4 shadow-2xl space-y-3 relative animate-in zoom-in-95 duration-150 text-left"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between border-b border-border-subtle/50 pb-2">
+                            <div>
+                                <h4 className="text-xs font-black uppercase text-text-main truncate max-w-[200px]">
+                                    {selectedRateModalItem.item.title}
+                                </h4>
+                                <p className="text-[10px] text-text-muted">Select Rate Mode to Apply</p>
+                            </div>
+                            <button
+                                onClick={() => setSelectedRateModalItem(null)}
+                                className="size-6 rounded-lg bg-surface-lighter hover:bg-red-500/10 hover:text-red-500 flex items-center justify-center text-text-muted text-xs cursor-pointer transition-colors"
+                            >
+                                &times;
+                            </button>
+                        </div>
+
+                        {(() => {
+                            const targetItem = selectedRateModalItem.item;
+                            const rPrice = selectedPartner && targetItem.platformPrices && targetItem.platformPrices[selectedPartner.name] 
+                                ? Number(targetItem.platformPrices[selectedPartner.name]) 
+                                : targetItem.price;
+                            const wPrice = targetItem.wholesalePrice;
+                            const cPrice = targetItem.costPrice;
+                            const hasWholesale = Boolean(wPrice && Number(wPrice) > 0);
+                            const hasCost = Boolean(cPrice && Number(cPrice) > 0);
+                            const currentMode = targetItem.priceMode || 'retail';
+
+                            const handleApply = (selectedPrice: number, mode: 'retail' | 'wholesale' | 'cost') => {
+                                if (selectedRateModalItem.isCartItem && selectedRateModalItem.cartItemKey) {
+                                    onUpdateItemPriceMode?.(selectedRateModalItem.cartItemKey, mode);
+                                } else {
+                                    addToCart(targetItem, undefined, undefined, 1, true, selectedPrice);
+                                }
+                                setSelectedRateModalItem(null);
+                            };
+
+                            return (
+                                <div className="space-y-2">
+                                    {/* Retail Rate Option */}
+                                    <button
+                                        type="button"
+                                        onClick={() => handleApply(rPrice, 'retail')}
+                                        className={`w-full p-2.5 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
+                                            currentMode === 'retail'
+                                                ? 'bg-primary/10 border-primary text-primary shadow-sm font-bold'
+                                                : 'bg-surface-lighter/50 border-border-subtle hover:border-primary/40 text-text-main'
+                                        }`}
+                                    >
+                                        <div className="flex flex-col text-left">
+                                            <span className="text-[10px] font-black uppercase">Retail Rate</span>
+                                            <span className="text-[9px] text-text-muted">Standard price</span>
+                                        </div>
+                                        <span className="font-mono font-black text-sm">{formatPrice(rPrice)}</span>
+                                    </button>
+
+                                    {/* Wholesale Rate Option */}
+                                    <button
+                                        type="button"
+                                        disabled={!hasWholesale}
+                                        onClick={() => hasWholesale && handleApply(Number(wPrice), 'wholesale')}
+                                        className={`w-full p-2.5 rounded-xl border flex items-center justify-between transition-all ${
+                                            !hasWholesale
+                                                ? 'opacity-35 cursor-not-allowed border-border-subtle/40 bg-surface-lighter/20 text-text-muted/50'
+                                                : currentMode === 'wholesale'
+                                                    ? 'bg-blue-500/10 border-blue-500 text-blue-400 shadow-sm font-bold cursor-pointer'
+                                                    : 'bg-surface-lighter/50 border-border-subtle hover:border-blue-500/40 text-text-main cursor-pointer'
+                                        }`}
+                                    >
+                                        <div className="flex flex-col text-left">
+                                            <span className={`text-[10px] font-black uppercase ${hasWholesale ? 'text-blue-400' : 'text-text-muted/50'}`}>Wholesale Rate</span>
+                                            <span className="text-[9px] text-text-muted">Bulk price</span>
+                                        </div>
+                                        <span className={`font-mono font-black text-sm ${hasWholesale ? 'text-blue-400' : 'text-text-muted/40'}`}>
+                                            {hasWholesale ? formatPrice(Number(wPrice)) : '-'}
+                                        </span>
+                                    </button>
+
+                                    {/* Purchase Cost Rate Option */}
+                                    <button
+                                        type="button"
+                                        disabled={!hasCost}
+                                        onClick={() => hasCost && handleApply(Number(cPrice), 'cost')}
+                                        className={`w-full p-2.5 rounded-xl border flex items-center justify-between transition-all ${
+                                            !hasCost
+                                                ? 'opacity-35 cursor-not-allowed border-border-subtle/40 bg-surface-lighter/20 text-text-muted/50'
+                                                : currentMode === 'cost'
+                                                    ? 'bg-purple-500/10 border-purple-500 text-purple-400 shadow-sm font-bold cursor-pointer'
+                                                    : 'bg-surface-lighter/50 border-border-subtle hover:border-purple-500/40 text-text-main cursor-pointer'
+                                        }`}
+                                    >
+                                        <div className="flex flex-col text-left">
+                                            <span className={`text-[10px] font-black uppercase ${hasCost ? 'text-purple-400' : 'text-text-muted/50'}`}>Purchase Cost</span>
+                                            <span className="text-[9px] text-text-muted">Cost price</span>
+                                        </div>
+                                        <span className={`font-mono font-black text-sm ${hasCost ? 'text-purple-300' : 'text-text-muted/40'}`}>
+                                            {hasCost ? formatPrice(Number(cPrice)) : '-'}
+                                        </span>
+                                    </button>
+                                </div>
+                            );
+                        })()}
+                    </div>
+                </div>
+            )}
         </div>
     );
 });

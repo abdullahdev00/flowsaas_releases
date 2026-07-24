@@ -262,6 +262,7 @@ export default function OrderTaker() {
     };
 
     const [cart, setCart] = useState<CartItem[]>([]);
+    const [globalPriceMode, setGlobalPriceMode] = useState<'retail' | 'wholesale' | 'cost'>('retail');
     const [orderType, setOrderType] = useState<OrderType>('dine_in');
     const [tableNumber, setTableNumber] = useState('');
     const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
@@ -2030,6 +2031,67 @@ export default function OrderTaker() {
         }));
     }, [getCartItemKey]);
 
+    const handleApplyGlobalPriceMode = useCallback((mode: 'retail' | 'wholesale' | 'cost') => {
+        setGlobalPriceMode(mode);
+        setCart(prev => prev.map(item => {
+            const variant = item.selectedVariant;
+            const retailPrice = item.basePrice || item.originalPrice || item.menuPrice || item.price;
+            let targetPrice = retailPrice;
+
+            if (mode === 'wholesale') {
+                const ws = variant ? (variant.wholesalePrice || item.wholesalePrice || 0) : (item.wholesalePrice || 0);
+                targetPrice = ws > 0 ? ws : retailPrice;
+            } else if (mode === 'cost') {
+                const cost = variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0);
+                targetPrice = cost > 0 ? cost : retailPrice;
+            } else {
+                targetPrice = retailPrice;
+            }
+
+            return {
+                ...item,
+                price: targetPrice,
+                priceMode: mode
+            };
+        }));
+
+        const modeLabels = { retail: 'Retail Rate', wholesale: 'Wholesale Rate', cost: 'Cost Rate' };
+        addNotification({
+            title: 'Rate Mode Changed',
+            message: `Applied ${modeLabels[mode]} to all items in cart.`,
+            type: 'info'
+        });
+    }, [addNotification]);
+
+    const handleUpdateItemPriceMode = useCallback((cartItemKey: string, mode: 'retail' | 'wholesale' | 'cost') => {
+        setCart(prev => prev.map(item => {
+            if (getCartItemKey(item) !== cartItemKey) return item;
+
+            const variant = item.selectedVariant;
+            const retailPrice = item.basePrice || item.originalPrice || item.price;
+            let targetPrice = retailPrice;
+
+            if (mode === 'wholesale') {
+                const ws = variant ? (variant.wholesalePrice || item.wholesalePrice || 0) : (item.wholesalePrice || 0);
+                targetPrice = ws > 0 ? ws : retailPrice;
+            } else if (mode === 'cost') {
+                const cost = variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0);
+                targetPrice = cost > 0 ? cost : retailPrice;
+            } else {
+                targetPrice = retailPrice;
+            }
+
+            return {
+                ...item,
+                price: targetPrice,
+                originalPrice: targetPrice,
+                priceMode: mode,
+                cartDiscountValue: 0,
+                cartDiscountType: undefined
+            };
+        }));
+    }, [getCartItemKey]);
+
     const handleDealConfigComplete = useCallback((selections: any[]) => {
         if (!configuringDeal) return;
         
@@ -2257,15 +2319,37 @@ export default function OrderTaker() {
                 }
             }
 
+            let initialPrice = discountedPrice;
+            let initialPriceMode: 'retail' | 'wholesale' | 'cost' = 'retail';
+            if (overridePrice === undefined) {
+                if (globalPriceMode === 'wholesale') {
+                    const ws = variant ? (variant.wholesalePrice || item.wholesalePrice || 0) : (item.wholesalePrice || 0);
+                    if (ws > 0) {
+                        initialPrice = ws;
+                        initialPriceMode = 'wholesale';
+                    }
+                } else if (globalPriceMode === 'cost') {
+                    const cost = variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0);
+                    if (cost > 0) {
+                        initialPrice = cost;
+                        initialPriceMode = 'cost';
+                    }
+                }
+            }
+
+            const isNonRetail = overridePrice !== undefined || initialPriceMode !== 'retail';
             const newItem = {
                 ...item,
-                price: discountedPrice,
-                originalPrice: basePrice,
+                price: initialPrice,
+                originalPrice: isNonRetail ? initialPrice : basePrice,
+                retailPrice: basePrice,
                 basePrice: overridePrice !== undefined ? overridePrice : (variant ? variant.price : item.price),
+                wholesalePrice: variant ? (variant.wholesalePrice || item.wholesalePrice || 0) : (item.wholesalePrice || 0),
                 selectedVariant: variant,
                 selectedFlavor: flavor,
                 quantity: quantity,
-                costPrice: variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0)
+                costPrice: variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0),
+                priceMode: initialPriceMode
             } as CartItem;
             
             const key = getCartItemKey(newItem);
@@ -5125,6 +5209,7 @@ export default function OrderTaker() {
                                 if (item) setDiscountingCartItem({ key, item });
                             }}
                             canAddDiscount={canAddDiscount}
+                            onUpdateItemPriceMode={handleUpdateItemPriceMode}
                         />
                     ) : (
                         <ProductMenu
@@ -5209,6 +5294,9 @@ export default function OrderTaker() {
                             if (item) setDiscountingCartItem({ key, item });
                         }}
                         canAddDiscount={canAddDiscount}
+                        globalPriceMode={globalPriceMode}
+                        onApplyGlobalPriceMode={handleApplyGlobalPriceMode}
+                        onUpdateItemPriceMode={handleUpdateItemPriceMode}
                     />
                 </div>
             </div>
