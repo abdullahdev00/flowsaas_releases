@@ -44,7 +44,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             )}
 
             {/* Main Content Area */}
-            <div className={`flex-1 flex flex-col min-h-screen transition-all duration-300 print-reset ${isCollapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
+            <div className={`flex-1 min-w-0 flex flex-col min-h-screen transition-all duration-300 print-reset ${isCollapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
                 <div className="no-print sticky top-0 z-50">
                     <Header
                         onMenuClick={() => setIsMobileOpen(true)}
@@ -53,7 +53,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 </div>
 
                 {/* Content */}
-                <main className="flex-1 p-2 sm:p-4 md:p-8 lg:p-10 max-w-full w-full mx-auto overflow-x-hidden box-border">
+                <main className="flex-1 min-w-0 p-2 sm:p-4 md:p-8 lg:p-10 max-w-full w-full mx-auto overflow-x-hidden box-border">
                     {children}
                 </main>
 

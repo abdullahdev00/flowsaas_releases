@@ -91,5 +91,6 @@ export interface Branch {
         callerIdDetection?: boolean;
         lockProtocolMode?: boolean;
         mongoProtocolAllowed?: boolean;
+        excelQuickEdit?: boolean;
     };
 }

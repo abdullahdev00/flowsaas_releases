@@ -13,7 +13,9 @@ import {
     AlertCircle,
     Check,
     HelpCircle,
-    PlusCircle
+    PlusCircle,
+    Trash2,
+    Tag
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
@@ -38,7 +40,11 @@ export interface InventoryAddModalProps {
     onAddSuccess?: () => void;
 }
 
-type MatchKeyType = 'barcode' | 'title' | 'id';
+export interface MatchRule {
+    id: string;
+    targetField: 'barcode' | 'title' | 'model' | 'category' | 'id';
+    fileColumn: string;
+}
 
 export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: InventoryAddModalProps) {
     const { activeBranchId, businessId, isFirebaseLegacy, user } = useAuth();
@@ -55,10 +61,15 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
     const [rawRows, setRawRows] = useState<Record<string, any>[]>([]);
     const [parsingError, setParsingError] = useState<string | null>(null);
 
-    // Key & Column Mappings
-    const [matchKeyType, setMatchKeyType] = useState<MatchKeyType>('barcode');
-    const [matchKeyFileColumn, setMatchKeyFileColumn] = useState<string>('');
+    // Dynamic Multi-Column Match Rules
+    const [matchRules, setMatchRules] = useState<MatchRule[]>([
+        { id: 'rule-1', targetField: 'title', fileColumn: '' }
+    ]);
+
+    // Quantity & Attributes Mappings
     const [quantityFileColumn, setQuantityFileColumn] = useState<string>('');
+    const [retailPriceFileColumn, setRetailPriceFileColumn] = useState<string>('');
+    const [wholesalePriceFileColumn, setWholesalePriceFileColumn] = useState<string>('');
     const [costPriceFileColumn, setCostPriceFileColumn] = useState<string>('');
     const [batchFileColumn, setBatchFileColumn] = useState<string>('');
     const [expiryFileColumn, setExpiryFileColumn] = useState<string>('');
@@ -80,9 +91,10 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
         setRawHeaders([]);
         setRawRows([]);
         setParsingError(null);
-        setMatchKeyType('barcode');
-        setMatchKeyFileColumn('');
+        setMatchRules([{ id: 'rule-1', targetField: 'title', fileColumn: '' }]);
         setQuantityFileColumn('');
+        setRetailPriceFileColumn('');
+        setWholesalePriceFileColumn('');
         setCostPriceFileColumn('');
         setBatchFileColumn('');
         setExpiryFileColumn('');
@@ -95,10 +107,68 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
         if (fileInputRef.current) fileInputRef.current.value = '';
     };
 
+    // --- FIELD MATCH CHECKER ---
+    const normalizeStr = (s: any): string => {
+        return String(s || '').trim().toLowerCase();
+    };
+
+    const normalizeCompact = (s: any): string => {
+        return String(s || '').replace(/[\s\-_/()]/g, '').toLowerCase();
+    };
+
+    const checkFieldMatch = (product: any, targetField: MatchRule['targetField'], fileVal: string): boolean => {
+        const cleanVal = normalizeStr(fileVal);
+        if (!cleanVal) return true;
+
+        const compactVal = normalizeCompact(fileVal);
+
+        if (targetField === 'barcode') {
+            const barcodeMatch = product.barcode && (normalizeStr(product.barcode) === cleanVal || normalizeCompact(product.barcode) === compactVal);
+            const barcodesArrayMatch = product.barcodes && Array.isArray(product.barcodes) && product.barcodes.some((bc: any) => normalizeStr(bc) === cleanVal || normalizeCompact(bc) === compactVal);
+            const qrcodeMatch = product.qrcode && (normalizeStr(product.qrcode) === cleanVal || normalizeCompact(product.qrcode) === compactVal);
+            return Boolean(barcodeMatch || barcodesArrayMatch || qrcodeMatch);
+        }
+
+        if (targetField === 'title') {
+            const titleMatch = product.title && (normalizeStr(product.title) === cleanVal || normalizeCompact(product.title) === compactVal);
+            const descMatch = product.description && (normalizeStr(product.description) === cleanVal || normalizeCompact(product.description) === compactVal);
+            const nameMatch = product.name && (normalizeStr(product.name) === cleanVal || normalizeCompact(product.name) === compactVal);
+            const urduMatch = product.urduTitle && (normalizeStr(product.urduTitle) === cleanVal || normalizeCompact(product.urduTitle) === compactVal);
+            return Boolean(titleMatch || descMatch || nameMatch || urduMatch);
+        }
+
+        if (targetField === 'model') {
+            const modelStrMatch = product.model && (normalizeStr(product.model) === cleanVal || normalizeCompact(product.model) === compactVal);
+            const modelsArrayMatch = product.models && Array.isArray(product.models) && product.models.some((m: any) => normalizeStr(m) === cleanVal || normalizeCompact(m) === compactVal);
+            const formulaStrMatch = product.formula && (normalizeStr(product.formula) === cleanVal || normalizeCompact(product.formula) === compactVal);
+            const formulasArrayMatch = product.formulas && Array.isArray(product.formulas) && product.formulas.some((f: any) => normalizeStr(f) === cleanVal || normalizeCompact(f) === compactVal);
+            const modelNumMatch = product.modelNumber && (normalizeStr(product.modelNumber) === cleanVal || normalizeCompact(product.modelNumber) === compactVal);
+            const subtitleMatch = product.subtitle && (normalizeStr(product.subtitle) === cleanVal || normalizeCompact(product.subtitle) === compactVal);
+
+            return Boolean(modelStrMatch || modelsArrayMatch || formulaStrMatch || formulasArrayMatch || modelNumMatch || subtitleMatch);
+        }
+
+        if (targetField === 'category') {
+            const catMatch = product.category && (normalizeStr(product.category) === cleanVal || normalizeCompact(product.category) === compactVal);
+            const vendorMatch = product.vendor && (normalizeStr(product.vendor) === cleanVal || normalizeCompact(product.vendor) === compactVal);
+            return Boolean(catMatch || vendorMatch);
+        }
+
+        if (targetField === 'id') {
+            return Boolean(normalizeStr(product.id) === cleanVal);
+        }
+
+        return false;
+    };
+
     // --- AUTO DETECT COLUMNS ---
     const autoDetectColumns = (headers: string[]) => {
-        let matchCol = '';
+        let matchColBarcode = '';
+        let matchColTitle = '';
+        let matchColModel = '';
         let qtyCol = '';
+        let retailCol = '';
+        let wholesaleCol = '';
         let costCol = '';
         let batchCol = '';
         let expCol = '';
@@ -106,21 +176,29 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
         headers.forEach(header => {
             const clean = header.toLowerCase().trim();
 
-            if (!matchCol) {
-                if (['barcode', 'bar code', 'sku', 'code', 'b.code', 'upc'].includes(clean)) {
-                    setMatchKeyType('barcode');
-                    matchCol = header;
-                } else if (['item description', 'description', 'title', 'item name', 'product name', 'name'].includes(clean)) {
-                    matchCol = header;
-                    setMatchKeyType('title');
-                }
+            if (!matchColBarcode && ['barcode', 'bar code', 'sku', 'code', 'b.code', 'upc'].includes(clean)) {
+                matchColBarcode = header;
+            }
+            if (!matchColTitle && ['item description', 'description', 'title', 'item name', 'product name', 'name'].includes(clean)) {
+                matchColTitle = header;
+            }
+            if (!matchColModel && ['model', 'formula', 'model no', 'model number', 'subtitle'].includes(clean)) {
+                matchColModel = header;
             }
 
             if (!qtyCol && ['qty', 'quantity', 'stock', 'c.q', 'cq', 'add qty', 'count', 'units'].some(alias => clean.includes(alias))) {
                 qtyCol = header;
             }
 
-            if (!costCol && ['cost price', 'cost', 'purchase price', 'buying price', 'cost rate', 'p.price'].some(alias => clean.includes(alias))) {
+            if (!retailCol && ['retail price', 'selling price', 'sale price', 'retail rate', 'retail', 'r.price', 'r.rate', 'price', 'rate'].some(alias => clean.includes(alias))) {
+                retailCol = header;
+            }
+
+            if (!wholesaleCol && ['wholesale price', 'wholesale rate', 'ws price', 'w.price', 'thok rate', 'thok price', 'w.rate'].some(alias => clean.includes(alias))) {
+                wholesaleCol = header;
+            }
+
+            if (!costCol && ['cost price', 'cost', 'purchase price', 'buying price', 'cost rate', 'p.price', 'c.price', 'trade price', 'tp'].some(alias => clean.includes(alias))) {
                 costCol = header;
             }
 
@@ -133,8 +211,19 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
             }
         });
 
-        setMatchKeyFileColumn(matchCol || headers[0] || '');
+        const detectedRules: MatchRule[] = [];
+        if (matchColBarcode) detectedRules.push({ id: `rule-${Date.now()}-1`, targetField: 'barcode', fileColumn: matchColBarcode });
+        if (matchColTitle) detectedRules.push({ id: `rule-${Date.now()}-2`, targetField: 'title', fileColumn: matchColTitle });
+        if (matchColModel) detectedRules.push({ id: `rule-${Date.now()}-3`, targetField: 'model', fileColumn: matchColModel });
+
+        if (detectedRules.length === 0) {
+            detectedRules.push({ id: 'rule-1', targetField: 'title', fileColumn: headers[0] || '' });
+        }
+
+        setMatchRules(detectedRules);
         setQuantityFileColumn(qtyCol || headers[1] || headers[0] || '');
+        setRetailPriceFileColumn(retailCol);
+        setWholesalePriceFileColumn(wholesaleCol);
         setCostPriceFileColumn(costCol);
         setBatchFileColumn(batchCol);
         setExpiryFileColumn(expCol);
@@ -199,52 +288,60 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
         }
     };
 
-    // --- COMPUTE INCREMENTAL STOCK CALCULATIONS ---
+    // --- COMPUTE INCREMENTAL STOCK & PRICES ---
     const parsedMatchedItems = useMemo(() => {
-        if (!matchKeyFileColumn || !quantityFileColumn || rawRows.length === 0) return [];
+        if (matchRules.length === 0 || !quantityFileColumn || rawRows.length === 0) return [];
+
+        const activeRules = matchRules.filter(r => r.fileColumn.trim() !== '');
 
         return rawRows.map((row, index) => {
-            const keyValue = String(row[matchKeyFileColumn] || '').trim();
             const rawQtyVal = row[quantityFileColumn];
             const addedQty = parseFloat(String(rawQtyVal || '0').replace(/[^0-9.]/g, '')) || 0;
 
             let matchedDbItem: any = null;
 
-            if (keyValue) {
-                const cleanKeyLower = keyValue.toLowerCase();
-                if (matchKeyType === 'barcode') {
-                    matchedDbItem = dbProducts.find(p => 
-                        (p.barcode && String(p.barcode).trim().toLowerCase() === cleanKeyLower) ||
-                        (p.barcodes && Array.isArray(p.barcodes) && p.barcodes.some((bc: string) => String(bc).trim().toLowerCase() === cleanKeyLower))
-                    );
-                } else if (matchKeyType === 'title') {
-                    matchedDbItem = dbProducts.find(p => 
-                        (p.title && String(p.title).trim().toLowerCase() === cleanKeyLower) ||
-                        (p.description && String(p.description).trim().toLowerCase() === cleanKeyLower)
-                    );
-                } else if (matchKeyType === 'id') {
-                    matchedDbItem = dbProducts.find(p => String(p.id).trim().toLowerCase() === cleanKeyLower);
-                }
+            if (activeRules.length > 0) {
+                matchedDbItem = dbProducts.find(product => {
+                    const rulesWithVal = activeRules.filter(r => normalizeStr(row[r.fileColumn]) !== '');
+                    if (rulesWithVal.length === 0) return false;
+
+                    return rulesWithVal.every(rule => {
+                        const rowVal = String(row[rule.fileColumn] || '');
+                        return checkFieldMatch(product, rule.targetField, rowVal);
+                    });
+                });
             }
 
             const currentStock = matchedDbItem ? (matchedDbItem.inventoryConfig?.currentStock ?? 0) : 0;
             const newTotalStock = currentStock + addedQty;
 
-            // Optional extra fields
-            const newCostPrice = costPriceFileColumn && row[costPriceFileColumn] !== undefined
+            // Optional Prices
+            const newRetailPrice = retailPriceFileColumn && row[retailPriceFileColumn] !== undefined && String(row[retailPriceFileColumn]).trim() !== ''
+                ? parseFloat(String(row[retailPriceFileColumn]).replace(/[^0-9.]/g, ''))
+                : undefined;
+
+            const newWholesalePrice = wholesalePriceFileColumn && row[wholesalePriceFileColumn] !== undefined && String(row[wholesalePriceFileColumn]).trim() !== ''
+                ? parseFloat(String(row[wholesalePriceFileColumn]).replace(/[^0-9.]/g, ''))
+                : undefined;
+
+            const newCostPrice = costPriceFileColumn && row[costPriceFileColumn] !== undefined && String(row[costPriceFileColumn]).trim() !== ''
                 ? parseFloat(String(row[costPriceFileColumn]).replace(/[^0-9.]/g, ''))
                 : undefined;
 
             const batchNo = batchFileColumn ? String(row[batchFileColumn] || '').trim() : undefined;
             const expiryDate = expiryFileColumn ? String(row[expiryFileColumn] || '').trim() : undefined;
 
+            const primaryMatchVal = activeRules.map(r => String(row[r.fileColumn] || '')).filter(Boolean).join(' | ');
+
             return {
                 rowIndex: index,
                 rawRow: row,
-                keyValue,
+                keyValue: primaryMatchVal,
                 addedQty,
                 currentStock,
                 newTotalStock,
+                newRetailPrice: !isNaN(newRetailPrice as number) ? newRetailPrice : undefined,
+                newWholesalePrice: !isNaN(newWholesalePrice as number) ? newWholesalePrice : undefined,
                 newCostPrice: !isNaN(newCostPrice as number) ? newCostPrice : undefined,
                 batchNo,
                 expiryDate,
@@ -254,7 +351,7 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                 isExcluded: excludedRowIndices.has(index)
             };
         });
-    }, [rawRows, matchKeyFileColumn, quantityFileColumn, matchKeyType, costPriceFileColumn, batchFileColumn, expiryFileColumn, dbProducts, excludedRowIndices]);
+    }, [rawRows, matchRules, quantityFileColumn, retailPriceFileColumn, wholesalePriceFileColumn, costPriceFileColumn, batchFileColumn, expiryFileColumn, dbProducts, excludedRowIndices]);
 
     const matchedCount = parsedMatchedItems.filter(i => i.isMatched).length;
     const validAdditionsCount = parsedMatchedItems.filter(i => i.isMatched && i.isValidAddition && !i.isExcluded).length;
@@ -313,6 +410,13 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                     }
                 };
 
+                // Prices update
+                if (item.newRetailPrice !== undefined && item.newRetailPrice > 0) {
+                    updatesPayload.price = item.newRetailPrice;
+                }
+                if (item.newWholesalePrice !== undefined && item.newWholesalePrice > 0) {
+                    updatesPayload.wholesalePrice = item.newWholesalePrice;
+                }
                 if (item.newCostPrice !== undefined && item.newCostPrice > 0) {
                     updatesPayload.costPrice = item.newCostPrice;
                 }
@@ -431,7 +535,7 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                                 </span>
                             </h2>
                             <p className="text-xs text-text-muted">
-                                Add stock quantities from file onto current inventory levels with automatic transaction logging
+                                Add stock quantities & update prices (Retail, Wholesale, Cost) from file onto current inventory levels
                             </p>
                         </div>
                     </div>
@@ -511,8 +615,10 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                                     How Stock Addition Works:
                                 </div>
                                 <p className="text-text-muted leading-relaxed">
-                                    • Upload stock file with item barcodes & quantities.<br />
-                                    • Uploaded Qty will be <strong>ADDED to existing physical stock</strong> (e.g., Stock 10 + File 15 = Total 25).<br />
+                                    • Upload stock file with item names, barcodes, models, or categories.<br />
+                                    • Multi-column filters allow exact product matching even without barcodes.<br />
+                                    • Uploaded Qty will be <strong>ADDED to existing physical stock</strong>.<br />
+                                    • Option to update <strong>Retail Price, Wholesale Rate, and Purchase Cost</strong>.<br />
                                     • Every addition automatically creates an audit transaction log in <strong>Inventory History</strong>.
                                 </p>
                             </div>
@@ -524,52 +630,21 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                         <div className="space-y-6">
                             {/* Match Key & Stock Qty Selectors */}
                             <div className="p-5 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl space-y-4">
-                                <div className="flex items-center gap-2">
-                                    <Database className="w-5 h-5 text-emerald-400" />
-                                    <h3 className="text-sm font-bold text-text-main uppercase tracking-wider">
-                                        1. Item Match Key & Addition Quantity
-                                    </h3>
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                    <div>
-                                        <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted block mb-1">
-                                            Match Item By:
-                                        </label>
-                                        <select
-                                            value={matchKeyType}
-                                            onChange={(e) => setMatchKeyType(e.target.value as MatchKeyType)}
-                                            className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 px-3 text-xs font-bold text-text-main outline-none focus:border-emerald-500 cursor-pointer"
-                                        >
-                                            <option value="barcode">Barcode / SKU / Code</option>
-                                            <option value="title">Item Name / Title</option>
-                                            <option value="id">Product ID</option>
-                                        </select>
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                        <Database className="w-5 h-5 text-emerald-400" />
+                                        <h3 className="text-sm font-bold text-text-main uppercase tracking-wider">
+                                            1. Multi-Column Item Matching & Stock Quantity
+                                        </h3>
                                     </div>
-
-                                    <div>
-                                        <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted block mb-1">
-                                            File Column (Match Key):
-                                        </label>
-                                        <select
-                                            value={matchKeyFileColumn}
-                                            onChange={(e) => setMatchKeyFileColumn(e.target.value)}
-                                            className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 px-3 text-xs font-bold text-text-main outline-none focus:border-emerald-500 cursor-pointer"
-                                        >
-                                            {rawHeaders.map((hdr) => (
-                                                <option key={hdr} value={hdr}>{hdr}</option>
-                                            ))}
-                                        </select>
-                                    </div>
-
-                                    <div>
+                                    <div className="w-full sm:w-64">
                                         <label className="text-[10px] font-bold uppercase tracking-widest text-emerald-400 block mb-1">
                                             Stock Quantity to ADD (+):
                                         </label>
                                         <select
                                             value={quantityFileColumn}
                                             onChange={(e) => setQuantityFileColumn(e.target.value)}
-                                            className="w-full bg-surface border border-emerald-500/50 rounded-xl py-2.5 px-3 text-xs font-bold text-emerald-400 outline-none focus:border-emerald-500 cursor-pointer"
+                                            className="w-full bg-surface border border-emerald-500/50 rounded-xl py-2 px-3 text-xs font-bold text-emerald-400 outline-none focus:border-emerald-500 cursor-pointer"
                                         >
                                             {rawHeaders.map((hdr) => (
                                                 <option key={hdr} value={hdr}>{hdr}</option>
@@ -577,17 +652,121 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                                         </select>
                                     </div>
                                 </div>
+
+                                <div className="space-y-3 pt-2">
+                                    <p className="text-xs text-text-muted">
+                                        Add multiple match rules so products match exactly (e.g. Title = Column 1 AND Model = Column 2):
+                                    </p>
+
+                                    {matchRules.map((rule, idx) => (
+                                        <div key={rule.id} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 bg-surface border border-border-subtle p-3 rounded-xl">
+                                            <div className="flex-1">
+                                                <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted block mb-1">
+                                                    Match Rule #{idx + 1} - Item Attribute:
+                                                </label>
+                                                <select
+                                                    value={rule.targetField}
+                                                    onChange={(e) => {
+                                                        const newField = e.target.value as MatchRule['targetField'];
+                                                        setMatchRules(prev => prev.map(r => r.id === rule.id ? { ...r, targetField: newField } : r));
+                                                    }}
+                                                    className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-xs font-bold text-text-main outline-none focus:border-emerald-500 cursor-pointer"
+                                                >
+                                                    <option value="title">Item Name / Title</option>
+                                                    <option value="barcode">Barcode / SKU / Code</option>
+                                                    <option value="model">Model / Subtitle / Formula</option>
+                                                    <option value="category">Category / Vendor</option>
+                                                    <option value="id">Product ID</option>
+                                                </select>
+                                            </div>
+
+                                            <div className="flex-1">
+                                                <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted block mb-1">
+                                                    File Column (Match Key):
+                                                </label>
+                                                <select
+                                                    value={rule.fileColumn}
+                                                    onChange={(e) => {
+                                                        const newCol = e.target.value;
+                                                        setMatchRules(prev => prev.map(r => r.id === rule.id ? { ...r, fileColumn: newCol } : r));
+                                                    }}
+                                                    className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2 px-3 text-xs font-bold text-text-main outline-none focus:border-emerald-500 cursor-pointer"
+                                                >
+                                                    <option value="">-- Select File Column --</option>
+                                                    {rawHeaders.map((hdr) => (
+                                                        <option key={hdr} value={hdr}>{hdr}</option>
+                                                    ))}
+                                                </select>
+                                            </div>
+
+                                            {matchRules.length > 1 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setMatchRules(prev => prev.filter(r => r.id !== rule.id))}
+                                                    className="self-end sm:self-center p-2.5 rounded-xl text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/20 transition-all cursor-pointer"
+                                                    title="Remove match condition"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            )}
+                                        </div>
+                                    ))}
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setMatchRules(prev => [...prev, { id: `rule-${Date.now()}`, targetField: 'model', fileColumn: '' }])}
+                                        className="px-4 py-2 rounded-xl bg-surface border border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10 text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer w-fit"
+                                    >
+                                        <PlusCircle className="w-4 h-4" />
+                                        Add Match Rule (Filter)
+                                    </button>
+                                </div>
                             </div>
 
-                            {/* Optional Extra Fields */}
-                            <div className="p-4 bg-surface-lighter rounded-2xl border border-border-subtle space-y-3">
+                            {/* Optional Extra & Pricing Fields */}
+                            <div className="p-4 bg-surface-lighter rounded-2xl border border-border-subtle space-y-4">
                                 <h4 className="text-xs font-bold uppercase tracking-wider text-text-main flex items-center gap-2">
                                     <Sliders className="w-4 h-4 text-emerald-400" />
-                                    2. Optional Attributes (Cost Price / Batch / Expiry)
+                                    2. Optional Attributes & Price Updates (Retail / Wholesale / Cost)
                                 </h4>
+
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                     <div>
-                                        <label className="text-[9px] font-bold uppercase text-text-muted block mb-1">Cost Price Column</label>
+                                        <label className="text-[9px] font-bold uppercase text-emerald-400 block mb-1">
+                                            Retail / Sale Price Column
+                                        </label>
+                                        <select
+                                            value={retailPriceFileColumn}
+                                            onChange={(e) => setRetailPriceFileColumn(e.target.value)}
+                                            className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-2.5 text-xs text-text-main outline-none cursor-pointer"
+                                        >
+                                            <option value="">-- None / Skip --</option>
+                                            {rawHeaders.map((hdr) => (
+                                                <option key={hdr} value={hdr}>{hdr}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="text-[9px] font-bold uppercase text-blue-400 block mb-1">
+                                            Wholesale Rate Column
+                                        </label>
+                                        <select
+                                            value={wholesalePriceFileColumn}
+                                            onChange={(e) => setWholesalePriceFileColumn(e.target.value)}
+                                            className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-2.5 text-xs text-text-main outline-none cursor-pointer"
+                                        >
+                                            <option value="">-- None / Skip --</option>
+                                            {rawHeaders.map((hdr) => (
+                                                <option key={hdr} value={hdr}>{hdr}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="text-[9px] font-bold uppercase text-amber-400 block mb-1">
+                                            Purchase / Cost Price Column
+                                        </label>
                                         <select
                                             value={costPriceFileColumn}
                                             onChange={(e) => setCostPriceFileColumn(e.target.value)}
@@ -699,18 +878,19 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                                 <table className="w-full text-left text-xs">
                                     <thead className="bg-surface-light border-b border-border-subtle text-[10px] font-bold uppercase tracking-wider text-text-muted sticky top-0 z-10">
                                         <tr>
-                                            <th className="py-3 px-4">Match Key</th>
+                                            <th className="py-3 px-4">Match Criteria</th>
                                             <th className="py-3 px-4">Matched DB Item</th>
                                             <th className="py-3 px-3 text-center">Current</th>
                                             <th className="py-3 px-3 text-center">Add</th>
                                             <th className="py-3 px-3 text-center">Total</th>
+                                            <th className="py-3 px-4 text-center">Price Updates</th>
                                             <th className="py-3 px-4 text-right">Status</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-border-subtle/50">
                                         {filteredPreviewItems.map((item) => (
                                             <tr key={item.rowIndex} className={`hover:bg-surface-lighter ${!item.isMatched ? 'bg-amber-500/5' : item.isValidAddition ? 'bg-emerald-500/5' : ''}`}>
-                                                <td className="py-2.5 px-4 font-mono font-bold text-text-main">
+                                                <td className="py-2.5 px-4 font-mono font-bold text-text-main text-[11px]">
                                                     {item.keyValue || <span className="italic opacity-40">missing</span>}
                                                 </td>
 
@@ -735,6 +915,31 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
 
                                                 <td className="py-2.5 px-3 text-center font-mono font-black text-text-main text-xs">
                                                     {item.isMatched ? item.newTotalStock.toLocaleString() : '—'}
+                                                </td>
+
+                                                <td className="py-2.5 px-4 text-center font-mono text-[10px]">
+                                                    {item.isMatched ? (
+                                                        <div className="space-y-0.5">
+                                                            {item.newRetailPrice !== undefined && (
+                                                                <div className="text-emerald-400">
+                                                                    Retail: {item.matchedDbItem.price || 0} → <strong>{item.newRetailPrice}</strong>
+                                                                </div>
+                                                            )}
+                                                            {item.newWholesalePrice !== undefined && (
+                                                                <div className="text-blue-400">
+                                                                    WS: {item.matchedDbItem.wholesalePrice || 0} → <strong>{item.newWholesalePrice}</strong>
+                                                                </div>
+                                                            )}
+                                                            {item.newCostPrice !== undefined && (
+                                                                <div className="text-amber-400">
+                                                                    Cost: {item.matchedDbItem.costPrice || 0} → <strong>{item.newCostPrice}</strong>
+                                                                </div>
+                                                            )}
+                                                            {item.newRetailPrice === undefined && item.newWholesalePrice === undefined && item.newCostPrice === undefined && (
+                                                                <span className="text-text-muted opacity-50">—</span>
+                                                            )}
+                                                        </div>
+                                                    ) : '—'}
                                                 </td>
 
                                                 <td className="py-2.5 px-4 text-right">
@@ -794,7 +999,7 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                                             <div>Failed: <strong className="text-red-400">{executionResult.failed}</strong></div>
                                         )}
                                         <div className="pt-2 text-[10px] text-emerald-400 font-bold uppercase tracking-wider">
-                                            ✓ Inventory Transaction Logs recorded in history
+                                            ✓ Inventory Transaction Logs & Prices updated
                                         </div>
                                     </div>
                                 </div>

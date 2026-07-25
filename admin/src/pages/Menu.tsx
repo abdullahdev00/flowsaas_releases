@@ -13,6 +13,7 @@ import { UtensilsCrossed } from 'lucide-react';
 import MenuStats from '../components/menu/MenuStats';
 import MenuFilters from '../components/menu/MenuFilters';
 import MenuItemCard from '../components/menu/MenuItemCard';
+import MenuSheetView from '../components/menu/MenuSheetView';
 import MenuModal from '../components/menu/MenuModal';
 import CategoryModal from '../components/menu/CategoryModal';
 import CompanyManagementModal from '../components/menu/CompanyManagementModal';
@@ -31,6 +32,8 @@ import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
 interface MenuItem {
     id: string;
     title: string;
+    titleUrdu?: string;
+    nameUrdu?: string;
     description: string;
     price: number;
     wholesalePrice?: number;
@@ -109,7 +112,7 @@ export default function Menu() {
         };
     }, []);
 
-    const [layout, setLayout] = useState<'grid' | 'table'>('grid');
+    const [layout, setLayout] = useState<'grid' | 'table' | 'sheet'>('grid');
     const loading = storeLoading;
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [advancedFilter, setAdvancedFilter] = useState<'all' | 'low_stock' | 'near_expiry' | 'expired'>('all');
@@ -656,6 +659,63 @@ export default function Menu() {
         setIsModalOpen(true);
     };
 
+    const handleBatchUpdateProducts = async (updatesMap: Record<string, Partial<MenuItem>>) => {
+        const itemIds = Object.keys(updatesMap);
+        if (itemIds.length === 0) return;
+
+        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
+
+        // 1. Optimistic Store Update
+        const currentProducts = useMenuStore.getState().products;
+        const updatedProducts = currentProducts.map(p => {
+            if (!updatesMap[p.id]) return p;
+            const itemUpdates = updatesMap[p.id];
+            return {
+                ...p,
+                ...itemUpdates,
+                inventoryConfig: itemUpdates.inventoryConfig
+                    ? { ...(p.inventoryConfig || {}), ...itemUpdates.inventoryConfig }
+                    : p.inventoryConfig
+            };
+        });
+        useMenuStore.setState({ products: updatedProducts });
+
+        // 2. Persist batch to DB
+        if (isSqliteLocalEnabled) {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+
+            for (const id of itemIds) {
+                const itemUpdates = updatesMap[id];
+                const rows = await sqliteService.query('SELECT data FROM products WHERE id = ?', [id]);
+                if (rows.length > 0) {
+                    const productData = { ...JSON.parse(rows[0].data), ...itemUpdates, updatedAt: new Date().toISOString() };
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            await updateDoc(doc(db, 'products', id), itemUpdates);
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Menu Batch Edit Sync] Firestore update failed:', fbErr);
+                        }
+                    }
+                    await sqliteService.run(
+                        'INSERT INTO products (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [id, JSON.stringify(productData), new Date().toISOString(), syncStatus]
+                    );
+                }
+            }
+        } else if (isMongoLocalEnabled) {
+            await Promise.all(itemIds.map(id =>
+                axios.put(`http://${mongoIp}:3001/api/products/${id}`, updatesMap[id], { timeout: 3000 })
+            ));
+        } else {
+            await Promise.all(itemIds.map(id =>
+                updateDoc(doc(db, 'products', id), updatesMap[id])
+            ));
+        }
+    };
+
     return (
         <div className="space-y-4 md:space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700 px-2 sm:px-4 md:px-0 w-full overflow-hidden min-w-0">
             <MenuStats
@@ -710,6 +770,22 @@ export default function Menu() {
                                 <p className="text-text-muted max-w-xs mx-auto">Try adjusting your filters or search criteria.</p>
                             </div>
                         </div>
+                    ) : layout === 'sheet' ? (
+                        <MenuSheetView
+                            items={filteredItems.slice(0, displayLimit)}
+                            categories={categories}
+                            companies={companies}
+                            selectedItemIds={selectedItemIds}
+                            onSelectAll={handleSelectAll}
+                            onSelectItem={handleItemSelect}
+                            onEditFull={handleEdit}
+                            onDelete={handleDelete}
+                            onToggleStatus={(id, currentStatus) => handleToggleAvailability(id, currentStatus)}
+                            onBatchUpdate={handleBatchUpdateProducts}
+                            hasMore={filteredItems.length > displayLimit}
+                            remainingCount={filteredItems.length - displayLimit}
+                            onLoadMore={() => setDisplayLimit(prev => prev + 50)}
+                        />
                     ) : (
                         <>
                             <div className={layout === 'table' ? "space-y-3 pb-4" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 md:gap-6 pb-4"}>

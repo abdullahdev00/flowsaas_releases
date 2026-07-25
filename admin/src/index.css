@@ -7,14 +7,21 @@
     --primary-dark: #B59020;
 
     /* Light Mode (Softer Palette) */
-    --dark: #f4f6f8;           /* Page Background (Softer) */
-    --surface: #fffffff5;        /* Main Card Surface (Pure White) */
-    --surface-light: #f8fafc;  /* Subtle Highlights */
-    --surface-lighter: #f1f5f9;/* Hover States */
-    
-    --text-main: #000000;      /* Pure black for titles */
-    --text-body: #2d3436;      /* Dark graphite for secondary text */
-    --text-muted: #636e72;     /* Darker grey for labels (was #adb5bd) */
+    --dark: #f4f6f8;
+    /* Page Background (Softer) */
+    --surface: #fffffff5;
+    /* Main Card Surface (Pure White) */
+    --surface-light: #f8fafc;
+    /* Subtle Highlights */
+    --surface-lighter: #f1f5f9;
+    /* Hover States */
+
+    --text-main: #000000;
+    /* Pure black for titles */
+    --text-body: #2d3436;
+    /* Dark graphite for secondary text */
+    --text-muted: #636e72;
+    /* Darker grey for labels (was #adb5bd) */
 
     --success: #10B981;
     --warning: #F59E0B;
@@ -28,10 +35,14 @@
 
 .dark {
     /* Dark Mode (Current Aesthetic) */
-    --dark: #050505;           /* Page Background */
-    --surface: #121212;        /* Main Card Surface */
-    --surface-light: #1E1E1E;  /* Subtle Highlights */
-    --surface-lighter: #2A2A2A;/* Hover States */
+    --dark: #050505;
+    /* Page Background */
+    --surface: #121212;
+    /* Main Card Surface */
+    --surface-light: #1E1E1E;
+    /* Subtle Highlights */
+    --surface-lighter: #2A2A2A;
+    /* Hover States */
 
     --text-main: #ffffff;
     --text-body: #d4d4d4;
@@ -46,12 +57,12 @@
     --color-primary: var(--primary);
     --color-primary-light: var(--primary-light);
     --color-primary-dark: var(--primary-dark);
-    
+
     --color-dark: var(--dark);
     --color-surface: var(--surface);
     --color-surface-light: var(--surface-light);
     --color-surface-lighter: var(--surface-lighter);
-    
+
     --color-text-main: var(--text-main);
     --color-text-body: var(--text-body);
     --color-text-muted: var(--text-muted);
@@ -69,8 +80,11 @@
 }
 
 @layer base {
+
     /* Global Reset: Force borders to never use text-color (white/black) by default */
-    *, ::before, ::after {
+    *,
+    ::before,
+    ::after {
         border-color: var(--border-subtle);
     }
 
@@ -82,14 +96,17 @@
         width: 8px;
         height: 8px;
     }
+
     ::-webkit-scrollbar-track {
         background: var(--dark);
     }
+
     ::-webkit-scrollbar-thumb {
         background: var(--surface-light);
         border-radius: 4px;
         border: 2px solid var(--dark);
     }
+
     ::-webkit-scrollbar-thumb:hover {
         background: var(--primary);
     }
@@ -97,6 +114,7 @@
     .material-symbols-outlined {
         font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
     }
+
     .material-symbols-outlined.filled {
         font-variation-settings: 'FILL' 1;
     }
@@ -104,6 +122,7 @@
     .no-scrollbar::-webkit-scrollbar {
         display: none;
     }
+
     .no-scrollbar {
         -ms-overflow-style: none;
         scrollbar-width: none;
@@ -113,14 +132,17 @@
         width: 4px;
         height: 4px;
     }
+
     .custom-scrollbar::-webkit-scrollbar-track {
         background: var(--surface-light);
     }
+
     .custom-scrollbar::-webkit-scrollbar-thumb {
         background: var(--primary);
         opacity: 0.1;
         border-radius: 10px;
     }
+
     .custom-scrollbar::-webkit-scrollbar-thumb:hover {
         background: var(--primary);
         opacity: 0.3;
@@ -128,7 +150,9 @@
 }
 
 @keyframes growUp {
-    from { height: 0; }
+    from {
+        height: 0;
+    }
 }
 
 .chart-bar {
@@ -136,9 +160,20 @@
 }
 
 @keyframes scan-line {
-    0% { top: 0; opacity: 0.8; }
-    50% { top: 100%; opacity: 0.3; }
-    100% { top: 0; opacity: 0.8; }
+    0% {
+        top: 0;
+        opacity: 0.8;
+    }
+
+    50% {
+        top: 100%;
+        opacity: 0.3;
+    }
+
+    100% {
+        top: 0;
+        opacity: 0.8;
+    }
 }
 
 .animate-scan-line {
@@ -158,7 +193,8 @@
     }
 
     /* Force body & html layout to be perfectly transparent/white and 80mm wide */
-    html, body {
+    html,
+    body {
         background: #fff !important;
         color: #000 !important;
         margin: 0 !important;
@@ -205,8 +241,15 @@
         width: 100% !important;
         border-collapse: collapse !important;
     }
-    .receipt-container tr { display: table-row !important; }
-    .receipt-container th, .receipt-container td { display: table-cell !important; }
+
+    .receipt-container tr {
+        display: table-row !important;
+    }
+
+    .receipt-container th,
+    .receipt-container td {
+        display: table-cell !important;
+    }
 
     /* Override the global print-only display:none */
     .print-only {
