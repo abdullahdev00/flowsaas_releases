@@ -44,16 +44,14 @@ export default function MenuStats({ total, categories, soldOut, layout, onLayout
                                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
                                 <span className="text-[10px] font-black uppercase tracking-widest hidden lg:block">Table</span>
                             </button>
-                            {(features as any)?.excelQuickEdit !== false && (
-                                <button
-                                    onClick={() => onLayoutChange('sheet')}
-                                    className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all duration-300 cursor-pointer ${layout === 'sheet' ? 'bg-primary text-black shadow-lg shadow-primary/20 scale-105' : 'text-text-muted hover:text-text-main hover:bg-white/5'}`}
-                                    title="Excel / Sheet View (Inline Quick Edit)"
-                                >
-                                    <FileSpreadsheet className="w-4 h-4" />
-                                    <span className="text-[10px] font-black uppercase tracking-widest hidden lg:block">Excel</span>
-                                </button>
-                            )}
+                            <button
+                                onClick={() => onLayoutChange('sheet')}
+                                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all duration-300 cursor-pointer ${layout === 'sheet' ? 'bg-primary text-black shadow-lg shadow-primary/20 scale-105' : 'text-text-muted hover:text-text-main hover:bg-white/5'}`}
+                                title="Excel / Sheet View (Inline Quick Edit)"
+                            >
+                                <FileSpreadsheet className="w-4 h-4" />
+                                <span className="text-[10px] font-black uppercase tracking-widest hidden lg:block">Excel</span>
+                            </button>
                         </div>
                     )}
                 </div>

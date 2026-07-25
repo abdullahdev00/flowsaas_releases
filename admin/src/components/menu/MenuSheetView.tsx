@@ -10,9 +10,7 @@ import {
     ChevronRight,
     Plus,
     Loader2,
-    SlidersHorizontal,
-    Check,
-    Eye
+    SlidersHorizontal
 } from 'lucide-react';
 import { useNotificationStore } from '../../store/useNotificationStore';
 
