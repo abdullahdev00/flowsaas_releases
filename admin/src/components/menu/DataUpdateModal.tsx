@@ -183,13 +183,13 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
 
                     if (jsonData.length > 1) {
                         const headers = (jsonData[0] as any[]).map(h => String(h).trim()).filter(Boolean);
-                        const rows = jsonData.slice(1).map(rowArray => {
+                        const rows = jsonData.slice(1).map((rowArray: any) => {
                             const rowObj: Record<string, any> = {};
                             headers.forEach((h, idx) => {
                                 rowObj[h] = (rowArray as any[])[idx] ?? '';
                             });
                             return rowObj;
-                        }).filter(row => Object.values(row).some(v => String(v).trim() !== ''));
+                        }).filter((row: any) => Object.values(row).some(v => String(v).trim() !== ''));
 
                         setRawHeaders(headers);
                         setRawRows(rows);
