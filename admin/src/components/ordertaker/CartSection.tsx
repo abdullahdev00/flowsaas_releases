@@ -84,9 +84,9 @@ interface CartSectionProps {
     onChangeGeneralNote: (note: string) => void;
     onOpenItemDiscountModal?: (cartItemKey: string) => void;
     canAddDiscount?: boolean;
-    globalPriceMode?: 'retail' | 'wholesale' | 'cost';
-    onApplyGlobalPriceMode?: (mode: 'retail' | 'wholesale' | 'cost') => void;
-    onUpdateItemPriceMode?: (cartItemKey: string, mode: 'retail' | 'wholesale' | 'cost') => void;
+    globalPriceMode?: 'retail' | 'wholesale' | 'cost' | 'company';
+    onApplyGlobalPriceMode?: (mode: 'retail' | 'wholesale' | 'cost' | 'company') => void;
+    onUpdateItemPriceMode?: (cartItemKey: string, mode: 'retail' | 'wholesale' | 'cost' | 'company') => void;
 }
 
 const CartSection: FC<CartSectionProps> = memo(({
@@ -1188,12 +1188,14 @@ const CartSection: FC<CartSectionProps> = memo(({
                             const item = rateModalItem.item;
                             const rPrice = item.price;
                             const wPrice = item.wholesalePrice;
+                            const cpPrice = item.companyPrice;
                             const cPrice = item.costPrice;
                             const hasWholesale = Boolean(wPrice && Number(wPrice) > 0);
+                            const hasCompany = Boolean(cpPrice && Number(cpPrice) > 0);
                             const hasCost = Boolean(cPrice && Number(cPrice) > 0);
                             const currentMode = item.priceMode || 'retail';
 
-                            const handleApply = (mode: 'retail' | 'wholesale' | 'cost') => {
+                            const handleApply = (mode: 'retail' | 'wholesale' | 'cost' | 'company') => {
                                 onUpdateItemPriceMode?.(rateModalItem.cartItemKey, mode);
                                 setRateModalItem(null);
                             };
@@ -1236,6 +1238,28 @@ const CartSection: FC<CartSectionProps> = memo(({
                                         </div>
                                         <span className={`font-mono font-black text-sm ${hasWholesale ? 'text-blue-400' : 'text-text-muted/40'}`}>
                                             {hasWholesale ? Number(wPrice).toFixed(0) : '-'}
+                                        </span>
+                                    </button>
+
+                                    {/* Company Rate Option */}
+                                    <button
+                                        type="button"
+                                        disabled={!hasCompany}
+                                        onClick={() => hasCompany && handleApply('company')}
+                                        className={`w-full p-2.5 rounded-xl border flex items-center justify-between transition-all ${
+                                            !hasCompany
+                                                ? 'opacity-35 cursor-not-allowed border-border-subtle/40 bg-surface-lighter/20 text-text-muted/50'
+                                                : currentMode === 'company'
+                                                    ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400 shadow-sm font-bold cursor-pointer'
+                                                    : 'bg-surface-lighter/50 border-border-subtle hover:border-emerald-500/40 text-text-main cursor-pointer'
+                                        }`}
+                                    >
+                                        <div className="flex flex-col text-left">
+                                            <span className={`text-[10px] font-black uppercase ${hasCompany ? 'text-emerald-400' : 'text-text-muted/50'}`}>Company Rate</span>
+                                            <span className="text-[9px] text-text-muted">Company rate</span>
+                                        </div>
+                                        <span className={`font-mono font-black text-sm ${hasCompany ? 'text-emerald-400' : 'text-text-muted/40'}`}>
+                                            {hasCompany ? Number(cpPrice).toFixed(0) : '-'}
                                         </span>
                                     </button>
 

@@ -1,9 +1,33 @@
 import { useState, useEffect, memo, useRef } from 'react';
 import type { FC } from 'react';
-import { Barcode, Search, CornerDownLeft, Package, CheckCircle2, AlertTriangle, ArrowUpDown, Keyboard, Trash2, Tag } from 'lucide-react';
+import {
+    Barcode,
+    Search,
+    CornerDownLeft,
+    Package,
+    CheckCircle2,
+    AlertTriangle,
+    ArrowUpDown,
+    Keyboard,
+    Trash2,
+    Tag,
+    DollarSign,
+    CreditCard,
+    BookOpen,
+    ChevronDown,
+    Check,
+    Settings,
+    Edit,
+    Building2,
+    X,
+    FileText
+} from 'lucide-react';
 import { useConfig } from '../../context/ConfigContext';
 import { useSearch } from '../../context/SearchContext';
-import type { MenuItem } from './types';
+import { usePlan } from '../../context/PlanContext';
+import PartialPaymentModal from './PartialPaymentModal';
+import type { MenuItem, Customer } from './types';
+import type { FinanceAccount } from '../../types/finance';
 
 interface ScanCentricProductMenuProps {
     filteredItems: MenuItem[];
@@ -13,7 +37,53 @@ interface ScanCentricProductMenuProps {
     updateQuantity?: (key: string, delta: number) => void;
     onOpenItemDiscountModal?: (cartItemKey: string) => void;
     canAddDiscount?: boolean;
-    onUpdateItemPriceMode?: (cartItemKey: string, mode: 'retail' | 'wholesale' | 'cost') => void;
+    onUpdateItemPriceMode?: (cartItemKey: string, mode: 'retail' | 'wholesale' | 'cost' | 'company') => void;
+
+    // Checkout & Bottom Bar Props
+    onClearCart?: () => void;
+    subtotal?: number;
+    tax?: number;
+    taxPercentage?: number;
+    deliveryFee?: number;
+    packagingCharges?: number;
+    discount?: number;
+    discountAmount?: number | null;
+    discountType?: 'percentage' | 'fixed';
+    total?: number;
+    handlePlaceOrder?: (confirmedStaff?: any, skipShopCheck?: boolean) => Promise<void>;
+    isPlacing?: boolean;
+    orderSuccess?: boolean;
+    isPaid?: boolean;
+    setIsPaid?: (val: boolean) => void;
+    paymentMethod?: 'cash' | 'card' | 'ledger';
+    setPaymentMethod?: (method: 'cash' | 'card' | 'ledger') => void;
+    isPartial?: boolean;
+    setIsPartial?: (val: boolean) => void;
+    partialAmounts?: { cash: number, card: number, ledger: number };
+    setPartialAmounts?: (val: { cash: number, card: number, ledger: number }) => void;
+    selectedCustomer?: Customer | null;
+    isEditing?: boolean;
+    onOpenPrintSettings?: () => void;
+    stationConfig?: any;
+    assignToMe?: boolean;
+    setAssignToMe?: (val: boolean) => void;
+    pendingStaffAssignment?: any | null;
+    onChangeStaff?: () => void;
+    onOpenAdjustments?: () => void;
+    isManualTax?: boolean;
+    isManualDelivery?: boolean;
+    isManualPackaging?: boolean;
+    financeAccounts?: FinanceAccount[];
+    onlineAccountId?: string;
+    setOnlineAccountId?: (id: string) => void;
+    canProcessOnlinePayments?: boolean;
+    originalOrderStatus?: string;
+    onUpdateOrderStatus?: (newStatus: string) => void;
+    canUpdateOrderStatus?: boolean;
+    onCancelEdit?: () => void;
+    allowedStatusUpdates?: string[];
+    generalNote?: string;
+    onChangeGeneralNote?: (note: string) => void;
 }
 
 const getCartItemKey = (i: any) => {
@@ -112,13 +182,101 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
     updateQuantity,
     onOpenItemDiscountModal,
     canAddDiscount,
-    onUpdateItemPriceMode
+    onUpdateItemPriceMode,
+
+    onClearCart,
+    subtotal = 0,
+    tax = 0,
+    taxPercentage = 0,
+    deliveryFee = 0,
+    packagingCharges = 0,
+    discount = 0,
+    discountAmount = null,
+    discountType = 'fixed',
+    total = 0,
+    handlePlaceOrder,
+    isPlacing = false,
+    orderSuccess = false,
+    isPaid = false,
+    setIsPaid,
+    paymentMethod = 'cash',
+    setPaymentMethod,
+    isPartial = false,
+    setIsPartial,
+    partialAmounts = { cash: 0, card: 0, ledger: 0 },
+    setPartialAmounts,
+    selectedCustomer = null,
+    isEditing = false,
+    onOpenPrintSettings,
+    stationConfig,
+    assignToMe = false,
+    setAssignToMe,
+    pendingStaffAssignment = null,
+    onChangeStaff,
+    onOpenAdjustments,
+    isManualTax = false,
+    isManualDelivery = false,
+    isManualPackaging = false,
+    financeAccounts = [],
+    onlineAccountId = '',
+    setOnlineAccountId,
+    canProcessOnlinePayments = false,
+    originalOrderStatus,
+    onUpdateOrderStatus,
+    canUpdateOrderStatus = false,
+    onCancelEdit,
+    allowedStatusUpdates = [],
+    generalNote = '',
+    onChangeGeneralNote
 }) => {
     const { features } = useConfig();
     const { searchQuery, setSearchQuery } = useSearch();
+    const { plan } = usePlan();
     const [highlightedIndex, setHighlightedIndex] = useState(0);
     const [selectedRateModalItem, setSelectedRateModalItem] = useState<{ item: any; isCartItem?: boolean; cartItemKey?: string } | null>(null);
+    const [isPaymentMenuOpen, setIsPaymentMenuOpen] = useState(false);
+    const [isPartialModalOpen, setIsPartialModalOpen] = useState(false);
+    const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
+    const [isExtraItemModalOpen, setIsExtraItemModalOpen] = useState(false);
+    const [extraTitle, setExtraTitle] = useState('Extra Item');
+    const [extraPrice, setExtraPrice] = useState('');
     const listContainerRef = useRef<HTMLDivElement>(null);
+
+    const handleAddExtraItem = (priceVal: number, titleVal?: string) => {
+        if (isNaN(priceVal) || priceVal <= 0) return;
+
+        const title = (titleVal || extraTitle).trim() || 'Extra Item';
+        const extraItem: MenuItem = {
+            id: `extra-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+            title: title,
+            price: priceVal,
+            category: 'Extra Items',
+            description: '',
+            imageUrl: '',
+            isAvailable: true,
+            isOpenPrice: true,
+            inventoryConfig: { mode: 'none' }
+        };
+
+        addToCart(extraItem, undefined, undefined, 1, true, priceVal);
+        setIsExtraItemModalOpen(false);
+        setExtraPrice('');
+        setExtraTitle('Extra Item');
+        setSearchQuery('');
+    };
+
+    // Global keyboard listener for Alt+X to add extra item
+    useEffect(() => {
+        const handleGlobalKey = (e: KeyboardEvent) => {
+            if ((e.altKey && e.key.toLowerCase() === 'x') || (e.ctrlKey && e.key.toLowerCase() === 'x')) {
+                e.preventDefault();
+                setIsExtraItemModalOpen(true);
+                setExtraPrice('');
+            }
+        };
+        window.addEventListener('keydown', handleGlobalKey);
+        return () => window.removeEventListener('keydown', handleGlobalKey);
+    }, []);
 
     // Focuses the main product search input
     const handlePanelClick = () => {
@@ -227,6 +385,42 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
         }
         return basePrice;
     };
+
+    const paymentMethods = [
+        { id: 'cash', label: 'Cash', icon: DollarSign, color: 'text-green-500' },
+        { id: 'card', label: 'Online', icon: CreditCard, color: 'text-orange-500' },
+        { id: 'ledger', label: 'Ledger', icon: BookOpen, color: 'text-blue-500' }
+    ].filter(m => {
+        if (m.id === 'ledger') return selectedCustomer?.isLedgerEnabled;
+        if (m.id === 'card' && !canProcessOnlinePayments) return false;
+        if (stationConfig?.enabledPaymentMethods) {
+            return stationConfig.enabledPaymentMethods.includes(m.id);
+        }
+        return true;
+    });
+
+    const activeMethod = paymentMethods.find(m => m.id === paymentMethod) || paymentMethods[0] || { id: 'cash', label: 'Cash', icon: DollarSign, color: 'text-green-500' };
+
+    const statusOptions = [
+        { id: 'waiting_payment', label: 'Waiting Payment', color: 'bg-indigo-500/20 text-indigo-500 border-indigo-500/30' },
+        { id: 'on_hold', label: 'On Hold', color: 'bg-neutral-500/20 text-neutral-500 border-neutral-500/30' },
+        { id: 'verifying', label: 'Verifying', color: 'bg-purple-500/20 text-purple-500 border-purple-500/30' },
+        { id: 'pending', label: 'Pending', color: 'bg-amber-500/20 text-amber-500 border-amber-500/30' },
+        { id: 'cooking', label: 'Cooking', color: 'bg-orange-500/20 text-orange-500 border-orange-500/30' },
+        { id: 'ready', label: 'Ready', color: 'bg-emerald-500/20 text-emerald-500 border-emerald-500/30' },
+        { id: 'out_for_delivery', label: 'Dispatch', color: 'bg-blue-500/20 text-blue-500 border-blue-500/30' },
+        { id: 'completed', label: 'Completed', color: 'bg-green-500/20 text-green-500 border-green-500/30' },
+        { id: 'returned', label: 'Returned', color: 'bg-rose-500/20 text-rose-500 border-rose-500/30' },
+        { id: 'cancelled', label: 'Cancelled', color: 'bg-red-500/20 text-red-500 border-red-500/30' },
+        { id: 'void', label: 'Void', color: 'bg-slate-700/20 text-slate-500 border-slate-700/30' },
+        { id: 'refunded', label: 'Refunded', color: 'bg-pink-500/20 text-pink-500 border-pink-500/30' }
+    ].filter(opt => {
+        if (opt.id === 'cooking') return false;
+        if (!allowedStatusUpdates || allowedStatusUpdates.length === 0) return true;
+        return allowedStatusUpdates.includes(opt.id);
+    });
+
+    const currentStatusOption = statusOptions.find(opt => opt.id === originalOrderStatus) || statusOptions[0];
 
     return (
         <div className="flex-1 flex flex-col gap-4 overflow-hidden h-full">
@@ -447,7 +641,7 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
 
             {/* CART ITEMS LIST SECTION (Visible if cart has items) */}
             {cart && cart.length > 0 ? (
-                <div className="flex-1 flex flex-col min-h-0 bg-surface rounded-2xl border border-border-subtle shadow-lg overflow-hidden">
+                <div className="flex-1 min-h-0 flex flex-col bg-surface rounded-2xl border border-border-subtle shadow-lg overflow-hidden h-full">
                     {/* Header bar */}
                     <div className="px-6 py-3.5 border-b border-border-subtle bg-surface-light/30 flex justify-between items-center shrink-0">
                         <div className="flex items-center gap-2">
@@ -472,16 +666,18 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                         )}
                     </div>
 
-                    <div className="flex-1 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
-                        {/* Column Headers */}
-                        <div className="grid grid-cols-[140px_1fr_100px_130px_100px_190px] gap-4 px-4 py-2 text-[10px] font-black tracking-wider uppercase text-text-muted border-b border-border-subtle/50 mb-1 select-none">
-                            <div>Code / Barcode</div>
-                            <div>Product Title</div>
-                            <div className="text-right">Price</div>
-                            <div className="text-center">Quantity</div>
-                            <div className="text-right">Total</div>
-                            <div className="text-center">Action</div>
-                        </div>
+                    {/* Column Headers (Fixed at top) */}
+                    <div className="grid grid-cols-[140px_1fr_100px_130px_100px_190px] gap-4 px-4 py-2.5 text-[10px] font-black tracking-wider uppercase text-text-muted border-b border-border-subtle bg-surface-light/20 shrink-0 select-none">
+                        <div>Code / Barcode</div>
+                        <div>Product Title</div>
+                        <div className="text-right">Price</div>
+                        <div className="text-center">Quantity</div>
+                        <div className="text-right">Total</div>
+                        <div className="text-center">Action</div>
+                    </div>
+
+                    {/* Scrollable Cart Rows Body */}
+                    <div className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
 
                         {/* Cart Rows */}
                         {cart.map((item) => {
@@ -644,8 +840,371 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                             );
                         })}
                     </div>
+
+                    {/* NEW BOTTOM CHECKOUT BAR */}
+                    <div className="px-4 py-3 bg-surface-lighter/95 backdrop-blur-md border-t border-border-subtle shrink-0 mt-auto shadow-2xl space-y-2.5 rounded-b-2xl">
+                        {/* Top Strip: General Order Note & Financial Summaries & Tools */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/40 pb-2">
+                            {/* Left: General Order Note Input */}
+                            <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+                                <FileText size={14} className="text-primary/70 shrink-0" />
+                                <input
+                                    type="text"
+                                    placeholder="Add order note (e.g. rush order, special packing)..."
+                                    value={generalNote || ''}
+                                    onChange={(e) => onChangeGeneralNote?.(e.target.value)}
+                                    className="w-full bg-surface-light border border-border-subtle/60 rounded-lg px-2.5 py-1 text-xs font-medium text-text-main outline-none focus:border-primary/50 transition-all placeholder:text-text-muted/40"
+                                />
+                            </div>
+
+                            {/* Right: Financial Summaries & Action Tools */}
+                            <div className="flex items-center gap-2 flex-wrap">
+                                {/* Subtotal */}
+                                <div className="flex items-center gap-1 text-[11px] font-bold text-text-muted bg-surface-light px-2.5 py-1 rounded-lg border border-border-subtle/50">
+                                    <span>Subtotal:</span>
+                                    <span className="text-text-main font-mono font-black">{formatPrice(subtotal || 0)}</span>
+                                </div>
+
+                                {/* Tax */}
+                                {(tax || 0) > 0 && (
+                                    <div className="flex items-center gap-1 text-[11px] font-bold text-text-muted bg-surface-light px-2 py-1 rounded-lg border border-border-subtle/50">
+                                        <span className="flex items-center gap-1">
+                                            Tax ({taxPercentage}%){isManualTax && <span className="size-1 bg-primary rounded-full inline-block" />}
+                                        </span>
+                                        <span className="text-text-main font-mono font-black">{formatPrice(tax || 0)}</span>
+                                    </div>
+                                )}
+
+                                {/* Delivery Fee */}
+                                {(deliveryFee || 0) > 0 && (
+                                    <div className="flex items-center gap-1 text-[11px] font-bold text-text-muted bg-surface-light px-2 py-1 rounded-lg border border-border-subtle/50">
+                                        <span className="flex items-center gap-1">
+                                            Delivery{isManualDelivery && <span className="size-1 bg-primary rounded-full inline-block" />}
+                                        </span>
+                                        <span className="text-text-main font-mono font-black">{formatPrice(deliveryFee || 0)}</span>
+                                    </div>
+                                )}
+
+                                {/* Packaging Charges */}
+                                {(packagingCharges || 0) > 0 && (
+                                    <div className="flex items-center gap-1 text-[11px] font-bold text-text-muted bg-surface-light px-2 py-1 rounded-lg border border-border-subtle/50">
+                                        <span className="flex items-center gap-1">
+                                            Packaging{isManualPackaging && <span className="size-1 bg-primary rounded-full inline-block" />}
+                                        </span>
+                                        <span className="text-text-main font-mono font-black">{formatPrice(packagingCharges || 0)}</span>
+                                    </div>
+                                )}
+
+                                {/* Discount */}
+                                {(discount || 0) > 0 && (
+                                    <div className="flex items-center gap-1 text-[11px] font-black text-primary bg-primary/10 px-2 py-1 rounded-lg border border-primary/20">
+                                        <Tag size={12} />
+                                        <span>Discount {discountAmount !== null && discountType === 'percentage' ? `(${discountAmount}%)` : ''}: -{formatPrice(discount || 0)}</span>
+                                    </div>
+                                )}
+
+                                {/* Extra Item Button */}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setIsExtraItemModalOpen(true);
+                                        setExtraPrice('');
+                                    }}
+                                    className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-black uppercase tracking-wider bg-primary/10 border border-primary/30 text-primary hover:bg-primary hover:text-black rounded-lg transition-all cursor-pointer active:scale-95 shadow-xs"
+                                    title="Add Custom / Extra Item to Bill (Alt+X)"
+                                >
+                                    <Tag size={12} />
+                                    <span>+ Extra Item</span>
+                                </button>
+
+                                {/* Adjust Charges Button */}
+                                {onOpenAdjustments && (
+                                    <button
+                                        onClick={onOpenAdjustments}
+                                        className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-black uppercase tracking-wider bg-surface-light border border-border-subtle hover:border-primary/40 text-text-main hover:text-primary rounded-lg transition-all cursor-pointer active:scale-95 shadow-xs"
+                                        title="Adjust Charges / Tax / Discount"
+                                    >
+                                        <Edit size={12} className="text-primary" />
+                                        <span>Adjust</span>
+                                    </button>
+                                )}
+
+                                {/* Clear Cart Button */}
+                                {onClearCart && (
+                                    <button
+                                        onClick={onClearCart}
+                                        className="flex items-center gap-1 px-2 py-1 text-[11px] font-black uppercase tracking-wider bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white rounded-lg transition-all cursor-pointer active:scale-95 shadow-xs"
+                                        title="Clear All Cart Items"
+                                    >
+                                        <Trash2 size={12} />
+                                        <span>Clear</span>
+                                    </button>
+                                )}
+
+                                {/* Print Settings Button */}
+                                {onOpenPrintSettings && (
+                                    <button
+                                        onClick={onOpenPrintSettings}
+                                        className="flex items-center justify-center size-7 rounded-lg bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:border-primary/40 transition-all cursor-pointer active:scale-95"
+                                        title="Print Settings"
+                                    >
+                                        <Settings size={14} />
+                                    </button>
+                                )}
+
+                                {/* Cancel Edit Button if editing */}
+                                {isEditing && onCancelEdit && (
+                                    <button
+                                        onClick={onCancelEdit}
+                                        className="flex items-center gap-1 px-2 py-1 text-[11px] font-black uppercase bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white rounded-lg transition-all cursor-pointer"
+                                        title="Cancel Editing Order"
+                                    >
+                                        <X size={12} />
+                                        <span>Cancel</span>
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Main Settlement & Action Controls Row */}
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            {/* Left Settlement Controls */}
+                            <div className="flex items-center gap-2 flex-wrap">
+                                {/* Paid / Unpaid Toggle */}
+                                <button
+                                    onClick={() => {
+                                        const nextPaid = !isPaid;
+                                        setIsPaid?.(nextPaid);
+                                        if (nextPaid && paymentMethod === 'ledger') setPaymentMethod?.('cash');
+                                    }}
+                                    className={`px-3 py-2 rounded-xl border transition-all font-black uppercase text-xs tracking-wider flex items-center gap-2 cursor-pointer shadow-sm active:scale-95 ${
+                                        isPaid
+                                            ? 'bg-green-500/15 text-green-500 border-green-500/30 hover:bg-green-500/25'
+                                            : 'bg-orange-500/15 text-orange-500 border-orange-500/30 hover:bg-orange-500/25'
+                                    }`}
+                                >
+                                    <div className={`size-2 rounded-full ${isPaid ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]' : 'bg-orange-500'}`} />
+                                    {isPaid ? 'Paid' : 'Unpaid'}
+                                </button>
+
+                                {/* Split Button */}
+                                <button
+                                    onClick={() => {
+                                        if (isPartial) {
+                                            setIsPartial?.(false);
+                                            setIsPaid?.(stationConfig?.defaultPaymentPaid ?? false);
+                                        } else {
+                                            setIsPartialModalOpen(true);
+                                        }
+                                    }}
+                                    className={`px-3 py-2 rounded-xl border transition-all font-black uppercase text-xs tracking-wider flex items-center gap-2 cursor-pointer shadow-sm active:scale-95 ${
+                                        isPartial
+                                            ? 'bg-primary text-black border-primary'
+                                            : 'bg-surface-light text-text-muted border-border-subtle hover:border-primary/40'
+                                    }`}
+                                >
+                                    <div className={`size-2 rounded-full ${isPartial ? 'bg-black shadow-[0_0_8px_rgba(0,0,0,0.5)]' : 'bg-text-muted/40'}`} />
+                                    {isPartial ? 'Split Active' : 'Split'}
+                                </button>
+
+                                {/* Payment Method Dropdown Selector */}
+                                {isPartial ? (
+                                    <button
+                                        onClick={() => setIsPartialModalOpen(true)}
+                                        className="flex items-center gap-2 px-3 py-2 rounded-xl bg-primary/10 border border-primary/30 text-primary text-xs font-black uppercase cursor-pointer hover:bg-primary/20 transition-all"
+                                    >
+                                        <Settings size={14} />
+                                        <span>Split Settlement</span>
+                                    </button>
+                                ) : (
+                                    <div className="relative">
+                                        <button
+                                            onClick={() => setIsPaymentMenuOpen(!isPaymentMenuOpen)}
+                                            className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-black uppercase transition-all cursor-pointer ${
+                                                isPaymentMenuOpen ? 'border-primary ring-2 ring-primary/10' : 'bg-surface-light border-border-subtle hover:border-primary/40 text-text-main'
+                                            }`}
+                                        >
+                                            <activeMethod.icon size={14} className={activeMethod.color} />
+                                            <span>{activeMethod.label}</span>
+                                            <ChevronDown size={14} className={`text-text-muted transition-transform duration-200 ${isPaymentMenuOpen ? 'rotate-180' : ''}`} />
+                                        </button>
+
+                                        {isPaymentMenuOpen && (
+                                            <div className="absolute bottom-full left-0 mb-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl overflow-hidden z-[100] min-w-[160px] animate-in slide-in-from-bottom-2 duration-150">
+                                                <div className="p-1.5 bg-surface-light backdrop-blur-md">
+                                                    {paymentMethods.map((m) => (
+                                                        <button
+                                                            key={m.id}
+                                                            onClick={() => {
+                                                                setPaymentMethod?.(m.id as any);
+                                                                if (m.id === 'ledger') setIsPaid?.(false);
+                                                                else setIsPaid?.(true);
+                                                                setIsPaymentMenuOpen(false);
+                                                            }}
+                                                            className={`w-full flex items-center justify-between p-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all mb-1 last:mb-0 cursor-pointer ${
+                                                                paymentMethod === m.id
+                                                                    ? 'bg-primary/10 text-primary border border-primary/20'
+                                                                    : 'hover:bg-surface-lighter text-text-main border border-transparent'
+                                                            }`}
+                                                        >
+                                                            <div className="flex items-center gap-2">
+                                                                <m.icon size={14} className={m.color} />
+                                                                <span>{m.label}</span>
+                                                            </div>
+                                                            {paymentMethod === m.id && <Check size={14} className="text-primary" />}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* Receiving Account Selector for Single Online Payment */}
+                                {paymentMethod === 'card' && !isPartial && financeAccounts && (
+                                    <div className="flex items-center gap-1.5 bg-surface-light border border-orange-500/30 px-2 py-1 rounded-xl">
+                                        <Building2 size={12} className="text-orange-500" />
+                                        <select
+                                            value={onlineAccountId || ''}
+                                            onChange={(e) => setOnlineAccountId?.(e.target.value)}
+                                            className="bg-transparent text-xs font-bold text-text-main outline-none uppercase cursor-pointer"
+                                        >
+                                            <option value="" className="bg-surface text-text-main">Select Account...</option>
+                                            {financeAccounts
+                                                .filter(acc => acc.type === 'bank' || acc.type === 'cash')
+                                                .map(acc => (
+                                                    <option key={acc.id} value={acc.id} className="bg-surface text-text-main">{acc.name}</option>
+                                                ))}
+                                        </select>
+                                    </div>
+                                )}
+
+                                {/* Order Status Selector (if editing) */}
+                                {isEditing && originalOrderStatus && onUpdateOrderStatus && canUpdateOrderStatus && (
+                                    <div className="relative">
+                                        <button
+                                            onClick={() => setIsStatusDropdownOpen(!isStatusDropdownOpen)}
+                                            className="flex items-center gap-2 px-3 py-2 rounded-xl border bg-dark/30 border-border-subtle hover:border-primary/40 text-xs font-black uppercase text-text-main cursor-pointer"
+                                        >
+                                            <span>{currentStatusOption.label}</span>
+                                            <ChevronDown size={14} className={`text-text-muted transition-transform duration-200 ${isStatusDropdownOpen ? 'rotate-180' : ''}`} />
+                                        </button>
+
+                                        {isStatusDropdownOpen && (
+                                            <>
+                                                <div className="fixed inset-0 z-[110]" onClick={() => setIsStatusDropdownOpen(false)} />
+                                                <div className="absolute bottom-full left-0 mb-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl overflow-hidden z-[120] min-w-[180px] max-h-[220px] overflow-y-auto custom-scrollbar">
+                                                    <div className="p-1.5 bg-surface-light backdrop-blur-md">
+                                                        {statusOptions.map((opt) => (
+                                                            <button
+                                                                key={opt.id}
+                                                                onClick={() => {
+                                                                    onUpdateOrderStatus(opt.id);
+                                                                    setIsStatusDropdownOpen(false);
+                                                                }}
+                                                                className={`w-full flex items-center justify-between p-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all mb-1 last:mb-0 cursor-pointer ${
+                                                                    originalOrderStatus === opt.id
+                                                                        ? 'bg-primary/10 text-primary border border-primary/20'
+                                                                        : 'hover:bg-surface-lighter text-text-main border border-transparent'
+                                                                }`}
+                                                            >
+                                                                <span className={`px-2 py-0.5 rounded text-[9px] font-black border ${opt.color}`}>
+                                                                    {opt.label}
+                                                                </span>
+                                                                {originalOrderStatus === opt.id && <Check size={14} className="text-primary" />}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            </>
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* Staff Assignment Pill */}
+                                {plan?.allowedPermissions?.includes('staff') && !stationConfig?.hideAssignToMe && (
+                                    <div className="flex items-center gap-2 px-2.5 py-1.5 bg-dark/20 rounded-xl border border-border-subtle/50">
+                                        <span className="text-[10px] font-black uppercase text-text-muted">Assigned:</span>
+                                        <span className={`text-[10px] font-black uppercase ${assignToMe || pendingStaffAssignment ? 'text-primary' : 'text-text-muted'}`}>
+                                            {assignToMe ? 'Me' : (pendingStaffAssignment ? (pendingStaffAssignment.displayName || pendingStaffAssignment.name) : 'None')}
+                                            {!assignToMe && onChangeStaff && (
+                                                <button
+                                                    onClick={onChangeStaff}
+                                                    className="ml-1.5 text-[9px] text-text-muted hover:text-primary underline cursor-pointer font-bold"
+                                                >
+                                                    Change
+                                                </button>
+                                            )}
+                                        </span>
+                                        <label className="relative inline-flex items-center cursor-pointer scale-90">
+                                            <input
+                                                type="checkbox"
+                                                checked={assignToMe || false}
+                                                onChange={(e) => setAssignToMe?.(e.target.checked)}
+                                                className="sr-only peer"
+                                            />
+                                            <div className="w-8 h-4 bg-surface-light rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-primary border border-border-subtle"></div>
+                                        </label>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Right Group: Grand Total & Place Order Button */}
+                            <div className="flex items-center gap-4 shrink-0">
+                                {/* Grand Total */}
+                                <div className="text-right">
+                                    <span className="text-[9px] font-black uppercase text-text-muted tracking-widest block leading-none mb-0.5">Grand Total</span>
+                                    <span className="text-xl font-black text-primary font-mono tracking-tight leading-none">
+                                        {formatPrice(total || 0)}
+                                    </span>
+                                </div>
+
+                                {/* Main Action Button */}
+                                <button
+                                    onClick={() => handlePlaceOrder?.()}
+                                    disabled={!cart || cart.length === 0 || isPlacing || (paymentMethod === 'card' && !isPartial && !onlineAccountId)}
+                                    className={`py-3 px-6 rounded-xl lg:rounded-2xl font-black uppercase tracking-widest text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg active:scale-95 ${
+                                        orderSuccess
+                                            ? 'bg-green-500 text-white shadow-green-500/30'
+                                            : 'bg-primary text-black hover:scale-[1.02] shadow-primary/20 hover:shadow-primary/30'
+                                    } disabled:opacity-40 disabled:grayscale disabled:cursor-not-allowed`}
+                                >
+                                    {isPlacing ? (
+                                        <div className="size-4 border-2 border-black/30 border-t-black rounded-full animate-spin" />
+                                    ) : orderSuccess ? (
+                                        <span>ORDER PLACED</span>
+                                    ) : (
+                                        <span>{isEditing ? "SAVE ORDER" : "PLACE & PRINT"}</span>
+                                    )}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             ) : null}
+
+            {/* Split / Partial Payment Modal */}
+            {isPartialModalOpen && (
+                <PartialPaymentModal
+                    isOpen={isPartialModalOpen}
+                    onClose={() => setIsPartialModalOpen(false)}
+                    total={total || 0}
+                    partialAmounts={partialAmounts || { cash: 0, card: 0, ledger: 0 }}
+                    setPartialAmounts={setPartialAmounts || (() => {})}
+                    selectedCustomer={selectedCustomer}
+                    stationConfig={stationConfig}
+                    financeAccounts={financeAccounts || []}
+                    onlineAccountId={onlineAccountId || ''}
+                    setOnlineAccountId={setOnlineAccountId || (() => {})}
+                    canProcessOnlinePayments={canProcessOnlinePayments}
+                    onConfirm={() => {
+                        const sum = Number(partialAmounts?.cash || 0) + Number(partialAmounts?.card || 0) + Number(partialAmounts?.ledger || 0);
+                        setIsPartial?.(true);
+                        setIsPaid?.(sum >= (total || 0));
+                        setIsPartialModalOpen(false);
+                    }}
+                />
+            )}
 
             {/* Rate Selection Fixed Overlay Modal */}
             {selectedRateModalItem && (
@@ -678,12 +1237,14 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                 ? Number(targetItem.platformPrices[selectedPartner.name]) 
                                 : targetItem.price;
                             const wPrice = targetItem.wholesalePrice;
+                            const cpPrice = targetItem.companyPrice;
                             const cPrice = targetItem.costPrice;
                             const hasWholesale = Boolean(wPrice && Number(wPrice) > 0);
+                            const hasCompany = Boolean(cpPrice && Number(cpPrice) > 0);
                             const hasCost = Boolean(cPrice && Number(cPrice) > 0);
                             const currentMode = targetItem.priceMode || 'retail';
 
-                            const handleApply = (selectedPrice: number, mode: 'retail' | 'wholesale' | 'cost') => {
+                            const handleApply = (selectedPrice: number, mode: 'retail' | 'wholesale' | 'cost' | 'company') => {
                                 if (selectedRateModalItem.isCartItem && selectedRateModalItem.cartItemKey) {
                                     onUpdateItemPriceMode?.(selectedRateModalItem.cartItemKey, mode);
                                 } else {
@@ -733,6 +1294,28 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                         </span>
                                     </button>
 
+                                    {/* Company Rate Option */}
+                                    <button
+                                        type="button"
+                                        disabled={!hasCompany}
+                                        onClick={() => hasCompany && handleApply(Number(cpPrice), 'company')}
+                                        className={`w-full p-2.5 rounded-xl border flex items-center justify-between transition-all ${
+                                            !hasCompany
+                                                ? 'opacity-35 cursor-not-allowed border-border-subtle/40 bg-surface-lighter/20 text-text-muted/50'
+                                                : currentMode === 'company'
+                                                    ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400 shadow-sm font-bold cursor-pointer'
+                                                    : 'bg-surface-lighter/50 border-border-subtle hover:border-emerald-500/40 text-text-main cursor-pointer'
+                                        }`}
+                                    >
+                                        <div className="flex flex-col text-left">
+                                            <span className={`text-[10px] font-black uppercase ${hasCompany ? 'text-emerald-400' : 'text-text-muted/50'}`}>Company Rate</span>
+                                            <span className="text-[9px] text-text-muted">Company price</span>
+                                        </div>
+                                        <span className={`font-mono font-black text-sm ${hasCompany ? 'text-emerald-400' : 'text-text-muted/40'}`}>
+                                            {hasCompany ? formatPrice(Number(cpPrice)) : '-'}
+                                        </span>
+                                    </button>
+
                                     {/* Purchase Cost Rate Option */}
                                     <button
                                         type="button"
@@ -757,6 +1340,114 @@ const ScanCentricProductMenu: FC<ScanCentricProductMenuProps> = memo(({
                                 </div>
                             );
                         })()}
+                    </div>
+                </div>
+            )}
+
+            {/* EXTRA ITEM / MISC ITEM MODAL */}
+            {isExtraItemModalOpen && (
+                <div 
+                    className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+                    onClick={() => setIsExtraItemModalOpen(false)}
+                >
+                    <div 
+                        className="bg-surface border border-border-subtle rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4 relative animate-in zoom-in-95 duration-150 text-left"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between border-b border-border-subtle/50 pb-3">
+                            <div className="flex items-center gap-2.5">
+                                <div className="size-9 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-black">
+                                    <Tag size={18} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-black text-text-main uppercase tracking-wider">
+                                        Add Extra / Misc Item
+                                    </h3>
+                                    <p className="text-[10px] text-text-muted">Quick custom item entry for bill</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setIsExtraItemModalOpen(false)}
+                                className="size-7 rounded-xl bg-surface-lighter hover:bg-red-500/10 hover:text-red-500 flex items-center justify-center text-text-muted text-sm cursor-pointer transition-colors"
+                            >
+                                &times;
+                            </button>
+                        </div>
+
+                        <form onSubmit={(e) => {
+                            e.preventDefault();
+                            const priceNum = parseFloat(extraPrice);
+                            if (!isNaN(priceNum) && priceNum > 0) {
+                                handleAddExtraItem(priceNum, extraTitle);
+                            }
+                        }} className="space-y-4">
+                            {/* Item Title Input */}
+                            <div className="space-y-1">
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-wider block">
+                                    Item Title / Name
+                                </label>
+                                <input
+                                    type="text"
+                                    placeholder="Extra Item (e.g. Candy, Bag, Custom item)..."
+                                    value={extraTitle}
+                                    onChange={(e) => setExtraTitle(e.target.value)}
+                                    className="w-full bg-surface-light border border-border-subtle rounded-xl px-3 py-2 text-xs font-bold text-text-main outline-none focus:border-primary transition-all placeholder:text-text-muted/40"
+                                />
+                            </div>
+
+                            {/* Price Input */}
+                            <div className="space-y-1">
+                                <label className="text-[10px] font-black text-text-muted uppercase tracking-wider block">
+                                    Amount / Price <span className="text-primary">*</span>
+                                </label>
+                                <div className="relative">
+                                    <input
+                                        autoFocus
+                                        type="number"
+                                        min="1"
+                                        step="any"
+                                        placeholder="Enter amount (e.g. 10)..."
+                                        value={extraPrice}
+                                        onChange={(e) => setExtraPrice(e.target.value)}
+                                        className="w-full bg-surface-light border border-border-subtle rounded-xl px-3 py-2.5 text-base font-mono font-black text-text-main outline-none focus:border-primary transition-all placeholder:text-text-muted/40"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Quick Preset Buttons */}
+                            <div className="flex items-center gap-1.5 pt-1 flex-wrap">
+                                <span className="text-[9px] font-bold text-text-muted uppercase mr-1">Quick:</span>
+                                {[10, 20, 50, 100, 500].map((preset) => (
+                                    <button
+                                        key={preset}
+                                        type="button"
+                                        onClick={() => setExtraPrice(preset.toString())}
+                                        className="px-2.5 py-1 bg-surface-lighter hover:bg-primary/20 hover:text-primary border border-border-subtle rounded-lg text-xs font-mono font-bold text-text-main cursor-pointer transition-colors"
+                                    >
+                                        {preset}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* Action Buttons */}
+                            <div className="flex gap-2 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setIsExtraItemModalOpen(false)}
+                                    className="flex-1 py-2.5 rounded-xl border border-border-subtle text-text-muted font-bold text-xs uppercase hover:bg-surface-lighter transition-colors cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={!extraPrice || isNaN(parseFloat(extraPrice)) || parseFloat(extraPrice) <= 0}
+                                    className="flex-1 py-2.5 rounded-xl bg-primary text-black font-black text-xs uppercase tracking-wider hover:scale-[1.02] shadow-lg shadow-primary/20 disabled:opacity-40 disabled:grayscale transition-all cursor-pointer"
+                                >
+                                    Add to Bill ↵
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 </div>
             )}

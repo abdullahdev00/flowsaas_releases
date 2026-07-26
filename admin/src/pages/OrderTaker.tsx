@@ -262,7 +262,7 @@ export default function OrderTaker() {
     };
 
     const [cart, setCart] = useState<CartItem[]>([]);
-    const [globalPriceMode, setGlobalPriceMode] = useState<'retail' | 'wholesale' | 'cost'>('retail');
+    const [globalPriceMode, setGlobalPriceMode] = useState<'retail' | 'wholesale' | 'cost' | 'company'>('retail');
     const [orderType, setOrderType] = useState<OrderType>('dine_in');
     const [tableNumber, setTableNumber] = useState('');
     const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
@@ -2031,7 +2031,7 @@ export default function OrderTaker() {
         }));
     }, [getCartItemKey]);
 
-    const handleApplyGlobalPriceMode = useCallback((mode: 'retail' | 'wholesale' | 'cost') => {
+    const handleApplyGlobalPriceMode = useCallback((mode: 'retail' | 'wholesale' | 'cost' | 'company') => {
         setGlobalPriceMode(mode);
         setCart(prev => prev.map(item => {
             const variant = item.selectedVariant;
@@ -2044,6 +2044,9 @@ export default function OrderTaker() {
             } else if (mode === 'cost') {
                 const cost = variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0);
                 targetPrice = cost > 0 ? cost : retailPrice;
+            } else if (mode === 'company') {
+                const cp = variant ? (variant.companyPrice || item.companyPrice || 0) : (item.companyPrice || 0);
+                targetPrice = cp > 0 ? cp : retailPrice;
             } else {
                 targetPrice = retailPrice;
             }
@@ -2055,7 +2058,7 @@ export default function OrderTaker() {
             };
         }));
 
-        const modeLabels = { retail: 'Retail Rate', wholesale: 'Wholesale Rate', cost: 'Cost Rate' };
+        const modeLabels = { retail: 'Retail Rate', wholesale: 'Wholesale Rate', cost: 'Cost Rate', company: 'Company Rate' };
         addNotification({
             title: 'Rate Mode Changed',
             message: `Applied ${modeLabels[mode]} to all items in cart.`,
@@ -2063,7 +2066,7 @@ export default function OrderTaker() {
         });
     }, [addNotification]);
 
-    const handleUpdateItemPriceMode = useCallback((cartItemKey: string, mode: 'retail' | 'wholesale' | 'cost') => {
+    const handleUpdateItemPriceMode = useCallback((cartItemKey: string, mode: 'retail' | 'wholesale' | 'cost' | 'company') => {
         setCart(prev => prev.map(item => {
             if (getCartItemKey(item) !== cartItemKey) return item;
 
@@ -2077,6 +2080,9 @@ export default function OrderTaker() {
             } else if (mode === 'cost') {
                 const cost = variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0);
                 targetPrice = cost > 0 ? cost : retailPrice;
+            } else if (mode === 'company') {
+                const cp = variant ? (variant.companyPrice || item.companyPrice || 0) : (item.companyPrice || 0);
+                targetPrice = cp > 0 ? cp : retailPrice;
             } else {
                 targetPrice = retailPrice;
             }
@@ -2320,7 +2326,7 @@ export default function OrderTaker() {
             }
 
             let initialPrice = discountedPrice;
-            let initialPriceMode: 'retail' | 'wholesale' | 'cost' = 'retail';
+            let initialPriceMode: 'retail' | 'wholesale' | 'cost' | 'company' = 'retail';
             if (overridePrice === undefined) {
                 if (globalPriceMode === 'wholesale') {
                     const ws = variant ? (variant.wholesalePrice || item.wholesalePrice || 0) : (item.wholesalePrice || 0);
@@ -2334,6 +2340,12 @@ export default function OrderTaker() {
                         initialPrice = cost;
                         initialPriceMode = 'cost';
                     }
+                } else if (globalPriceMode === 'company') {
+                    const cp = variant ? (variant.companyPrice || item.companyPrice || 0) : (item.companyPrice || 0);
+                    if (cp > 0) {
+                        initialPrice = cp;
+                        initialPriceMode = 'company';
+                    }
                 }
             }
 
@@ -2345,6 +2357,7 @@ export default function OrderTaker() {
                 retailPrice: basePrice,
                 basePrice: overridePrice !== undefined ? overridePrice : (variant ? variant.price : item.price),
                 wholesalePrice: variant ? (variant.wholesalePrice || item.wholesalePrice || 0) : (item.wholesalePrice || 0),
+                companyPrice: variant ? (variant.companyPrice || item.companyPrice || 0) : (item.companyPrice || 0),
                 selectedVariant: variant,
                 selectedFlavor: flavor,
                 quantity: quantity,
@@ -5030,14 +5043,14 @@ export default function OrderTaker() {
 
             <div className={`
                 ${isFullScreen
-                    ? 'fixed inset-0 z-[100] bg-dark p-2 lg:p-6 flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-[100dvh] w-screen overflow-hidden'
-                    : 'flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_400px] h-full lg:h-[calc(100vh-120px)] pb-10 lg:pb-0'
+                    ? `fixed inset-0 z-[100] bg-dark p-2 lg:p-6 flex flex-col ${features.scanCentricMode ? 'w-full' : 'lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px]'} h-[100dvh] w-screen overflow-hidden`
+                    : `flex flex-col ${features.scanCentricMode ? 'w-full' : 'lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_400px]'} h-full lg:h-[calc(100vh-120px)] pb-10 lg:pb-0`
                 }
                 gap-2 lg:gap-6 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full max-w-full overflow-hidden no-scrollbar no-print
             `}>
 
                 {/* Products Side */}
-                <div className={`flex-1 lg:flex-none flex flex-col gap-2 lg:gap-6 overflow-x-hidden overflow-y-auto px-2 lg:px-0 min-w-0 max-w-full ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'} relative`}>
+                <div className={`flex-1 ${features.scanCentricMode ? 'h-full min-h-0 overflow-hidden' : 'lg:flex-none overflow-x-hidden overflow-y-auto'} flex flex-col gap-2 lg:gap-6 px-2 lg:px-0 min-w-0 max-w-full ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'} relative`}>
                     
 
                     {!stationConfig.hideHeader ? (
@@ -5210,6 +5223,52 @@ export default function OrderTaker() {
                             }}
                             canAddDiscount={canAddDiscount}
                             onUpdateItemPriceMode={handleUpdateItemPriceMode}
+
+                            // Checkout & Bottom Bar Props
+                            onClearCart={handleClearCart}
+                            subtotal={subtotal}
+                            tax={tax}
+                            taxPercentage={settings?.taxPercentage ?? 0}
+                            deliveryFee={deliveryFee}
+                            packagingCharges={packagingCharges}
+                            discount={discount}
+                            discountAmount={manualAdjustments.discountAmount}
+                            discountType={manualAdjustments.discountType}
+                            total={total}
+                            handlePlaceOrder={handlePlaceOrder}
+                            isPlacing={isPlacing}
+                            orderSuccess={orderSuccess}
+                            isPaid={isPaid}
+                            setIsPaid={setIsPaid}
+                            paymentMethod={paymentMethod}
+                            setPaymentMethod={setPaymentMethod}
+                            isPartial={isPartial}
+                            setIsPartial={setIsPartial}
+                            partialAmounts={partialAmounts}
+                            setPartialAmounts={setPartialAmounts}
+                            selectedCustomer={selectedCustomer}
+                            isEditing={!!editingOrderId}
+                            onCancelEdit={handleCancelEdit}
+                            onOpenPrintSettings={() => setShowPrintSettings(true)}
+                            stationConfig={stationConfig}
+                            assignToMe={assignToMe}
+                            setAssignToMe={setAssignToMe}
+                            pendingStaffAssignment={pendingStaffAssignment}
+                            onChangeStaff={() => setShowAssignStaffModal(true)}
+                            onOpenAdjustments={() => setShowChargeAdjustmentModal(true)}
+                            isManualTax={manualAdjustments.tax !== null}
+                            isManualDelivery={manualAdjustments.deliveryFee !== null}
+                            isManualPackaging={manualAdjustments.packagingCharges !== null}
+                            financeAccounts={financeAccounts}
+                            onlineAccountId={onlineAccountId}
+                            setOnlineAccountId={setOnlineAccountId}
+                            canProcessOnlinePayments={permissions?.includes('online_payment') || role === 'superadmin'}
+                            originalOrderStatus={tempStatus || originalOrder?.status}
+                            onUpdateOrderStatus={handleUpdateOrderStatus}
+                            canUpdateOrderStatus={canUpdateOrderStatus}
+                            allowedStatusUpdates={allowedStatusUpdates}
+                            generalNote={generalNote}
+                            onChangeGeneralNote={setGeneralNote}
                         />
                     ) : (
                         <ProductMenu
@@ -5226,79 +5285,82 @@ export default function OrderTaker() {
                         />
                     )}
                 </div>
-                <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
-                    <CartSection
-                        cart={cart}
-                        onClearCart={handleClearCart}
-                        updateQuantity={updateQuantity}
-                        orderType={orderType}
-                        tableNumber={tableNumber}
-                        subtotal={subtotal}
-                        tax={tax}
-                        taxPercentage={settings?.taxPercentage ?? 0}
-                        deliveryFee={deliveryFee}
-                        packagingCharges={packagingCharges}
-                        total={total}
-                        handlePlaceOrder={handlePlaceOrder}
-                        isPlacing={isPlacing}
-                        orderSuccess={orderSuccess}
-                        isPaid={isPaid}
-                        setIsPaid={setIsPaid}
-                        paymentMethod={paymentMethod}
-                        setPaymentMethod={setPaymentMethod}
-                        isPartial={isPartial}
-                        setIsPartial={setIsPartial}
-                        partialAmounts={partialAmounts}
-                        setPartialAmounts={setPartialAmounts}
-                        selectedCustomer={selectedCustomer}
-                        isEditing={!!editingOrderId}
-                        onCancelEdit={handleCancelEdit}
-                        onOpenPrintSettings={() => setShowPrintSettings(true)}
-                        stationConfig={stationConfig}
-                        assignToMe={assignToMe}
-                        setAssignToMe={setAssignToMe}
-                        pendingStaffAssignment={pendingStaffAssignment}
-                        updateCartItemNote={updateCartItemNote}
-                        generalNote={generalNote}
-                        onChangeGeneralNote={setGeneralNote}
-                        onChangeStaff={() => setShowAssignStaffModal(true)}
-                        onOpenAdjustments={() => setShowChargeAdjustmentModal(true)}
-                        isManualTax={manualAdjustments.tax !== null}
-                        isManualDelivery={manualAdjustments.deliveryFee !== null}
-                        isManualPackaging={manualAdjustments.packagingCharges !== null}
-                        discount={discount}
-                        discountAmount={manualAdjustments.discountAmount}
-                        discountType={manualAdjustments.discountType}
-                        financeAccounts={financeAccounts}
-                        onlineAccountId={onlineAccountId}
-                        setOnlineAccountId={setOnlineAccountId}
-                        canProcessOnlinePayments={permissions?.includes('online_payment') || role === 'superadmin'}
-                        canUpdateOrderStatus={canUpdateOrderStatus}
-                        originalOrderStatus={tempStatus || originalOrder?.status}
-                        onUpdateOrderStatus={handleUpdateOrderStatus}
-                        allowedStatusUpdates={allowedStatusUpdates}
-                        allowedQuantityReductionStatuses={allowedQuantityReductionStatuses}
-                        originalOrderItems={originalOrder?.items}
-                        customizingItem={customizingItem}
-                        onFinishCustomization={finishCustomization}
-                        onCancelCustomization={cancelCustomization}
-                        onRemoveBuildingSubItem={removeSubItemFromBuilding}
-                        onEditBundle={editCartBundle}
-                        onRemoveSubItem={removeSubItemFromCart}
-                        onEditDeal={editCartDeal}
-                        onSwapItem={(cartItemKey, itemIndex, originalProductTitle, originalPrice) => {
-                            setSwappingItem({ cartItemKey, itemIndex, originalProductTitle, originalPrice });
-                        }}
-                        onOpenItemDiscountModal={(key) => {
-                            const item = cart.find(i => getCartItemKey(i) === key);
-                            if (item) setDiscountingCartItem({ key, item });
-                        }}
-                        canAddDiscount={canAddDiscount}
-                        globalPriceMode={globalPriceMode}
-                        onApplyGlobalPriceMode={handleApplyGlobalPriceMode}
-                        onUpdateItemPriceMode={handleUpdateItemPriceMode}
-                    />
-                </div>
+
+                {!features.scanCentricMode && (
+                    <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
+                        <CartSection
+                            cart={cart}
+                            onClearCart={handleClearCart}
+                            updateQuantity={updateQuantity}
+                            orderType={orderType}
+                            tableNumber={tableNumber}
+                            subtotal={subtotal}
+                            tax={tax}
+                            taxPercentage={settings?.taxPercentage ?? 0}
+                            deliveryFee={deliveryFee}
+                            packagingCharges={packagingCharges}
+                            total={total}
+                            handlePlaceOrder={handlePlaceOrder}
+                            isPlacing={isPlacing}
+                            orderSuccess={orderSuccess}
+                            isPaid={isPaid}
+                            setIsPaid={setIsPaid}
+                            paymentMethod={paymentMethod}
+                            setPaymentMethod={setPaymentMethod}
+                            isPartial={isPartial}
+                            setIsPartial={setIsPartial}
+                            partialAmounts={partialAmounts}
+                            setPartialAmounts={setPartialAmounts}
+                            selectedCustomer={selectedCustomer}
+                            isEditing={!!editingOrderId}
+                            onCancelEdit={handleCancelEdit}
+                            onOpenPrintSettings={() => setShowPrintSettings(true)}
+                            stationConfig={stationConfig}
+                            assignToMe={assignToMe}
+                            setAssignToMe={setAssignToMe}
+                            pendingStaffAssignment={pendingStaffAssignment}
+                            updateCartItemNote={updateCartItemNote}
+                            generalNote={generalNote}
+                            onChangeGeneralNote={setGeneralNote}
+                            onChangeStaff={() => setShowAssignStaffModal(true)}
+                            onOpenAdjustments={() => setShowChargeAdjustmentModal(true)}
+                            isManualTax={manualAdjustments.tax !== null}
+                            isManualDelivery={manualAdjustments.deliveryFee !== null}
+                            isManualPackaging={manualAdjustments.packagingCharges !== null}
+                            discount={discount}
+                            discountAmount={manualAdjustments.discountAmount}
+                            discountType={manualAdjustments.discountType}
+                            financeAccounts={financeAccounts}
+                            onlineAccountId={onlineAccountId}
+                            setOnlineAccountId={setOnlineAccountId}
+                            canProcessOnlinePayments={permissions?.includes('online_payment') || role === 'superadmin'}
+                            canUpdateOrderStatus={canUpdateOrderStatus}
+                            originalOrderStatus={tempStatus || originalOrder?.status}
+                            onUpdateOrderStatus={handleUpdateOrderStatus}
+                            allowedStatusUpdates={allowedStatusUpdates}
+                            allowedQuantityReductionStatuses={allowedQuantityReductionStatuses}
+                            originalOrderItems={originalOrder?.items}
+                            customizingItem={customizingItem}
+                            onFinishCustomization={finishCustomization}
+                            onCancelCustomization={cancelCustomization}
+                            onRemoveBuildingSubItem={removeSubItemFromBuilding}
+                            onEditBundle={editCartBundle}
+                            onRemoveSubItem={removeSubItemFromCart}
+                            onEditDeal={editCartDeal}
+                            onSwapItem={(cartItemKey, itemIndex, originalProductTitle, originalPrice) => {
+                                setSwappingItem({ cartItemKey, itemIndex, originalProductTitle, originalPrice });
+                            }}
+                            onOpenItemDiscountModal={(key) => {
+                                const item = cart.find(i => getCartItemKey(i) === key);
+                                if (item) setDiscountingCartItem({ key, item });
+                            }}
+                            canAddDiscount={canAddDiscount}
+                            globalPriceMode={globalPriceMode}
+                            onApplyGlobalPriceMode={handleApplyGlobalPriceMode}
+                            onUpdateItemPriceMode={handleUpdateItemPriceMode}
+                        />
+                    </div>
+                )}
             </div>
             {isPrinting && lastPlacedOrder && (
                 <OrderReceipts

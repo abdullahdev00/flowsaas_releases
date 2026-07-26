@@ -22,6 +22,7 @@ interface Variant {
     nameUrdu?: string;
     price: number;
     wholesalePrice?: number;
+    companyPrice?: number;
     costPrice: number;
     isAvailable: boolean;
     isOpenPrice?: boolean;
@@ -88,6 +89,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         titleUrdu: editingItem?.titleUrdu || editingItem?.nameUrdu || '',
         price: editingItem?.price || 0,
         wholesalePrice: editingItem?.wholesalePrice || 0,
+        companyPrice: editingItem?.companyPrice || 0,
         costPrice: editingItem?.costPrice || 0,
         category: editingItem?.category || (categories.length > 0 ? categories[0].id : ''),
         company: editingItem?.company || '',
@@ -266,6 +268,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                 titleUrdu: editingItem.titleUrdu || editingItem.nameUrdu || '',
                 price: editingItem.price || 0,
                 wholesalePrice: editingItem.wholesalePrice || 0,
+                companyPrice: editingItem.companyPrice || 0,
                 costPrice: editingItem.costPrice || 0,
                 category: editingItem.category || (categories.length > 0 ? categories[0].id : ''),
                 company: editingItem.company || '',
@@ -399,6 +402,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             labelUrdu: '',
             price: 0,
             wholesalePrice: 0,
+            companyPrice: 0,
             costPrice: 0,
             isAvailable: true,
             isOpenPrice: false,
@@ -1475,7 +1479,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                             {!formData.isCustomizable && (
                                 <div className="space-y-1.5">
                                     <label className="text-[9px] font-black text-text-muted uppercase tracking-widest ml-1 block">Item Pricing & Rates</label>
-                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         {/* Retail Price */}
                                         <div className="space-y-1.5">
                                             <div className="flex justify-between items-center px-1 h-4">
@@ -1527,6 +1531,24 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                 onChange={e => {
                                                     const val = e.target.value;
                                                     setFormData({ ...formData, wholesalePrice: val === '' ? 0 : parseFloat(val) });
+                                                }}
+                                            />
+                                        </div>
+
+                                        {/* Company Price */}
+                                        <div className="space-y-1.5">
+                                            <div className="flex justify-between items-center px-1 h-4">
+                                                <label className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest truncate">Company Rate</label>
+                                            </div>
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                className="w-full bg-surface-lighter border border-emerald-500/30 rounded-xl py-2.5 px-3 text-text-main text-sm focus:ring-1 focus:ring-emerald-500 outline-none placeholder:text-text-muted/50 font-mono"
+                                                value={formData.companyPrice || ''}
+                                                placeholder="0.00"
+                                                onChange={e => {
+                                                    const val = e.target.value;
+                                                    setFormData({ ...formData, companyPrice: val === '' ? 0 : parseFloat(val) });
                                                 }}
                                             />
                                         </div>
@@ -2248,8 +2270,10 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                 >
                                                     <Trash2 className="w-4 h-4" />
                                                 </button>
-                                                             {/* Bottom Row: Pricing, Profit, Inventory, Overrides */}
-                                            <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 pt-3 border-t border-border-subtle/50 items-end">
+                                            </div>
+
+                                            {/* Bottom Row: Pricing, Profit, Inventory, Overrides */}
+                                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 pt-3 border-t border-border-subtle/50 items-end">
                                                 <div className="relative flex flex-col gap-1">
                                                     <div className="flex justify-between items-center px-1">
                                                         <span className="text-[8px] font-bold text-text-muted uppercase">Sell Price</span>
@@ -2293,6 +2317,16 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                     />
                                                 </div>
                                                 <div className="relative flex flex-col gap-1">
+                                                    <span className="text-[8px] font-bold text-emerald-400 uppercase px-1">Company Rate</span>
+                                                    <input
+                                                        type="number"
+                                                        placeholder="0.00"
+                                                        className="w-full bg-surface border border-emerald-500/30 rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-emerald-500 outline-none font-mono"
+                                                        value={v.companyPrice || ''}
+                                                        onChange={e => updateVariant(v.id, 'companyPrice', parseFloat(e.target.value) || 0)}
+                                                    />
+                                                </div>
+                                                <div className="relative flex flex-col gap-1">
                                                     <span className="text-[8px] font-bold text-text-muted uppercase px-1">Cost Price</span>
                                                     <input
                                                         type="number"
@@ -2301,7 +2335,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                         value={v.costPrice || ''}
                                                         onChange={e => updateVariant(v.id, 'costPrice', parseFloat(e.target.value) || 0)}
                                                     />
-                                                </div>                                </div>
+                                                </div>
                                                 <div className="flex items-center justify-between sm:justify-center gap-2 bg-surface border border-border-subtle px-3 py-2 rounded-xl h-[38px]">
                                                     <span className="text-[8px] font-black text-text-muted uppercase tracking-wider">Profit</span>
                                                     <span className={`text-xs font-black ${(!v.isOpenPrice && (v.price - v.costPrice) >= 0) ? 'text-green-500' : 'text-red-500'} `}>

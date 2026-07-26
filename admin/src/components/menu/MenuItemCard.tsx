@@ -21,7 +21,7 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
     const navigate = useNavigate();
     const { features } = useConfig();
     const [isExpanded, setIsExpanded] = useState(false);
-    const { title, titleUrdu, nameUrdu, price, wholesalePrice, description, imageUrl, isAvailable, inventoryConfig, variants, costPrice, discountType, discountValue, isOpenPrice } = item;
+    const { title, titleUrdu, nameUrdu, price, wholesalePrice, companyPrice, description, imageUrl, isAvailable, inventoryConfig, variants, costPrice, discountType, discountValue, isOpenPrice } = item;
     const displayUrdu = titleUrdu || nameUrdu || '';
 
     const hasDiscount = !isOpenPrice && discountValue && discountValue > 0;
@@ -226,6 +226,11 @@ export default function MenuItemCard({ item, categoryLabel, companyLabel = '', i
                                 {wholesalePrice && wholesalePrice > 0 ? (
                                     <span className="text-[9px] font-bold text-blue-400 font-mono bg-blue-500/10 px-1 py-0.2 rounded border border-blue-500/20" title="Wholesale Price">
                                         WS: {wholesalePrice}
+                                    </span>
+                                ) : null}
+                                {companyPrice && companyPrice > 0 ? (
+                                    <span className="text-[9px] font-bold text-emerald-400 font-mono bg-emerald-500/10 px-1 py-0.2 rounded border border-emerald-500/20" title="Company Price">
+                                        CP: {companyPrice}
                                     </span>
                                 ) : null}
                                 {!isOpenPrice && hasDiscount ? (

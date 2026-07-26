@@ -69,6 +69,7 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
     const [quantityFileColumn, setQuantityFileColumn] = useState<string>('');
     const [retailPriceFileColumn, setRetailPriceFileColumn] = useState<string>('');
     const [wholesalePriceFileColumn, setWholesalePriceFileColumn] = useState<string>('');
+    const [companyPriceFileColumn, setCompanyPriceFileColumn] = useState<string>('');
     const [costPriceFileColumn, setCostPriceFileColumn] = useState<string>('');
     const [batchFileColumn, setBatchFileColumn] = useState<string>('');
     const [expiryFileColumn, setExpiryFileColumn] = useState<string>('');
@@ -94,6 +95,7 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
         setQuantityFileColumn('');
         setRetailPriceFileColumn('');
         setWholesalePriceFileColumn('');
+        setCompanyPriceFileColumn('');
         setCostPriceFileColumn('');
         setBatchFileColumn('');
         setExpiryFileColumn('');
@@ -168,6 +170,7 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
         let qtyCol = '';
         let retailCol = '';
         let wholesaleCol = '';
+        let companyPriceCol = '';
         let costCol = '';
         let batchCol = '';
         let expCol = '';
@@ -197,6 +200,10 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                 wholesaleCol = header;
             }
 
+            if (!companyPriceCol && ['company price', 'company rate', 'cp price', 'cp rate', 'c.price', 'cp'].some(alias => clean.includes(alias))) {
+                companyPriceCol = header;
+            }
+
             if (!costCol && ['cost price', 'cost', 'purchase price', 'buying price', 'cost rate', 'p.price', 'c.price', 'trade price', 'tp'].some(alias => clean.includes(alias))) {
                 costCol = header;
             }
@@ -223,6 +230,7 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
         setQuantityFileColumn(qtyCol || headers[1] || headers[0] || '');
         setRetailPriceFileColumn(retailCol);
         setWholesalePriceFileColumn(wholesaleCol);
+        setCompanyPriceFileColumn(companyPriceCol);
         setCostPriceFileColumn(costCol);
         setBatchFileColumn(batchCol);
         setExpiryFileColumn(expCol);
@@ -323,6 +331,10 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                 ? parseFloat(String(row[wholesalePriceFileColumn]).replace(/[^0-9.]/g, ''))
                 : undefined;
 
+            const newCompanyPrice = companyPriceFileColumn && row[companyPriceFileColumn] !== undefined && String(row[companyPriceFileColumn]).trim() !== ''
+                ? parseFloat(String(row[companyPriceFileColumn]).replace(/[^0-9.]/g, ''))
+                : undefined;
+
             const newCostPrice = costPriceFileColumn && row[costPriceFileColumn] !== undefined && String(row[costPriceFileColumn]).trim() !== ''
                 ? parseFloat(String(row[costPriceFileColumn]).replace(/[^0-9.]/g, ''))
                 : undefined;
@@ -341,6 +353,7 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                 newTotalStock,
                 newRetailPrice: !isNaN(newRetailPrice as number) ? newRetailPrice : undefined,
                 newWholesalePrice: !isNaN(newWholesalePrice as number) ? newWholesalePrice : undefined,
+                newCompanyPrice: !isNaN(newCompanyPrice as number) ? newCompanyPrice : undefined,
                 newCostPrice: !isNaN(newCostPrice as number) ? newCostPrice : undefined,
                 batchNo,
                 expiryDate,
@@ -350,7 +363,7 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                 isExcluded: excludedRowIndices.has(index)
             };
         });
-    }, [rawRows, matchRules, quantityFileColumn, retailPriceFileColumn, wholesalePriceFileColumn, costPriceFileColumn, batchFileColumn, expiryFileColumn, dbProducts, excludedRowIndices]);
+    }, [rawRows, matchRules, quantityFileColumn, retailPriceFileColumn, wholesalePriceFileColumn, companyPriceFileColumn, costPriceFileColumn, batchFileColumn, expiryFileColumn, dbProducts, excludedRowIndices]);
 
     const matchedCount = parsedMatchedItems.filter(i => i.isMatched).length;
     const validAdditionsCount = parsedMatchedItems.filter(i => i.isMatched && i.isValidAddition && !i.isExcluded).length;
@@ -415,6 +428,9 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                 }
                 if (item.newWholesalePrice !== undefined && item.newWholesalePrice > 0) {
                     updatesPayload.wholesalePrice = item.newWholesalePrice;
+                }
+                if (item.newCompanyPrice !== undefined && item.newCompanyPrice > 0) {
+                    updatesPayload.companyPrice = item.newCompanyPrice;
                 }
                 if (item.newCostPrice !== undefined && item.newCostPrice > 0) {
                     updatesPayload.costPrice = item.newCostPrice;
@@ -729,7 +745,7 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                                     2. Optional Attributes & Price Updates (Retail / Wholesale / Cost)
                                 </h4>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                                     <div>
                                         <label className="text-[9px] font-bold uppercase text-emerald-400 block mb-1">
                                             Retail / Sale Price Column
@@ -753,6 +769,22 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                                         <select
                                             value={wholesalePriceFileColumn}
                                             onChange={(e) => setWholesalePriceFileColumn(e.target.value)}
+                                            className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-2.5 text-xs text-text-main outline-none cursor-pointer"
+                                        >
+                                            <option value="">-- None / Skip --</option>
+                                            {rawHeaders.map((hdr) => (
+                                                <option key={hdr} value={hdr}>{hdr}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="text-[9px] font-bold uppercase text-emerald-400 block mb-1">
+                                            Company Rate Column
+                                        </label>
+                                        <select
+                                            value={companyPriceFileColumn}
+                                            onChange={(e) => setCompanyPriceFileColumn(e.target.value)}
                                             className="w-full bg-surface border border-border-subtle rounded-xl py-2 px-2.5 text-xs text-text-main outline-none cursor-pointer"
                                         >
                                             <option value="">-- None / Skip --</option>

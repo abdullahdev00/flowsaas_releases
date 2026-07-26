@@ -35,6 +35,7 @@ const ITEM_FIELDS: TargetFieldDefinition[] = [
     { key: 'titleUrdu', label: 'Item Name (Urdu)', required: false, aliases: ['urdu name', 'title urdu', 'name urdu', 'titleurdu', 'nameurdu', 'urdu title', 'urdu', 'نام'] },
     { key: 'price', label: 'Sale Price / Rate (Price) *', required: true, aliases: ['dealer price', 'price', 'rate', 'retail price', 'sale price', 'selling price', 'unit price', 'mrp', 's.price', 's_price', 'sales price', 'dealer'] },
     { key: 'wholesalePrice', label: 'Wholesale Price / Thok Price (WholesalePrice)', required: false, aliases: ['wholesale price', 'wholesaleprice', 'thok price', 'thok rate', 'wholesale rate', 'w.price', 'w_price', 'ws price', 'w.rate', 'ws rate'] },
+    { key: 'companyPrice', label: 'Company Price / Rate (CompanyPrice)', required: false, aliases: ['company price', 'companyprice', 'company rate', 'cp price', 'cp rate', 'c.price', 'c_price', 'cp'] },
     { key: 'costPrice', label: 'Cost Price / Purchase Price (CostPrice)', required: false, aliases: ['cost price', 'costprice', 'cost', 'purchase price', 'buying price', 'p.price', 'cost rate', 'purchase rate', 'c.price', 'c_price', 'trade price', 'tp'] },
     { key: 'barcode', label: 'Barcode / Code', required: false, aliases: ['bar code', 'barcode', 'code', 'sku', 'item code', 'product code', 'b.code', 'upc', 'ean', 'part no'] },
     { key: 'barcodes', label: 'Additional Barcodes (Multi-Barcode)', required: false, aliases: ['additional barcodes', 'other barcodes', 'barcodes', 'alt barcode'] },
@@ -520,6 +521,8 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
             // Clean numerical fields
             if (targetEntity === 'items') {
                 mappedObj.price = parseFloat(String(mappedObj.price || '0').replace(/[^0-9.]/g, '')) || 0;
+                mappedObj.wholesalePrice = parseFloat(String(mappedObj.wholesalePrice || '0').replace(/[^0-9.]/g, '')) || 0;
+                mappedObj.companyPrice = parseFloat(String(mappedObj.companyPrice || '0').replace(/[^0-9.]/g, '')) || 0;
                 mappedObj.costPrice = parseFloat(String(mappedObj.costPrice || '0').replace(/[^0-9.]/g, '')) || 0;
                 mappedObj.stock = parseInt(String(mappedObj.stock || '0').replace(/[^0-9]/g, '')) || 0;
                 if (companySelectionMode === 'override' && selectedCompanyId) {
@@ -727,6 +730,7 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                         nameUrdu: itemTitleUrdu,
                         price: row.price || 0,
                         wholesalePrice: row.wholesalePrice || 0,
+                        companyPrice: row.companyPrice || 0,
                         costPrice: row.costPrice || 0,
                         barcode: row.barcode ? String(row.barcode).trim() : '',
                         category: row.category ? String(row.category).trim() : 'General',

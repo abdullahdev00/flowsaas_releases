@@ -32,6 +32,7 @@ export interface MenuItem {
     description?: string;
     price: number;
     wholesalePrice?: number;
+    companyPrice?: number;
     costPrice?: number;
     category: string;
     company?: string;
@@ -72,6 +73,7 @@ const ALL_TOGGLEABLE_COLUMNS = [
     { key: 'company', label: 'Company', defaultWidth: 130 },
     { key: 'price', label: 'Retail Price', defaultWidth: 95 },
     { key: 'wholesalePrice', label: 'Wholesale Price', defaultWidth: 110 },
+    { key: 'companyPrice', label: 'Company Price', defaultWidth: 110 },
     { key: 'costPrice', label: 'Cost Price', defaultWidth: 95 },
     { key: 'stock', label: 'Stock', defaultWidth: 80 },
     { key: 'discountValue', label: 'Discount Val', defaultWidth: 95 },
@@ -114,6 +116,7 @@ export default function MenuSheetView({
         company: true,
         price: true,
         wholesalePrice: true,
+        companyPrice: true,
         costPrice: true,
         stock: true,
         discountValue: true,
@@ -146,6 +149,7 @@ export default function MenuSheetView({
         company: 130,
         price: 95,
         wholesalePrice: 110,
+        companyPrice: 110,
         costPrice: 95,
         stock: 80,
         discountValue: 95,
@@ -223,6 +227,9 @@ export default function MenuSheetView({
         if (field === 'wholesalePrice') {
             return item.wholesalePrice ?? 0;
         }
+        if (field === 'companyPrice') {
+            return item.companyPrice ?? 0;
+        }
         if (field === 'company') {
             return item.company || item.companyId || '';
         }
@@ -256,7 +263,7 @@ export default function MenuSheetView({
 
         let parsedVal: any = rawVal;
 
-        if (field === 'price' || field === 'costPrice' || field === 'wholesalePrice' || field === 'discountValue') {
+        if (field === 'price' || field === 'costPrice' || field === 'wholesalePrice' || field === 'companyPrice' || field === 'discountValue') {
             parsedVal = parseFloat(rawVal);
             if (isNaN(parsedVal) || parsedVal < 0) parsedVal = 0;
         } else if (field === 'currentStock') {
@@ -279,6 +286,7 @@ export default function MenuSheetView({
         if (field === 'discountType') originalItemVal = item.discountType || 'percentage';
         if (field === 'company') originalItemVal = item.company || item.companyId || '';
         if (field === 'wholesalePrice') originalItemVal = item.wholesalePrice ?? 0;
+        if (field === 'companyPrice') originalItemVal = item.companyPrice ?? 0;
         if (field === 'models' || field === 'formulas' || field === 'batches') {
             originalItemVal = Array.isArray(item[field]) ? (item[field] as string[]).join(', ') : item[field] || '';
         }
@@ -319,7 +327,7 @@ export default function MenuSheetView({
     };
 
     const handleKeyDown = (e: React.KeyboardEvent, item: MenuItem, field: string, index: number) => {
-        const ALL_FIELDS_ORDER = ['barcode', 'title', 'titleUrdu', 'category', 'company', 'price', 'wholesalePrice', 'costPrice', 'stock', 'discountValue', 'discountType', 'models', 'formulas', 'batches'];
+        const ALL_FIELDS_ORDER = ['barcode', 'title', 'titleUrdu', 'category', 'company', 'price', 'wholesalePrice', 'companyPrice', 'costPrice', 'stock', 'discountValue', 'discountType', 'models', 'formulas', 'batches'];
         const fieldsOrder = ALL_FIELDS_ORDER.filter(f => visibleColumns[f] !== false);
         const currentIdx = fieldsOrder.indexOf(field);
 
@@ -556,6 +564,7 @@ export default function MenuSheetView({
                         {isColVisible('company') && <col style={{ width: `${colWidths.company}px` }} />}
                         {isColVisible('price') && <col style={{ width: `${colWidths.price}px` }} />}
                         {isColVisible('wholesalePrice') && <col style={{ width: `${colWidths.wholesalePrice}px` }} />}
+                        {isColVisible('companyPrice') && <col style={{ width: `${colWidths.companyPrice}px` }} />}
                         {isColVisible('costPrice') && <col style={{ width: `${colWidths.costPrice}px` }} />}
                         {isColVisible('stock') && <col style={{ width: `${colWidths.stock}px` }} />}
                         {isColVisible('discountValue') && <col style={{ width: `${colWidths.discountValue}px` }} />}
@@ -585,6 +594,7 @@ export default function MenuSheetView({
                             {isColVisible('company') && <HeaderTh id="company" title="Company" onResize={handleMouseDownResize}>Company</HeaderTh>}
                             {isColVisible('price') && <HeaderTh id="price" title="Retail Price" className="text-right" onResize={handleMouseDownResize}>Retail Price</HeaderTh>}
                             {isColVisible('wholesalePrice') && <HeaderTh id="wholesalePrice" title="Wholesale Price" className="text-right" onResize={handleMouseDownResize}>Wholesale Price</HeaderTh>}
+                            {isColVisible('companyPrice') && <HeaderTh id="companyPrice" title="Company Price" className="text-right" onResize={handleMouseDownResize}>Company Price</HeaderTh>}
                             {isColVisible('costPrice') && <HeaderTh id="costPrice" title="Cost Price" className="text-right" onResize={handleMouseDownResize}>Cost Price</HeaderTh>}
                             {isColVisible('stock') && <HeaderTh id="stock" title="Stock" className="text-center" onResize={handleMouseDownResize}>Stock</HeaderTh>}
                             {isColVisible('discountValue') && <HeaderTh id="discountValue" title="Discount Val" className="text-right" onResize={handleMouseDownResize}>Discount Val</HeaderTh>}
@@ -610,6 +620,7 @@ export default function MenuSheetView({
                             const valCompany = getItemFieldVal(item, 'company');
                             const valPrice = getItemFieldVal(item, 'price');
                             const valWholesalePrice = getItemFieldVal(item, 'wholesalePrice');
+                            const valCompanyPrice = getItemFieldVal(item, 'companyPrice');
                             const valCostPrice = getItemFieldVal(item, 'costPrice');
                             const valStock = getItemFieldVal(item, 'currentStock');
                             const valModels = getItemFieldVal(item, 'models');
@@ -829,7 +840,7 @@ export default function MenuSheetView({
                                     {isColVisible('wholesalePrice') && (
                                         <td 
                                             onClick={() => !isEditing('wholesalePrice') && handleCellClick(item.id, 'wholesalePrice', item)}
-                                            className={getTdStyle('wholesalePrice', 'text-right font-mono font-semibold text-emerald-400')}
+                                            className={getTdStyle('wholesalePrice', 'text-right font-mono font-semibold text-blue-400')}
                                         >
                                             {isEditing('wholesalePrice') ? (
                                                 <input
@@ -840,12 +851,38 @@ export default function MenuSheetView({
                                                     onChange={(e) => setCellValue(e.target.value)}
                                                     onBlur={() => handleStageEdit(item, 'wholesalePrice')}
                                                     onKeyDown={(e) => handleKeyDown(e, item, 'wholesalePrice', index)}
-                                                    className="w-full h-10 px-3 bg-transparent border-0 outline-none ring-0 shadow-none font-mono text-xs font-bold text-emerald-400 text-right"
+                                                    className="w-full h-10 px-3 bg-transparent border-0 outline-none ring-0 shadow-none font-mono text-xs font-bold text-blue-400 text-right"
                                                 />
                                             ) : (
                                                 <div className="w-full h-10 px-3 flex items-center justify-end gap-1.5 truncate">
                                                     {isCellStaged(item.id, 'wholesalePrice') && <span className="size-1.5 rounded-full bg-amber-400 shrink-0" title="Unsaved change" />}
                                                     <span>{Number(valWholesalePrice || 0).toLocaleString()}</span>
+                                                </div>
+                                            )}
+                                        </td>
+                                    )}
+
+                                    {/* Company Price */}
+                                    {isColVisible('companyPrice') && (
+                                        <td 
+                                            onClick={() => !isEditing('companyPrice') && handleCellClick(item.id, 'companyPrice', item)}
+                                            className={getTdStyle('companyPrice', 'text-right font-mono font-semibold text-emerald-400')}
+                                        >
+                                            {isEditing('companyPrice') ? (
+                                                <input
+                                                    ref={inputRef as any}
+                                                    type="number"
+                                                    step="any"
+                                                    value={cellValue}
+                                                    onChange={(e) => setCellValue(e.target.value)}
+                                                    onBlur={() => handleStageEdit(item, 'companyPrice')}
+                                                    onKeyDown={(e) => handleKeyDown(e, item, 'companyPrice', index)}
+                                                    className="w-full h-10 px-3 bg-transparent border-0 outline-none ring-0 shadow-none font-mono text-xs font-bold text-emerald-400 text-right"
+                                                />
+                                            ) : (
+                                                <div className="w-full h-10 px-3 flex items-center justify-end gap-1.5 truncate">
+                                                    {isCellStaged(item.id, 'companyPrice') && <span className="size-1.5 rounded-full bg-amber-400 shrink-0" title="Unsaved change" />}
+                                                    <span>{Number(valCompanyPrice || 0).toLocaleString()}</span>
                                                 </div>
                                             )}
                                         </td>

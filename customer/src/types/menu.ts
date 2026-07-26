@@ -10,6 +10,8 @@ export interface Variant {
     labelUrdu?: string;
     nameUrdu?: string;
     price: number;
+    wholesalePrice?: number;
+    companyPrice?: number;
     isAvailable: boolean;
     costPrice?: number;
     inventoryConfig?: {
@@ -36,6 +38,8 @@ export interface MenuItem {
     nameUrdu?: string;
     description: string;
     price: number;
+    wholesalePrice?: number;
+    companyPrice?: number;
     imageUrl: string;
     category: string; // Foreign key to Category.id
     tags?: string[];

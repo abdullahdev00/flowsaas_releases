@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import Sidebar from './Sidebar';
 import Header from './Header';
-import Footer from './Footer';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useTheme } from '../../context/ThemeContext';
 import { ShortcutsHelpModal } from '../ordertaker/ShortcutsHelpModal';
@@ -56,11 +55,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <main className="flex-1 min-w-0 p-2 sm:p-4 md:p-8 lg:p-10 max-w-full w-full mx-auto overflow-x-hidden box-border">
                     {children}
                 </main>
-
-                {/* Footer Component */}
-                <div className="no-print">
-                    <Footer />
-                </div>
             </div>
             <ShortcutsHelpModal isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
             <LocalServerWatcher />

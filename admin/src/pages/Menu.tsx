@@ -37,6 +37,7 @@ interface MenuItem {
     description: string;
     price: number;
     wholesalePrice?: number;
+    companyPrice?: number;
     costPrice?: number;
     isOpenPrice?: boolean;
     platformPrices?: Record<string, number>;
@@ -55,6 +56,9 @@ interface MenuItem {
         id: string;
         label: string;
         price: number;
+        wholesalePrice?: number;
+        companyPrice?: number;
+        costPrice?: number;
         platformPrices?: Record<string, number>;
         isAvailable: boolean;
         inventoryConfig?: {
