@@ -39,6 +39,7 @@ export interface Features {
     sqliteProtocolAllowed?: boolean;
     mongoProtocolAllowed?: boolean;
     electronBridgeAllowed?: boolean;
+    printBridgeAllowed?: boolean;
     lockProtocolMode?: boolean;
     callerIdDetection?: boolean;
     cartItemDiscount?: boolean;
@@ -133,6 +134,7 @@ const DEFAULT_FEATURES: Features = {
     sqliteProtocolAllowed: true,
     mongoProtocolAllowed: true,
     electronBridgeAllowed: true,
+    printBridgeAllowed: true,
     lockProtocolMode: false,
     callerIdDetection: false,
     cartItemDiscount: true,

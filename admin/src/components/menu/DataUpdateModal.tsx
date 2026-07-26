@@ -12,7 +12,9 @@ import {
     Sliders, 
     AlertCircle,
     Check,
-    HelpCircle
+    HelpCircle,
+    Building,
+    Plus
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
@@ -26,6 +28,7 @@ import { useConfig } from '../../context/ConfigContext';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { useMenuStore } from '../../store/useMenuStore';
 import { logInventoryTransaction } from '../../utils/inventory_control';
+import { createNewCompany, getOrCreateCompanyByName } from '../../utils/companyUtils';
 
 if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
     pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
@@ -64,11 +67,18 @@ type MatchKeyType = 'barcode' | 'title' | 'id';
 export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: DataUpdateModalProps) {
     const { activeBranchId, businessId, isFirebaseLegacy, user } = useAuth();
     const { settings } = useConfig();
-    const { products: dbProducts, sync: syncMenu } = useMenuStore();
+    const { products: dbProducts, companies, sync: syncMenu } = useMenuStore();
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    // Step 1: Upload, Step 2: Mapping & Key Match, Step 3: Diff Preview, Step 4: Execution
-    const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+    // Step 1: Upload, Step 2: Mapping, Step 3: Company Selection, Step 4: Diff Preview, Step 5: Execution
+    const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+
+    // Company Allocation State
+    const [companySelectionMode, setCompanySelectionMode] = useState<'file' | 'override'>('file');
+    const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+    const [isAddingNewCompany, setIsAddingNewCompany] = useState<boolean>(false);
+    const [newCompanyNameInput, setNewCompanyNameInput] = useState<string>('');
+    const [creatingCompanyLoading, setCreatingCompanyLoading] = useState<boolean>(false);
 
     // Raw File Data
     const [fileName, setFileName] = useState<string>('');
@@ -83,12 +93,12 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
     // Field Mapping: fileHeader -> targetFieldKey (or 'ignore')
     const [fieldMapping, setFieldMapping] = useState<Record<string, string>>({});
 
-    // Step 3 Filtering & Selection
+    // Step 4 Filtering & Selection
     const [previewSearch, setPreviewSearch] = useState<string>('');
     const [previewFilter, setPreviewFilter] = useState<'all' | 'matched' | 'unmatched'>('all');
     const [excludedRowIndices, setExcludedRowIndices] = useState<Set<number>>(new Set());
 
-    // Step 4 Execution State
+    // Step 5 Execution State
     const [isUpdating, setIsUpdating] = useState<boolean>(false);
     const [updateProgress, setUpdateProgress] = useState<number>(0);
     const [updateResult, setUpdateResult] = useState<{ updated: number; skipped: number; failed: number } | null>(null);
@@ -103,6 +113,10 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
         setMatchKeyType('barcode');
         setMatchKeyFileColumn('');
         setFieldMapping({});
+        setCompanySelectionMode('file');
+        setSelectedCompanyId('');
+        setIsAddingNewCompany(false);
+        setNewCompanyNameInput('');
         setPreviewSearch('');
         setPreviewFilter('all');
         setExcludedRowIndices(new Set());
@@ -110,6 +124,23 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
         setUpdateProgress(0);
         setUpdateResult(null);
         if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+
+    // --- INLINE COMPANY CREATION ---
+    const handleCreateInlineCompany = async () => {
+        if (!newCompanyNameInput.trim()) return;
+        setCreatingCompanyLoading(true);
+        try {
+            const created = await createNewCompany(newCompanyNameInput, activeBranchId, businessId);
+            setSelectedCompanyId(created.id);
+            setCompanySelectionMode('override');
+            setNewCompanyNameInput('');
+            setIsAddingNewCompany(false);
+        } catch (err: any) {
+            alert(`Failed to create company: ${err.message || 'Unknown error'}`);
+        } finally {
+            setCreatingCompanyLoading(false);
+        }
     };
 
     // --- AUTOMATIC FIELD & KEY MATCHING ---
@@ -238,6 +269,19 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
             let hasChanges = false;
 
             if (matchedDbItem) {
+                if (companySelectionMode === 'override' && selectedCompanyId) {
+                    const currentCompanyVal = matchedDbItem.company || '';
+                    if (currentCompanyVal !== selectedCompanyId) {
+                        hasChanges = true;
+                        const currentComp = companies.find(c => c.id === currentCompanyVal || c.name === currentCompanyVal);
+                        const targetComp = companies.find(c => c.id === selectedCompanyId || c.name === selectedCompanyId);
+                        proposedUpdates['company'] = {
+                            oldValue: currentComp ? currentComp.name : (currentCompanyVal || '—'),
+                            newValue: targetComp ? targetComp.name : selectedCompanyId
+                        };
+                    }
+                }
+
                 Object.entries(fieldMapping).forEach(([fileCol, dbFieldKey]) => {
                     if (!dbFieldKey || dbFieldKey === 'ignore' || fileCol === matchKeyFileColumn) return;
 
@@ -285,13 +329,50 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                 isExcluded: excludedRowIndices.has(index)
             };
         });
-    }, [rawRows, matchKeyFileColumn, matchKeyType, fieldMapping, dbProducts, excludedRowIndices]);
+    }, [rawRows, matchKeyFileColumn, matchKeyType, fieldMapping, dbProducts, excludedRowIndices, companySelectionMode, selectedCompanyId, companies]);
 
     const matchedCount = parsedMatchedItems.filter(i => i.isMatched).length;
     const itemsWithChangesCount = parsedMatchedItems.filter(i => i.isMatched && i.hasChanges && !i.isExcluded).length;
     const unmatchedCount = parsedMatchedItems.length - matchedCount;
 
-    // Filter Step 3 Rows
+    // Analyze companies present in the uploaded file for update
+    const fileCompanyAnalysis = useMemo(() => {
+        const compHeader = Object.keys(fieldMapping).find(k => fieldMapping[k] === 'company');
+        if (!compHeader) {
+            return { isCompanyMapped: false, compHeader: '', existingList: [], newList: [], totalUnique: 0 };
+        }
+
+        const countsMap: Record<string, number> = {};
+        rawRows.forEach(row => {
+            const rawVal = String(row[compHeader] || '').trim();
+            if (rawVal) {
+                countsMap[rawVal] = (countsMap[rawVal] || 0) + 1;
+            }
+        });
+
+        const existingList: Array<{ name: string; count: number }> = [];
+        const newList: Array<{ name: string; count: number }> = [];
+
+        Object.entries(countsMap).forEach(([compName, count]) => {
+            const lower = compName.toLowerCase();
+            const found = companies.find(c => c.id === compName || (c.name && c.name.toLowerCase() === lower));
+            if (found) {
+                existingList.push({ name: found.name, count });
+            } else {
+                newList.push({ name: compName, count });
+            }
+        });
+
+        return {
+            isCompanyMapped: true,
+            compHeader,
+            totalUnique: Object.keys(countsMap).length,
+            existingList,
+            newList
+        };
+    }, [fieldMapping, rawRows, companies]);
+
+    // Filter Step 4 Rows
     const filteredPreviewItems = useMemo(() => {
         return parsedMatchedItems.filter(item => {
             if (previewFilter === 'matched' && !item.isMatched) return false;
@@ -309,7 +390,7 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
 
     // --- EXECUTE BULK UPDATE ---
     const handleExecuteUpdate = async () => {
-        setStep(4);
+        setStep(5);
         setIsUpdating(true);
         setUpdateProgress(0);
 
@@ -318,6 +399,7 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
 
         let updatedCount = 0;
         let failedCount = 0;
+        const autoCreatedCompaniesCache = new Map<string, string>();
 
         for (let i = 0; i < itemsToUpdate.length; i++) {
             const item = itemsToUpdate[i];
@@ -329,6 +411,22 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                     updatedAt: new Date().toISOString(),
                     businessId: isFirebaseLegacy ? null : businessId
                 };
+
+                if (companySelectionMode === 'override' && selectedCompanyId) {
+                    updatesPayload.company = selectedCompanyId;
+                } else if (item.proposedUpdates.company?.newValue) {
+                    const rawVal = String(item.proposedUpdates.company.newValue).trim();
+                    if (rawVal) {
+                        const realCompId = await getOrCreateCompanyByName(
+                            rawVal,
+                            companies,
+                            autoCreatedCompaniesCache,
+                            activeBranchId,
+                            businessId
+                        );
+                        updatesPayload.company = realCompId;
+                    }
+                }
 
                 Object.entries(item.proposedUpdates).forEach(([fieldKey, diff]) => {
                     if (fieldKey === 'stock') {
@@ -473,15 +571,16 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                     {[
                         { num: 1, label: 'Upload File' },
                         { num: 2, label: 'Key & Field Mapping' },
-                        { num: 3, label: 'Diff & Review' },
-                        { num: 4, label: 'Update Progress' },
+                        { num: 3, label: 'Company' },
+                        { num: 4, label: 'Diff & Review' },
+                        { num: 5, label: 'Update Progress' },
                     ].map((st, idx) => (
                         <div key={st.num} className="flex items-center gap-2">
                             <div className={`size-6 rounded-full flex items-center justify-center text-[10px] font-black transition-all ${step === st.num ? 'bg-blue-500 text-black scale-110 shadow-lg shadow-blue-500/20' : step > st.num ? 'bg-green-500 text-black' : 'bg-surface-light text-text-muted'}`}>
                                 {step > st.num ? <CheckCircle2 className="w-3.5 h-3.5" /> : st.num}
                             </div>
                             <span className={step === st.num ? 'text-text-main font-bold' : ''}>{st.label}</span>
-                            {idx < 3 && <ArrowRight className="w-3.5 h-3.5 text-text-muted opacity-40 ml-2" />}
+                            {idx < 4 && <ArrowRight className="w-3.5 h-3.5 text-text-muted opacity-40 ml-2" />}
                         </div>
                     ))}
                 </div>
@@ -537,7 +636,7 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                                 <p className="text-text-muted leading-relaxed">
                                     1. Upload your price list or stock file.<br />
                                     2. Choose how to match items (e.g. by Barcode or Item Name).<br />
-                                    3. Map columns to update (e.g., New Sale Price, Purchase Cost, Stock).<br />
+                                    3. Map columns or select Company to update.<br />
                                     4. Review changes in side-by-side diff before applying updates.
                                 </p>
                             </div>
@@ -654,8 +753,238 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                         </div>
                     )}
 
-                    {/* STEP 3: DIFF & MATCH PREVIEW */}
+                    {/* STEP 3: COMPANY SELECTION */}
                     {step === 3 && (
+                        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                            <div className="p-5 rounded-2xl bg-blue-500/10 border border-blue-500/20 space-y-4">
+                                <div className="flex items-center gap-3 border-b border-blue-500/20 pb-3">
+                                    <div className="p-2.5 rounded-xl bg-blue-500/20 text-blue-400 border border-blue-500/30">
+                                        <Building className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-sm font-black uppercase tracking-wider text-text-main">
+                                            Update / Assign Company for Matched Items
+                                        </h3>
+                                        <p className="text-xs text-text-muted">
+                                            Choose whether to set/update company for all matched items or keep existing data
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                                    {/* Option 1: Keep file/existing */}
+                                    <div
+                                        onClick={() => setCompanySelectionMode('file')}
+                                        className={`p-4 rounded-2xl border cursor-pointer transition-all ${companySelectionMode === 'file' ? 'bg-blue-500/20 border-blue-500 shadow-md' : 'bg-surface border-border-subtle hover:border-blue-500/40'}`}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <input
+                                                type="radio"
+                                                name="companyUpdateMode"
+                                                checked={companySelectionMode === 'file'}
+                                                onChange={() => setCompanySelectionMode('file')}
+                                                className="text-blue-500 focus:ring-blue-500 size-4"
+                                            />
+                                            <div>
+                                                <h4 className="text-xs font-bold text-text-main">Do Not Override Company</h4>
+                                                <p className="text-[10px] text-text-muted mt-0.5">
+                                                    Keep existing product company in database or use mapped column if selected in Step 2
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Option 2: Specific Company */}
+                                    <div
+                                        onClick={() => setCompanySelectionMode('override')}
+                                        className={`p-4 rounded-2xl border cursor-pointer transition-all ${companySelectionMode === 'override' ? 'bg-blue-500/20 border-blue-500 shadow-md' : 'bg-surface border-border-subtle hover:border-blue-500/40'}`}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <input
+                                                type="radio"
+                                                name="companyUpdateMode"
+                                                checked={companySelectionMode === 'override'}
+                                                onChange={() => setCompanySelectionMode('override')}
+                                                className="text-blue-500 focus:ring-blue-500 size-4"
+                                            />
+                                            <div>
+                                                <h4 className="text-xs font-bold text-text-main">Assign Selected Company to ALL Updated Products</h4>
+                                                <p className="text-[10px] text-text-muted mt-0.5">
+                                                    Update company/brand field for all matched products in this list
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Dynamic Breakdown of Companies in File */}
+                                {companySelectionMode === 'file' && (
+                                    <div className="p-4 rounded-2xl bg-surface border border-border-subtle space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+                                        {!fileCompanyAnalysis.isCompanyMapped ? (
+                                            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-400 font-medium flex items-center gap-2">
+                                                <AlertCircle className="w-4 h-4 shrink-0" />
+                                                <span>
+                                                    No column was mapped to <strong>"Company / Brand"</strong> in Step 2. Existing product companies will be preserved unless you choose <strong>"Assign Selected Company to ALL Updated Products"</strong> above.
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-3">
+                                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/60 pb-2.5">
+                                                    <span className="text-xs font-bold text-text-main flex items-center gap-2">
+                                                        <Sparkles className="w-4 h-4 text-blue-400" />
+                                                        Mapped Company Column: <span className="font-mono text-blue-400 px-2 py-0.5 rounded bg-blue-500/10 border border-blue-500/20">{fileCompanyAnalysis.compHeader}</span>
+                                                    </span>
+                                                    <div className="flex gap-2 text-[10px] font-bold">
+                                                        <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                                            {fileCompanyAnalysis.existingList.length} Existing in DB
+                                                        </span>
+                                                        <span className="px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30">
+                                                            {fileCompanyAnalysis.newList.length} Will Auto-Create as New
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                {/* Breakdown Grid */}
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                    {/* Existing Companies in DB */}
+                                                    <div className="p-3.5 bg-surface-lighter rounded-xl border border-border-subtle space-y-2">
+                                                        <div className="flex items-center justify-between text-[11px] font-bold text-emerald-400 border-b border-border-subtle/40 pb-1.5">
+                                                            <span className="flex items-center gap-1.5 uppercase tracking-wider">
+                                                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                                                Existing in Database ({fileCompanyAnalysis.existingList.length})
+                                                            </span>
+                                                            <span className="text-[10px] text-text-muted">Will link directly</span>
+                                                        </div>
+
+                                                        {fileCompanyAnalysis.existingList.length === 0 ? (
+                                                            <p className="text-[11px] text-text-muted italic py-1">None of the file's companies exist in DB yet.</p>
+                                                        ) : (
+                                                            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto custom-scrollbar p-0.5">
+                                                                {fileCompanyAnalysis.existingList.map(item => (
+                                                                    <span key={item.name} className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px] font-bold flex items-center gap-1">
+                                                                        <span>{item.name}</span>
+                                                                        <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-500/20 font-mono text-emerald-300">({item.count} items)</span>
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    {/* New Companies to be Auto-Created */}
+                                                    <div className="p-3.5 bg-surface-lighter rounded-xl border border-border-subtle space-y-2">
+                                                        <div className="flex items-center justify-between text-[11px] font-bold text-blue-400 border-b border-border-subtle/40 pb-1.5">
+                                                            <span className="flex items-center gap-1.5 uppercase tracking-wider">
+                                                                <Plus className="w-3.5 h-3.5" />
+                                                                Will Auto-Create as New ({fileCompanyAnalysis.newList.length})
+                                                            </span>
+                                                            <span className="text-[10px] text-text-muted">Creates 1x in DB</span>
+                                                        </div>
+
+                                                        {fileCompanyAnalysis.newList.length === 0 ? (
+                                                            <p className="text-[11px] text-text-muted italic py-1">All companies in file already exist in DB!</p>
+                                                        ) : (
+                                                            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto custom-scrollbar p-0.5">
+                                                                {fileCompanyAnalysis.newList.map(item => (
+                                                                    <span key={item.name} className="px-2.5 py-1 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-300 text-[11px] font-bold flex items-center gap-1">
+                                                                        <span>+ {item.name}</span>
+                                                                        <span className="text-[9px] px-1 py-0.2 rounded bg-blue-500/20 font-mono text-blue-300">({item.count} items)</span>
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* Company Selector & Inline Add Box */}
+                                {companySelectionMode === 'override' && (
+                                    <div className="p-4 rounded-2xl bg-surface border border-border-subtle space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <label className="text-xs font-bold uppercase tracking-wider text-text-muted">
+                                                Select Company to Assign:
+                                            </label>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsAddingNewCompany(!isAddingNewCompany)}
+                                                className="text-xs font-bold text-blue-400 hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+                                            >
+                                                <Plus className="w-3.5 h-3.5" />
+                                                {isAddingNewCompany ? 'Cancel New Company' : '+ Add New Company'}
+                                            </button>
+                                        </div>
+
+                                        {isAddingNewCompany ? (
+                                            <div className="flex flex-col sm:flex-row gap-2 bg-surface-lighter p-3 rounded-xl border border-border-subtle">
+                                                <input
+                                                    type="text"
+                                                    value={newCompanyNameInput}
+                                                    onChange={(e) => setNewCompanyNameInput(e.target.value)}
+                                                    placeholder="Enter new company name (e.g. Unilever, Dawn, Guard)"
+                                                    className="flex-1 px-3 py-2 text-xs bg-surface border border-border-subtle rounded-xl text-text-main outline-none focus:border-blue-500"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    disabled={creatingCompanyLoading || !newCompanyNameInput.trim()}
+                                                    onClick={handleCreateInlineCompany}
+                                                    className="px-4 py-2 bg-blue-500 text-black text-xs font-black uppercase rounded-xl hover:scale-105 transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5 justify-center shrink-0"
+                                                >
+                                                    {creatingCompanyLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                                                    Save & Select
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <select
+                                                value={selectedCompanyId}
+                                                onChange={(e) => setSelectedCompanyId(e.target.value)}
+                                                className="w-full px-3.5 py-2.5 text-xs font-bold rounded-xl bg-surface-lighter border border-border-subtle text-text-main focus:outline-none focus:border-blue-500 cursor-pointer"
+                                            >
+                                                <option value="">-- Choose Company from List --</option>
+                                                {companies.map(comp => (
+                                                    <option key={comp.id} value={comp.id}>
+                                                        {comp.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        )}
+
+                                        {/* Company Quick Badges */}
+                                        {companies.length > 0 && (
+                                            <div className="space-y-1.5 pt-1">
+                                                <span className="text-[10px] text-text-muted font-semibold uppercase tracking-wider block">
+                                                    Quick Select from Existing Companies ({companies.length}):
+                                                </span>
+                                                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto custom-scrollbar p-1">
+                                                    {companies.map(comp => {
+                                                        const isSelected = selectedCompanyId === comp.id;
+                                                        return (
+                                                            <button
+                                                                key={comp.id}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setSelectedCompanyId(comp.id);
+                                                                    setCompanySelectionMode('override');
+                                                                }}
+                                                                className={`px-3 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${isSelected ? 'bg-blue-500 text-black border-blue-500 font-black shadow-sm' : 'bg-surface-lighter border-border-subtle text-text-muted hover:text-text-main hover:border-blue-500/40'}`}
+                                                            >
+                                                                {comp.name}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* STEP 4: DIFF & MATCH PREVIEW */}
+                    {step === 4 && (
                         <div className="space-y-4">
                             {/* Summary Banner */}
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -789,8 +1118,8 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                         </div>
                     )}
 
-                    {/* STEP 4: EXECUTION PROGRESS */}
-                    {step === 4 && (
+                    {/* STEP 5: EXECUTION PROGRESS */}
+                    {step === 5 && (
                         <div className="py-12 max-w-md mx-auto text-center space-y-6">
                             {isUpdating ? (
                                 <div className="space-y-4">
@@ -831,7 +1160,7 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
 
                 {/* Footer Controls */}
                 <div className="px-6 py-4 bg-surface-light border-t border-border-subtle flex items-center justify-between">
-                    {step > 1 && step < 4 ? (
+                    {step > 1 && step < 5 ? (
                         <button
                             type="button"
                             onClick={() => setStep((step - 1) as any)}
@@ -844,7 +1173,7 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                     )}
 
                     <div className="flex items-center gap-3">
-                        {step === 4 && !isUpdating ? (
+                        {step === 5 && !isUpdating ? (
                             <button
                                 type="button"
                                 onClick={() => {
@@ -861,10 +1190,19 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                                 onClick={() => setStep(3)}
                                 className="px-6 py-2.5 bg-blue-500 text-black font-black rounded-xl text-xs uppercase tracking-wider hover:bg-white transition-all cursor-pointer flex items-center gap-2 shadow-lg shadow-blue-500/20"
                             >
-                                Preview Diff Changes
+                                Proceed to Company Selection
                                 <ArrowRight className="w-4 h-4" />
                             </button>
                         ) : step === 3 ? (
+                            <button
+                                type="button"
+                                onClick={() => setStep(4)}
+                                className="px-6 py-2.5 bg-blue-500 text-black font-black rounded-xl text-xs uppercase tracking-wider hover:bg-white transition-all cursor-pointer flex items-center gap-2 shadow-lg shadow-blue-500/20"
+                            >
+                                Preview Diff Changes
+                                <ArrowRight className="w-4 h-4" />
+                            </button>
+                        ) : step === 4 ? (
                             <button
                                 type="button"
                                 onClick={handleExecuteUpdate}

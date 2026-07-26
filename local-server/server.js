@@ -486,6 +486,19 @@ app.get('/api/system/db/download', (req, res) => {
     }
 });
 
+app.get('/api/system/logs/download', (req, res) => {
+    try {
+        const targetLogFile = fs.existsSync(logFile) ? logFile : path.join(__dirname, 'local-server-log.txt');
+        if (!fs.existsSync(targetLogFile)) {
+            return res.status(404).json({ success: false, error: 'Server log file not found on local server.' });
+        }
+        res.download(targetLogFile, 'local-server-log.txt');
+    } catch (err) {
+        console.error('❌ Failed to download logs:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 app.post('/api/system/db/restore', express.raw({ type: 'application/octet-stream', limit: '150mb' }), async (req, res) => {
     try {
         const dbPath = path.join(__dirname, 'flowsaas_pos_db.db');

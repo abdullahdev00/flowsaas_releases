@@ -169,11 +169,13 @@ export default function MenuSheetView({
             startWidth: colWidths[field] || 120
         };
 
+        const targetField = field;
+
         const handleMouseMove = (moveEvent: MouseEvent) => {
             if (!resizingCol.current) return;
             const diff = moveEvent.clientX - resizingCol.current.startX;
             const newWidth = Math.max(50, resizingCol.current.startWidth + diff);
-            setColWidths((prev: Record<string, number>) => ({ ...prev, [resizingCol.current!.field]: newWidth }));
+            setColWidths((prev: Record<string, number>) => ({ ...prev, [targetField]: newWidth }));
         };
 
         const handleMouseUp = () => {

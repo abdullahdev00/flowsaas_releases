@@ -91,5 +91,8 @@ export interface Branch {
         callerIdDetection?: boolean;
         lockProtocolMode?: boolean;
         mongoProtocolAllowed?: boolean;
+        sqliteProtocolAllowed?: boolean;
+        electronBridgeAllowed?: boolean;
+        printBridgeAllowed?: boolean;
     };
 }

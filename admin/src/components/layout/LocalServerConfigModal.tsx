@@ -67,21 +67,17 @@ export default function LocalServerConfigModal({
     tempIp,
     setTempIp,
     setLocalServerIp,
-    autoSync,
-    setAutoSync,
     isMongoLocalEnabled,
     setMongoLocalEnabled,
     mongoIp,
     setMongoIp,
     setMongoOnline,
-    setServerOnline,
     setLastBroadcastTime,
     activeBranchId
 }: LocalServerConfigModalProps) {
     const { businessId, isFirebaseLegacy, user } = useAuth();
     const { 
         isMongoOnline: storeMongoOnline, 
-        isServerOnline: storeServerOnline,
         detectedIps: storeDetectedIps,
         setBroadcastedIp,
         isPrintBridgeEnabled,
@@ -108,7 +104,6 @@ export default function LocalServerConfigModal({
     const [hostIps, setHostIps] = useState<Array<{ name: string, address: string }>>([]);
     const [selectedQrIp, setSelectedQrIp] = useState<string>('');
     const [isValidatingMongo, setIsValidatingMongo] = useState(false);
-    const [isValidatingBridge, setIsValidatingBridge] = useState(false);
     const [tempPrintBridgeIp, setTempPrintBridgeIp] = useState(printBridgeIp);
     const [isValidatingPrintBridge, setIsValidatingPrintBridge] = useState(false);
     const [showSyncSelector, setShowSyncSelector] = useState(false);
@@ -1297,12 +1292,6 @@ export default function LocalServerConfigModal({
                                         <span className="text-[8px] font-black uppercase text-text-muted">Mongo</span>
                                     </div>
                                 )}
-                                {isLocalServerEnabled && (
-                                    <div className="flex items-center gap-1 border-l border-border-subtle pl-2">
-                                        <div className={`size-1.5 rounded-full ${storeServerOnline ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
-                                        <span className="text-[8px] font-black uppercase text-text-muted">Electron</span>
-                                    </div>
-                                )}
                                 {isPrintBridgeEnabled && (
                                     <div className="flex items-center gap-1 border-l border-border-subtle pl-2">
                                         <div className={`size-1.5 rounded-full ${isPrintBridgeOnline ? 'bg-green-500 animate-pulse' : 'bg-amber-500'}`} />
@@ -1315,29 +1304,28 @@ export default function LocalServerConfigModal({
                         {/* Mode Cards - Compact Style */}
                         <div className="grid gap-2">
                             {/* 1. Dedicated MongoDB Mode */}
-                            <div className={`p-3 rounded-2xl border transition-all ${isMongoLocalEnabled && databaseType === 'mongodb' ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className={`size-8 rounded-xl flex items-center justify-center ${isMongoLocalEnabled && databaseType === 'mongodb' ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'}`}>
-                                            <Database size={16} />
-                                        </div>
-                                        <div>
-                                            <div className="flex items-center gap-1.5">
-                                                <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Mongoose Protocol</h4>
-                                                {(features.lockProtocolMode || features.mongoProtocolAllowed === false) && <Lock size={10} className="text-primary opacity-60" />}
+                            {!features.lockProtocolMode && features.mongoProtocolAllowed !== false && (
+                                <div className={`p-3 rounded-2xl border transition-all ${isMongoLocalEnabled && databaseType === 'mongodb' ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-3">
+                                            <div className={`size-8 rounded-xl flex items-center justify-center ${isMongoLocalEnabled && databaseType === 'mongodb' ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'}`}>
+                                                <Database size={16} />
                                             </div>
-                                            <p className="text-[9px] font-medium text-text-muted">Direct MongoDB Integration</p>
+                                            <div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Mongoose Protocol</h4>
+                                                </div>
+                                                <p className="text-[9px] font-medium text-text-muted">Direct MongoDB Integration</p>
+                                            </div>
                                         </div>
-                                    </div>
-                                    <button
-                                        disabled={!!features.lockProtocolMode || features.mongoProtocolAllowed === false}
-                                        onClick={() => {
-                                            const isActive = isMongoLocalEnabled && databaseType === 'mongodb';
-                                            if (isActive) {
-                                                setMongoLocalEnabled(false);
-                                            } else {
-                                                setMongoLocalEnabled(true);
-                                                setDatabaseType('mongodb');
+                                        <button
+                                            onClick={() => {
+                                                const isActive = isMongoLocalEnabled && databaseType === 'mongodb';
+                                                if (isActive) {
+                                                    setMongoLocalEnabled(false);
+                                                } else {
+                                                    setMongoLocalEnabled(true);
+                                                    setDatabaseType('mongodb');
                                                 setSqliteLocalEnabled(false);
                                                 setLocalServerEnabled(false);
                                                 setPrintBridgeEnabled(false);
@@ -1345,7 +1333,7 @@ export default function LocalServerConfigModal({
                                             }
                                         }}
                                         className={`relative w-8 h-4 rounded-full transition-all ${
-                                            features.lockProtocolMode || features.mongoProtocolAllowed === false
+                                            features.lockProtocolMode || !features.mongoProtocolAllowed
                                                 ? 'opacity-40 cursor-not-allowed'
                                                 : 'cursor-pointer active:scale-95'
                                         } ${isMongoLocalEnabled && databaseType === 'mongodb' ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
@@ -1537,8 +1525,9 @@ export default function LocalServerConfigModal({
                                     </>
                                 )}
                             </div>
+                        )}
 
-                            {/* 1.1 Dedicated SQLite Local Server Mode */}
+                            {!features.lockProtocolMode && (
                             <div className={`p-3 rounded-2xl border transition-all ${isMongoLocalEnabled && databaseType === 'sqlite' ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">
@@ -1553,7 +1542,6 @@ export default function LocalServerConfigModal({
                                         </div>
                                     </div>
                                     <button
-                                        disabled={!!features.lockProtocolMode}
                                         onClick={() => {
                                             const isActive = isMongoLocalEnabled && databaseType === 'sqlite';
                                             if (isActive) {
@@ -1567,11 +1555,7 @@ export default function LocalServerConfigModal({
                                                 handleModeToggle(true);
                                             }
                                         }}
-                                        className={`relative w-8 h-4 rounded-full transition-all ${
-                                            features.lockProtocolMode
-                                                ? 'opacity-40 cursor-not-allowed'
-                                                : 'cursor-pointer active:scale-95'
-                                        } ${isMongoLocalEnabled && databaseType === 'sqlite' ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                        className={`relative w-8 h-4 rounded-full transition-all cursor-pointer active:scale-95 ${isMongoLocalEnabled && databaseType === 'sqlite' ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
                                     >
                                         <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isMongoLocalEnabled && databaseType === 'sqlite' ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
                                     </button>
@@ -1695,6 +1679,18 @@ export default function LocalServerConfigModal({
                                                  <DatabaseBackup size={12} className="rotate-180" />
                                                  Restore (.db)
                                              </button>
+
+                                             <button
+                                                 type="button"
+                                                 onClick={() => {
+                                                     const targetIp = tempMongoIp || mongoIp || 'localhost';
+                                                     window.open(`http://${targetIp}:3001/api/system/logs/download`, '_blank');
+                                                 }}
+                                                 className="col-span-2 px-3 py-2 bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/20 text-blue-400 text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
+                                             >
+                                                 <FileText size={12} />
+                                                 Download Server Logs (.txt)
+                                             </button>
                                          </div>
                                          
                                          <button
@@ -1781,235 +1777,120 @@ export default function LocalServerConfigModal({
                                      </>
                                  )}
                              </div>
+                        )}
 
                             {/* 1.5 Dedicated SQLite Embedded Mode */}
-                            <div className={`p-3 rounded-2xl border transition-all ${isSqliteLocalEnabled ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className={`size-8 rounded-xl flex items-center justify-center ${isSqliteLocalEnabled ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'}`}>
-                                            <Database size={16} />
-                                        </div>
-                                        <div>
-                                            <div className="flex items-center gap-1.5">
-                                                <h4 className="text-xs font-black uppercase tracking-tight text-text-main">SQLite Protocol</h4>
-                                                {(features.lockProtocolMode || features.sqliteProtocolAllowed === false) && <Lock size={10} className="text-primary opacity-60" />}
+                            {!features.lockProtocolMode && features.sqliteProtocolAllowed !== false && (
+                                <div className={`p-3 rounded-2xl border transition-all ${isSqliteLocalEnabled ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-3">
+                                            <div className={`size-8 rounded-xl flex items-center justify-center ${isSqliteLocalEnabled ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'}`}>
+                                                <Database size={16} />
                                             </div>
-                                            <p className="text-[9px] font-medium text-text-muted">Local Embedded SQL Database (Offline First)</p>
-                                        </div>
-                                    </div>
-                                    <button
-                                        disabled={!!features.lockProtocolMode || features.sqliteProtocolAllowed === false}
-                                        onClick={() => setSqliteLocalEnabled(!isSqliteLocalEnabled)}
-                                        className={`relative w-8 h-4 rounded-full transition-all ${
-                                            features.lockProtocolMode || features.sqliteProtocolAllowed === false
-                                                ? 'opacity-40 cursor-not-allowed'
-                                                : 'cursor-pointer active:scale-95'
-                                        } ${isSqliteLocalEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
-                                    >
-                                        <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isSqliteLocalEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
-                                    </button>
-                                </div>
-
-                                {isSqliteLocalEnabled && (
-                                    <div className="mt-3 pl-11 space-y-3 border-t border-border-subtle/50 pt-3">
-                                        <div className="flex items-center justify-between">
                                             <div>
                                                 <div className="flex items-center gap-1.5">
-                                                    <span className="text-[10px] font-black uppercase text-text-main">Cloud Sync</span>
-                                                    {!features?.cloudBackup && <Lock size={10} className="text-primary opacity-60" />}
+                                                    <h4 className="text-xs font-black uppercase tracking-tight text-text-main">SQLite Protocol</h4>
                                                 </div>
-                                                <p className="text-[8px] text-text-muted">Automatically push local records to Cloud</p>
+                                                <p className="text-[9px] font-medium text-text-muted">Local Embedded SQL Database (Offline First)</p>
                                             </div>
-                                            <button
-                                                disabled={!features?.cloudBackup}
-                                                onClick={() => setSqliteCloudSyncEnabled(!isSqliteCloudSyncEnabled)}
-                                                className={`relative w-8 h-4 rounded-full transition-all ${
-                                                    !features?.cloudBackup
-                                                        ? 'opacity-40 cursor-not-allowed bg-surface-light border border-border-subtle'
-                                                        : isSqliteCloudSyncEnabled
-                                                            ? 'bg-primary cursor-pointer active:scale-95'
-                                                            : 'bg-surface-light border border-border-subtle cursor-pointer active:scale-95'
-                                                }`}
-                                            >
-                                                <div className={`absolute top-[2px] transition-all size-3 rounded-full ${
-                                                    !features?.cloudBackup
-                                                        ? 'left-[2px] bg-text-muted'
-                                                        : isSqliteCloudSyncEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'
-                                                }`} />
-                                            </button>
                                         </div>
-
-                                        <div className="grid grid-cols-2 gap-2">
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowSqliteBackupOptions(true)}
-                                                className="px-3 py-2 bg-primary/15 hover:bg-primary/25 border border-primary/20 text-primary text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
-                                            >
-                                                <DatabaseBackup size={12} />
-                                                Download / Share
-                                            </button>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => restoreFileInputRef.current?.click()}
-                                                className="px-3 py-2 bg-primary/15 hover:bg-primary/25 border border-primary/20 text-primary text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
-                                            >
-                                                <DatabaseBackup size={12} className="rotate-180" />
-                                                Restore (.db)
-                                            </button>
-                                        </div>
-
-                                        <input
-                                            type="file"
-                                            ref={restoreFileInputRef}
-                                            onChange={handleRestoreFileChange}
-                                            accept=".db,.txt"
-                                            className="hidden"
-                                        />
-
-                                        {/* Clear SQLite Database */}
                                         <button
-                                            type="button"
-                                            onClick={() => setShowClearDbConfirm(true)}
-                                            className="w-full mt-2 px-3 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-500 text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
+                                            onClick={() => setSqliteLocalEnabled(!isSqliteLocalEnabled)}
+                                            className={`relative w-8 h-4 rounded-full transition-all cursor-pointer active:scale-95 ${isSqliteLocalEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
                                         >
-                                            <Trash2 size={12} />
-                                            Clear Embedded SQLite DB
+                                            <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isSqliteLocalEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
                                         </button>
                                     </div>
-                                )}
-                            </div>
 
-                            {/* 2. Electron Local Server Mode */}
-                            <div className={`p-3 rounded-2xl border transition-all ${isLocalServerEnabled ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className={`size-8 rounded-xl flex items-center justify-center ${isLocalServerEnabled ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'}`}>
-                                            <Monitor size={16} />
-                                        </div>
-                                        <div>
-                                            <div className="flex items-center gap-1.5">
-                                                <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Electron Bridge</h4>
-                                                {(features.lockProtocolMode || features.electronBridgeAllowed === false) && <Lock size={10} className="text-primary opacity-60" />}
-                                            </div>
-                                            <p className="text-[9px] font-medium text-text-muted">Local Server & Cloud Sync</p>
-                                        </div>
-                                    </div>
-                                    <button
-                                        disabled={!!features.lockProtocolMode || features.electronBridgeAllowed === false}
-                                        onClick={() => setLocalServerEnabled(!isLocalServerEnabled)}
-                                        className={`relative w-8 h-4 rounded-full transition-all ${
-                                            features.lockProtocolMode || features.electronBridgeAllowed === false
-                                                ? 'opacity-40 cursor-not-allowed'
-                                                : 'cursor-pointer active:scale-95'
-                                        } ${isLocalServerEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
-                                    >
-                                        <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isLocalServerEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
-                                    </button>
-                                </div>
+                                    {isSqliteLocalEnabled && (
+                                        <div className="mt-3 pl-11 space-y-3 border-t border-border-subtle/50 pt-3">
+                                            {features?.cloudBackup && (
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span className="text-[10px] font-black uppercase text-text-main">Cloud Sync</span>
+                                                        </div>
+                                                        <p className="text-[8px] text-text-muted">Automatically push local records to Cloud</p>
+                                                    </div>
+                                                    <button
+                                                        onClick={() => setSqliteCloudSyncEnabled(!isSqliteCloudSyncEnabled)}
+                                                        className={`relative w-8 h-4 rounded-full transition-all cursor-pointer active:scale-95 ${isSqliteCloudSyncEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                                    >
+                                                        <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isSqliteCloudSyncEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
+                                                    </button>
+                                                </div>
+                                            )}
 
-                                {isLocalServerEnabled && (
-                                    <div className="mt-3 pl-11 space-y-2">
-                                        <div className="flex items-center gap-2">
-                                             <div className="flex-1 bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2 group/input">
-                                                <Wifi size={10} className="text-text-muted" />
-                                                <input
-                                                    type="text"
-                                                    value={tempIp}
-                                                    onChange={(e) => setTempIp(e.target.value)}
-                                                    className="bg-transparent border-none outline-none text-[10px] font-mono font-bold text-text-main w-full"
-                                                    placeholder="Server IP..."
-                                                />
-                                                <button 
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <button
                                                     type="button"
-                                                    onClick={() => {
-                                                        const isLinked = isLocalServerOnline || isMongoOnline;
-                                                        setQrMode(isLinked ? 'show' : 'scan');
-                                                        setShowQrConnector(true);
-                                                    }}
-                                                    className="p-1.5 rounded-lg hover:bg-primary/10 text-text-muted hover:text-primary transition-all cursor-pointer"
+                                                    onClick={() => setShowSqliteBackupOptions(true)}
+                                                    className="px-3 py-2 bg-primary/15 hover:bg-primary/25 border border-primary/20 text-primary text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
                                                 >
-                                                    <QrCode size={14} />
+                                                    <DatabaseBackup size={12} />
+                                                    Download / Share
+                                                </button>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() => restoreFileInputRef.current?.click()}
+                                                    className="px-3 py-2 bg-primary/15 hover:bg-primary/25 border border-primary/20 text-primary text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
+                                                >
+                                                    <DatabaseBackup size={12} className="rotate-180" />
+                                                    Restore (.db)
                                                 </button>
                                             </div>
-                                             <button
-                                                disabled={isValidatingBridge}
-                                                onClick={async () => {
-                                                    setIsValidatingBridge(true);
-                                                    const targetIp = tempIp || 'localhost';
-                                                    try {
-                                                        const res = await fetch(`http://${targetIp}:3001/api/system/info`, { signal: AbortSignal.timeout(3000) });
-                                                        if (res.ok) {
-                                                            setLocalServerIp(targetIp);
-                                                            setServerOnline(true);
-                                                            addNotification({ title: 'Bridge Linked', message: `Connected to Bridge at ${targetIp}`, type: 'success' });
-                                                        } else {
-                                                            throw new Error();
-                                                        }
-                                                    } catch (e) {
-                                                        setLocalServerIp(targetIp);
-                                                        setServerOnline(false);
-                                                        addNotification({ title: 'Bridge Failed', message: `Could not reach Bridge at ${targetIp}.`, type: 'error' });
-                                                    } finally {
-                                                        setIsValidatingBridge(false);
-                                                    }
-                                                }}
-                                                title="Validate and Save"
-                                                className={`px-3 py-1.5 bg-primary text-black text-[9px] font-black uppercase rounded-lg hover:scale-105 active:scale-95 transition-all flex items-center gap-2 ${isValidatingBridge ? 'opacity-70' : ''}`}
-                                            >
-                                                {isValidatingBridge ? <RefreshCcw size={10} className="animate-spin" /> : null}
-                                                {isValidatingBridge ? 'Checking...' : 'Save'}
-                                            </button>
-                                        </div>
-                                        <div className="pl-1">
-                                            <p className="text-[7px] text-text-muted font-bold uppercase tracking-widest">
-                                                Sync bridge for order routing and cloud mirroring.
-                                            </p>
-                                        </div>
 
-                                        <div className="flex items-center justify-between px-1">
-                                            <div className="flex items-center gap-2">
-                                                <div className={`size-1.5 rounded-full ${autoSync ? 'bg-primary' : 'bg-text-muted'}`} />
-                                                <span className="text-[8px] font-black uppercase text-text-muted tracking-widest">Auto Sync</span>
-                                            </div>
+                                            <input
+                                                type="file"
+                                                ref={restoreFileInputRef}
+                                                onChange={handleRestoreFileChange}
+                                                accept=".db,.txt"
+                                                className="hidden"
+                                            />
+
+                                            {/* Clear SQLite Database */}
                                             <button
-                                                onClick={() => setAutoSync(!autoSync)}
-                                                className={`relative w-6 h-3 rounded-full transition-all ${autoSync ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                                type="button"
+                                                onClick={() => setShowClearDbConfirm(true)}
+                                                className="w-full mt-2 px-3 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-500 text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
                                             >
-                                                <div className={`absolute top-[1px] transition-all size-2 rounded-full ${autoSync ? 'left-[0.8rem] bg-black' : 'left-[1px] bg-text-muted'}`} />
+                                                <Trash2 size={12} />
+                                                Clear Embedded SQLite DB
                                             </button>
                                         </div>
-                                    </div>
-                                )}
-                            </div>
+                                      )}
+                                </div>
+                            )}
 
                             {/* 3. Print Bridge Mode - Printing only via TechDine Server */}
-                            <div className={`p-3 rounded-2xl border transition-all ${isPrintBridgeEnabled ? 'bg-amber-500/5 border-amber-500/20' : 'bg-surface border-border-subtle'}`}>
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className={`size-8 rounded-xl flex items-center justify-center ${isPrintBridgeEnabled ? 'bg-amber-500 text-black' : 'bg-surface-light text-text-muted'}`}>
-                                            <Printer size={16} />
+                            {!features.lockProtocolMode && features.printBridgeAllowed !== false && (
+                                <div className={`p-3 rounded-2xl border transition-all ${isPrintBridgeEnabled ? 'bg-amber-500/5 border-amber-500/20' : 'bg-surface border-border-subtle'}`}>
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-3">
+                                            <div className={`size-8 rounded-xl flex items-center justify-center ${isPrintBridgeEnabled ? 'bg-amber-500 text-black' : 'bg-surface-light text-text-muted'}`}>
+                                                <Printer size={16} />
+                                            </div>
+                                            <div>
+                                                <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Print Bridge</h4>
+                                                <p className="text-[9px] font-medium text-text-muted">TechDine Print Server Only</p>
+                                            </div>
                                         </div>
-                                        <div>
-                                            <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Print Bridge</h4>
-                                            <p className="text-[9px] font-medium text-text-muted">TechDine Print Server Only</p>
-                                        </div>
+                                        <button
+                                            onClick={() => setPrintBridgeEnabled(!isPrintBridgeEnabled)}
+                                            className={`relative w-8 h-4 rounded-full transition-all cursor-pointer ${isPrintBridgeEnabled ? 'bg-amber-500' : 'bg-surface-light border border-border-subtle'}`}
+                                        >
+                                            <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isPrintBridgeEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
+                                        </button>
                                     </div>
-                                    <button
-                                        onClick={() => setPrintBridgeEnabled(!isPrintBridgeEnabled)}
-                                        className={`relative w-8 h-4 rounded-full transition-all cursor-pointer ${isPrintBridgeEnabled ? 'bg-amber-500' : 'bg-surface-light border border-border-subtle'}`}
-                                    >
-                                        <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isPrintBridgeEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
-                                    </button>
-                                </div>
 
-                                {isPrintBridgeEnabled && (
-                                    <div className="mt-3 pl-11 space-y-2 animate-in slide-in-from-top-2 duration-200">
-                                        <div className="flex items-center gap-2">
-                                            <div className="flex-1 bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2">
-                                                <Printer size={10} className="text-text-muted" />
-                                                <input
-                                                    type="text"
+                                    {isPrintBridgeEnabled && (
+                                        <div className="mt-3 pl-11 space-y-2 animate-in slide-in-from-top-2 duration-200">
+                                            <div className="flex items-center gap-2">
+                                                <div className="flex-1 bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2">
+                                                    <Printer size={10} className="text-text-muted" />
+                                                    <input
+                                                        type="text"
                                                     value={tempPrintBridgeIp}
                                                     onChange={(e) => setTempPrintBridgeIp(e.target.value)}
                                                     className="bg-transparent border-none outline-none text-[10px] font-mono font-bold text-text-main w-full"
@@ -2074,35 +1955,32 @@ export default function LocalServerConfigModal({
                                     </div>
                                 )}
                             </div>
+                        )}
 
                             {/* 4. Cloud Mode Fallback */}
-                            <div className={`p-3 rounded-2xl border transition-all ${!isLocalFirst ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className={`size-8 rounded-xl flex items-center justify-center ${!isLocalFirst ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'}`}>
-                                            <Cloud size={16} />
-                                        </div>
-                                        <div>
-                                            <div className="flex items-center gap-1.5">
-                                                <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Cloud-Direct</h4>
-                                                {features.lockProtocolMode && <Lock size={10} className="text-primary opacity-60" />}
+                            {!features.lockProtocolMode && (
+                                <div className={`p-3 rounded-2xl border transition-all ${!isLocalFirst ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-3">
+                                            <div className={`size-8 rounded-xl flex items-center justify-center ${!isLocalFirst ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'}`}>
+                                                <Cloud size={16} />
                                             </div>
-                                            <p className="text-[9px] font-medium text-text-muted">Prefer Firebase Connection</p>
+                                            <div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Cloud-Direct</h4>
+                                                </div>
+                                                <p className="text-[9px] font-medium text-text-muted">Prefer Firebase Connection</p>
+                                            </div>
                                         </div>
+                                        <button
+                                            onClick={() => handleModeToggle(!isLocalFirst)}
+                                            className={`relative w-8 h-4 rounded-full transition-all cursor-pointer active:scale-95 ${!isLocalFirst ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                        >
+                                            <div className={`absolute top-[2px] transition-all size-3 rounded-full ${!isLocalFirst ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
+                                        </button>
                                     </div>
-                                    <button
-                                        disabled={!!features.lockProtocolMode}
-                                        onClick={() => handleModeToggle(!isLocalFirst)}
-                                        className={`relative w-8 h-4 rounded-full transition-all ${
-                                            features.lockProtocolMode
-                                                ? 'opacity-40 cursor-not-allowed'
-                                                : 'cursor-pointer active:scale-95'
-                                        } ${!isLocalFirst ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
-                                    >
-                                        <div className={`absolute top-[2px] transition-all size-3 rounded-full ${!isLocalFirst ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
-                                    </button>
                                 </div>
-                            </div>
+                            )}
                         </div>
                     </div>
 

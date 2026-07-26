@@ -517,14 +517,39 @@ const modelsMap = {
   'Company': require('../models/Company')
 };
 
+const modelProxies = {};
+
 function getModel(modelName) {
-  const dbType = process.env.DATABASE_TYPE || 'mongodb';
-  
-  if (dbType === 'sqlite') {
-    return getSqliteMockModel(modelName);
-  } else {
-    return modelsMap[modelName];
-  }
+  if (modelProxies[modelName]) return modelProxies[modelName];
+
+  const proxy = new Proxy(function MockConstructor(data) {
+    const dbType = process.env.DATABASE_TYPE || 'mongodb';
+    const targetModel = dbType === 'sqlite' ? getSqliteMockModel(modelName) : modelsMap[modelName];
+    return new targetModel(data);
+  }, {
+    get(target, prop, receiver) {
+      const dbType = process.env.DATABASE_TYPE || 'mongodb';
+      const targetModel = dbType === 'sqlite' ? getSqliteMockModel(modelName) : modelsMap[modelName];
+      const val = targetModel[prop];
+      if (typeof val === 'function') {
+        return val.bind(targetModel);
+      }
+      return val;
+    },
+    apply(target, thisArg, argumentsList) {
+      const dbType = process.env.DATABASE_TYPE || 'mongodb';
+      const targetModel = dbType === 'sqlite' ? getSqliteMockModel(modelName) : modelsMap[modelName];
+      return Reflect.apply(targetModel, thisArg, argumentsList);
+    },
+    construct(target, argumentsList, newTarget) {
+      const dbType = process.env.DATABASE_TYPE || 'mongodb';
+      const targetModel = dbType === 'sqlite' ? getSqliteMockModel(modelName) : modelsMap[modelName];
+      return Reflect.construct(targetModel, argumentsList, newTarget);
+    }
+  });
+
+  modelProxies[modelName] = proxy;
+  return proxy;
 }
 
 module.exports = {

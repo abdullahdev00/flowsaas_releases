@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo } from 'react';
-import { X, Upload, FileSpreadsheet, CheckCircle2, AlertTriangle, ArrowRight, Loader2, Search, RotateCcw, Sparkles, Layers, Store, Check } from 'lucide-react';
+import { X, Upload, FileSpreadsheet, CheckCircle2, AlertTriangle, ArrowRight, Loader2, Search, RotateCcw, Sparkles, Layers, Store, Check, Building, Plus } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
 import * as pdfjsLib from 'pdfjs-dist';
@@ -10,6 +10,7 @@ import { db } from '../../firebase';
 import { useAuth } from '../../context/AuthContext';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { useMenuStore } from '../../store/useMenuStore';
+import { createNewCompany, getOrCreateCompanyByName } from '../../utils/companyUtils';
 
 if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
     pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
@@ -64,7 +65,7 @@ const CUSTOMER_FIELDS: TargetFieldDefinition[] = [
 
 export default function DataImportModal({ isOpen, onClose, targetEntity, onImportSuccess }: DataImportModalProps) {
     const { activeBranchId, role, branchAccess, businessId, isFirebaseLegacy } = useAuth();
-    const { branches: allBranches } = useMenuStore();
+    const { branches: allBranches, companies } = useMenuStore();
     const isSuperAdmin = role === 'superadmin';
     const branches = isSuperAdmin ? allBranches : allBranches.filter(b => (branchAccess || []).includes(b.id));
 
@@ -74,8 +75,15 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
     const [importShowOnAllBranches, setImportShowOnAllBranches] = useState<boolean>(true);
     const [selectedBranchIds, setSelectedBranchIds] = useState<string[]>([]);
 
-    // Wizard Step State: 1 = File Upload, 2 = Column Mapping, 3 = Preview & Validate, 4 = Importing / Done
-    const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+    // Wizard Step State: 1 = Upload, 2 = Mapping, 3 = Company Selection (items only), 4 = Preview, 5 = Importing/Done
+    const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+
+    // Company Allocation State
+    const [companySelectionMode, setCompanySelectionMode] = useState<'file' | 'override'>('file');
+    const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
+    const [isAddingNewCompany, setIsAddingNewCompany] = useState<boolean>(false);
+    const [newCompanyNameInput, setNewCompanyNameInput] = useState<string>('');
+    const [creatingCompanyLoading, setCreatingCompanyLoading] = useState<boolean>(false);
 
     // Raw file data
     const [fileName, setFileName] = useState<string>('');
@@ -85,7 +93,7 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
     // Column Mapping: fileHeader -> targetFieldKey (or 'ignore')
     const [columnMapping, setColumnMapping] = useState<Record<string, string>>({});
 
-    // Step 3 Search & Filtering
+    // Step 4 Search & Filtering
     const [searchQueryStep3, setSearchQueryStep3] = useState<string>('');
     const [statusFilterStep3, setStatusFilterStep3] = useState<'all' | 'valid' | 'invalid'>('all');
 
@@ -110,8 +118,48 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
     // Compute actively mapped fields (preserving target field order)
     const mappedTargetFields = useMemo(() => {
         const activeKeys = new Set(Object.values(columnMapping).filter(k => k && k !== 'ignore'));
+        if (targetEntity === 'items' && companySelectionMode === 'override' && selectedCompanyId) {
+            activeKeys.add('company');
+        }
         return availableTargetFields.filter(f => activeKeys.has(f.key));
-    }, [columnMapping, availableTargetFields]);
+    }, [columnMapping, availableTargetFields, targetEntity, companySelectionMode, selectedCompanyId]);
+
+    // Analyze companies present in the uploaded file
+    const fileCompanyAnalysis = useMemo(() => {
+        const compHeader = Object.keys(columnMapping).find(k => columnMapping[k] === 'company');
+        if (!compHeader) {
+            return { isCompanyMapped: false, compHeader: '', existingList: [], newList: [], totalUnique: 0 };
+        }
+
+        const countsMap: Record<string, number> = {};
+        rawRows.forEach(row => {
+            const rawVal = String(row[compHeader] || '').trim();
+            if (rawVal) {
+                countsMap[rawVal] = (countsMap[rawVal] || 0) + 1;
+            }
+        });
+
+        const existingList: Array<{ name: string; count: number }> = [];
+        const newList: Array<{ name: string; count: number }> = [];
+
+        Object.entries(countsMap).forEach(([compName, count]) => {
+            const lower = compName.toLowerCase();
+            const found = companies.find(c => c.id === compName || (c.name && c.name.toLowerCase() === lower));
+            if (found) {
+                existingList.push({ name: found.name, count });
+            } else {
+                newList.push({ name: compName, count });
+            }
+        });
+
+        return {
+            isCompanyMapped: true,
+            compHeader,
+            totalUnique: Object.keys(countsMap).length,
+            existingList,
+            newList
+        };
+    }, [columnMapping, rawRows, companies]);
 
     // --- RESET ALL STATE FOR NEW IMPORT ---
     const handleResetAndImportAnother = () => {
@@ -120,6 +168,10 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
         setRawHeaders([]);
         setRawRows([]);
         setColumnMapping({});
+        setCompanySelectionMode('file');
+        setSelectedCompanyId('');
+        setIsAddingNewCompany(false);
+        setNewCompanyNameInput('');
         setIsImporting(false);
         setImportProgress(0);
         setImportResult(null);
@@ -129,6 +181,23 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
         setManualOverrides({});
         setSimilarPrompt(null);
         if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+
+    // --- INLINE COMPANY CREATION ---
+    const handleCreateInlineCompany = async () => {
+        if (!newCompanyNameInput.trim()) return;
+        setCreatingCompanyLoading(true);
+        try {
+            const created = await createNewCompany(newCompanyNameInput, activeBranchId, businessId);
+            setSelectedCompanyId(created.id);
+            setCompanySelectionMode('override');
+            setNewCompanyNameInput('');
+            setIsAddingNewCompany(false);
+        } catch (err: any) {
+            alert(`Failed to create company: ${err.message || 'Unknown error'}`);
+        } finally {
+            setCreatingCompanyLoading(false);
+        }
     };
 
     // --- AUTO MATCHING ALGORITHM ---
@@ -453,6 +522,9 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                 mappedObj.price = parseFloat(String(mappedObj.price || '0').replace(/[^0-9.]/g, '')) || 0;
                 mappedObj.costPrice = parseFloat(String(mappedObj.costPrice || '0').replace(/[^0-9.]/g, '')) || 0;
                 mappedObj.stock = parseInt(String(mappedObj.stock || '0').replace(/[^0-9]/g, '')) || 0;
+                if (companySelectionMode === 'override' && selectedCompanyId) {
+                    mappedObj.company = selectedCompanyId;
+                }
             }
 
             // Validation check
@@ -604,7 +676,7 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
 
     // --- EXECUTE BULK IMPORT ---
     const handleExecuteImport = async () => {
-        setStep(4);
+        setStep(5);
         setIsImporting(true);
         setImportProgress(0);
 
@@ -625,6 +697,7 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
         const validRows = mappedRows.filter(r => r._isValid);
         let successCount = 0;
         let failedCount = 0;
+        const autoCreatedCompaniesCache = new Map<string, string>();
 
         for (let i = 0; i < validRows.length; i++) {
             const row = validRows[i];
@@ -632,6 +705,21 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                 if (targetEntity === 'items') {
                     const itemTitle = String(row.title || '').trim();
                     const itemTitleUrdu = row.titleUrdu ? String(row.titleUrdu).trim() : (row.nameUrdu ? String(row.nameUrdu).trim() : '');
+                    
+                    let assignedCompany = '';
+                    if (companySelectionMode === 'override' && selectedCompanyId) {
+                        assignedCompany = selectedCompanyId;
+                    } else if (row.company && String(row.company).trim()) {
+                        const rawCompName = String(row.company).trim();
+                        assignedCompany = await getOrCreateCompanyByName(
+                            rawCompName,
+                            companies,
+                            autoCreatedCompaniesCache,
+                            activeBranchId,
+                            businessId
+                        );
+                    }
+
                     const itemData: Record<string, any> = {
                         title: itemTitle,
                         name: itemTitle,
@@ -642,7 +730,7 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                         costPrice: row.costPrice || 0,
                         barcode: row.barcode ? String(row.barcode).trim() : '',
                         category: row.category ? String(row.category).trim() : 'General',
-                        company: row.company ? String(row.company).trim() : '',
+                        company: assignedCompany,
                         description: row.description ? String(row.description).trim() : itemTitle,
                         qrcode: row.qrcode ? String(row.qrcode).trim() : '',
                         isAvailable: true,
@@ -786,18 +874,24 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
 
                 {/* Step Progress Indicator */}
                 <div className="px-6 py-3 bg-surface border-b border-border-subtle flex items-center justify-between text-xs font-semibold text-text-muted">
-                    {[
+                    {(targetEntity === 'items' ? [
                         { num: 1, label: 'Upload File' },
                         { num: 2, label: 'Column Mapping' },
-                        { num: 3, label: 'Preview & Validate' },
-                        { num: 4, label: 'Import Complete' },
-                    ].map((st, idx) => (
+                        { num: 3, label: 'Company' },
+                        { num: 4, label: 'Preview & Validate' },
+                        { num: 5, label: 'Import Complete' },
+                    ] : [
+                        { num: 1, label: 'Upload File' },
+                        { num: 2, label: 'Column Mapping' },
+                        { num: 4, label: 'Preview & Validate' },
+                        { num: 5, label: 'Import Complete' },
+                    ]).map((st, idx, arr) => (
                         <div key={st.num} className="flex items-center gap-2">
                             <div className={`size-6 rounded-full flex items-center justify-center text-[10px] font-black transition-all ${step === st.num ? 'bg-primary text-black scale-110 shadow-lg shadow-primary/20' : step > st.num ? 'bg-green-500 text-black' : 'bg-surface-light text-text-muted'}`}>
-                                {step > st.num ? <CheckCircle2 className="w-3.5 h-3.5" /> : st.num}
+                                {step > st.num ? <CheckCircle2 className="w-3.5 h-3.5" /> : st.num === 5 ? 4 : st.num}
                             </div>
                             <span className={step === st.num ? 'text-text-main font-bold' : ''}>{st.label}</span>
-                            {idx < 3 && <ArrowRight className="w-3.5 h-3.5 text-text-muted opacity-40 ml-2" />}
+                            {idx < arr.length - 1 && <ArrowRight className="w-3.5 h-3.5 text-text-muted opacity-40 ml-2" />}
                         </div>
                     ))}
                 </div>
@@ -959,7 +1053,254 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                                     Back
                                 </button>
                                 <button
-                                    onClick={() => setStep(3)}
+                                    onClick={() => setStep(targetEntity === 'items' ? 3 : 4)}
+                                    className="px-6 py-2.5 rounded-xl bg-primary text-black text-xs font-black uppercase tracking-wider hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-lg shadow-primary/20"
+                                >
+                                    {targetEntity === 'items' ? 'Proceed to Company Selection' : `Proceed to Preview (${mappedRows.length} Rows)`}
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* STEP 3: COMPANY SELECTION (Items Only) */}
+                    {step === 3 && targetEntity === 'items' && (
+                        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                            <div className="p-5 rounded-2xl bg-surface-light border border-border-subtle space-y-4">
+                                <div className="flex items-center gap-3 border-b border-border-subtle pb-3">
+                                    <div className="p-2.5 rounded-xl bg-primary/10 text-primary border border-primary/20">
+                                        <Building className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-sm font-black uppercase tracking-wider text-text-main">
+                                            Attach Company / Brand to Items
+                                        </h3>
+                                        <p className="text-xs text-text-muted">
+                                            Select which company these items belong to, or create a new company inline
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                                    {/* Option 1: File column */}
+                                    <div
+                                        onClick={() => setCompanySelectionMode('file')}
+                                        className={`p-4 rounded-2xl border cursor-pointer transition-all ${companySelectionMode === 'file' ? 'bg-primary/10 border-primary shadow-md' : 'bg-surface border-border-subtle hover:border-primary/40'}`}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <input
+                                                type="radio"
+                                                name="companyMode"
+                                                checked={companySelectionMode === 'file'}
+                                                onChange={() => setCompanySelectionMode('file')}
+                                                className="text-primary focus:ring-primary size-4"
+                                            />
+                                            <div>
+                                                <h4 className="text-xs font-bold text-text-main">Use Company from File Column</h4>
+                                                <p className="text-[10px] text-text-muted mt-0.5">
+                                                    Assign company dynamically from file column (if mapped in Step 2)
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Option 2: Specific Company */}
+                                    <div
+                                        onClick={() => setCompanySelectionMode('override')}
+                                        className={`p-4 rounded-2xl border cursor-pointer transition-all ${companySelectionMode === 'override' ? 'bg-primary/10 border-primary shadow-md' : 'bg-surface border-border-subtle hover:border-primary/40'}`}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <input
+                                                type="radio"
+                                                name="companyMode"
+                                                checked={companySelectionMode === 'override'}
+                                                onChange={() => setCompanySelectionMode('override')}
+                                                className="text-primary focus:ring-primary size-4"
+                                            />
+                                            <div>
+                                                <h4 className="text-xs font-bold text-text-main">Assign Single Company to ALL Items</h4>
+                                                <p className="text-[10px] text-text-muted mt-0.5">
+                                                    Attach a master company name/brand to every item in this import
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Dynamic Breakdown of Companies in File */}
+                                {companySelectionMode === 'file' && (
+                                    <div className="p-4 rounded-2xl bg-surface border border-border-subtle space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+                                        {!fileCompanyAnalysis.isCompanyMapped ? (
+                                            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-400 font-medium flex items-center gap-2">
+                                                <AlertTriangle className="w-4 h-4 shrink-0" />
+                                                <span>
+                                                    No column was mapped to <strong>"Company / Brand"</strong> in Step 2. Items will be imported without company assignment unless you select <strong>"Assign Single Company to ALL Items"</strong> above.
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-3">
+                                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/60 pb-2.5">
+                                                    <span className="text-xs font-bold text-text-main flex items-center gap-2">
+                                                        <Sparkles className="w-4 h-4 text-primary" />
+                                                        Mapped Company Column: <span className="font-mono text-primary px-2 py-0.5 rounded bg-primary/10 border border-primary/20">{fileCompanyAnalysis.compHeader}</span>
+                                                    </span>
+                                                    <div className="flex gap-2 text-[10px] font-bold">
+                                                        <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                                            {fileCompanyAnalysis.existingList.length} Existing in DB
+                                                        </span>
+                                                        <span className="px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30">
+                                                            {fileCompanyAnalysis.newList.length} Will Auto-Create as New
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                {/* Breakdown Grid */}
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                    {/* Existing Companies in DB */}
+                                                    <div className="p-3.5 bg-surface-light rounded-xl border border-border-subtle space-y-2">
+                                                        <div className="flex items-center justify-between text-[11px] font-bold text-emerald-400 border-b border-border-subtle/40 pb-1.5">
+                                                            <span className="flex items-center gap-1.5 uppercase tracking-wider">
+                                                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                                                Existing in Database ({fileCompanyAnalysis.existingList.length})
+                                                            </span>
+                                                            <span className="text-[10px] text-text-muted">Will link directly</span>
+                                                        </div>
+
+                                                        {fileCompanyAnalysis.existingList.length === 0 ? (
+                                                            <p className="text-[11px] text-text-muted italic py-1">None of the file's companies exist in DB yet.</p>
+                                                        ) : (
+                                                            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto custom-scrollbar p-0.5">
+                                                                {fileCompanyAnalysis.existingList.map(item => (
+                                                                    <span key={item.name} className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px] font-bold flex items-center gap-1">
+                                                                        <span>{item.name}</span>
+                                                                        <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-500/20 font-mono text-emerald-300">({item.count} items)</span>
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    {/* New Companies to be Auto-Created */}
+                                                    <div className="p-3.5 bg-surface-light rounded-xl border border-border-subtle space-y-2">
+                                                        <div className="flex items-center justify-between text-[11px] font-bold text-blue-400 border-b border-border-subtle/40 pb-1.5">
+                                                            <span className="flex items-center gap-1.5 uppercase tracking-wider">
+                                                                <Plus className="w-3.5 h-3.5" />
+                                                                Will Auto-Create as New ({fileCompanyAnalysis.newList.length})
+                                                            </span>
+                                                            <span className="text-[10px] text-text-muted">Creates 1x in DB</span>
+                                                        </div>
+
+                                                        {fileCompanyAnalysis.newList.length === 0 ? (
+                                                            <p className="text-[11px] text-text-muted italic py-1">All companies in file already exist in DB!</p>
+                                                        ) : (
+                                                            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto custom-scrollbar p-0.5">
+                                                                {fileCompanyAnalysis.newList.map(item => (
+                                                                    <span key={item.name} className="px-2.5 py-1 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-300 text-[11px] font-bold flex items-center gap-1">
+                                                                        <span>+ {item.name}</span>
+                                                                        <span className="text-[9px] px-1 py-0.2 rounded bg-blue-500/20 font-mono text-blue-300">({item.count} items)</span>
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* Company Selector & Creation Box */}
+                                {companySelectionMode === 'override' && (
+                                    <div className="p-4 rounded-2xl bg-surface border border-border-subtle space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <label className="text-xs font-bold uppercase tracking-wider text-text-muted">
+                                                Select Company:
+                                            </label>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsAddingNewCompany(!isAddingNewCompany)}
+                                                className="text-xs font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+                                            >
+                                                <Plus className="w-3.5 h-3.5" />
+                                                {isAddingNewCompany ? 'Cancel New Company' : '+ Add New Company'}
+                                            </button>
+                                        </div>
+
+                                        {isAddingNewCompany ? (
+                                            <div className="flex flex-col sm:flex-row gap-2 bg-surface-light p-3 rounded-xl border border-border-subtle">
+                                                <input
+                                                    type="text"
+                                                    value={newCompanyNameInput}
+                                                    onChange={(e) => setNewCompanyNameInput(e.target.value)}
+                                                    placeholder="Enter new company name (e.g. Nestle, Pepsi, Shan)"
+                                                    className="flex-1 px-3 py-2 text-xs bg-surface border border-border-subtle rounded-xl text-text-main outline-none focus:border-primary"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    disabled={creatingCompanyLoading || !newCompanyNameInput.trim()}
+                                                    onClick={handleCreateInlineCompany}
+                                                    className="px-4 py-2 bg-primary text-black text-xs font-black uppercase rounded-xl hover:scale-105 transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5 justify-center shrink-0"
+                                                >
+                                                    {creatingCompanyLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                                                    Save & Select
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <select
+                                                value={selectedCompanyId}
+                                                onChange={(e) => setSelectedCompanyId(e.target.value)}
+                                                className="w-full px-3.5 py-2.5 text-xs font-bold rounded-xl bg-surface-light border border-border-subtle text-text-main focus:outline-none focus:border-primary cursor-pointer"
+                                            >
+                                                <option value="">-- Choose Company from List --</option>
+                                                {companies.map(comp => (
+                                                    <option key={comp.id} value={comp.id}>
+                                                        {comp.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        )}
+
+                                        {/* Company Quick Badges */}
+                                        {companies.length > 0 && (
+                                            <div className="space-y-1.5 pt-1">
+                                                <span className="text-[10px] text-text-muted font-semibold uppercase tracking-wider block">
+                                                    Quick Select from Existing Companies ({companies.length}):
+                                                </span>
+                                                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto custom-scrollbar p-1">
+                                                    {companies.map(comp => {
+                                                        const isSelected = selectedCompanyId === comp.id;
+                                                        return (
+                                                            <button
+                                                                key={comp.id}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setSelectedCompanyId(comp.id);
+                                                                    setCompanySelectionMode('override');
+                                                                }}
+                                                                className={`px-3 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${isSelected ? 'bg-primary text-black border-primary font-black shadow-sm' : 'bg-surface-light border-border-subtle text-text-muted hover:text-text-main hover:border-primary/40'}`}
+                                                            >
+                                                                {comp.name}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="flex justify-between items-center pt-4 border-t border-border-subtle">
+                                <button
+                                    type="button"
+                                    onClick={() => setStep(2)}
+                                    className="px-5 py-2.5 rounded-xl border border-border-subtle text-xs font-bold hover:bg-surface-light transition-all cursor-pointer"
+                                >
+                                    Back to Mapping
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setStep(4)}
                                     className="px-6 py-2.5 rounded-xl bg-primary text-black text-xs font-black uppercase tracking-wider hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-lg shadow-primary/20"
                                 >
                                     Proceed to Preview ({mappedRows.length} Rows)
@@ -968,8 +1309,8 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                         </div>
                     )}
 
-                    {/* STEP 3: PREVIEW & VALIDATION */}
-                    {step === 3 && (
+                    {/* STEP 4: PREVIEW & VALIDATION */}
+                    {step === 4 && (
                         <div className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
                             {/* Summary & Quick Tools Header */}
                             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 p-4 rounded-2xl bg-surface-light border border-border-subtle">
@@ -1131,7 +1472,10 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                                                             const isPrice = field.key === 'price';
 
                                                             let displayVal = val !== undefined && val !== null && val !== '' ? String(val) : '-';
-                                                            if (field.key === 'models' || field.key === 'formulas' || field.key === 'batches') {
+                                                            if (field.key === 'company') {
+                                                                const comp = companies.find(c => c.id === val || c.name === val);
+                                                                displayVal = comp ? comp.name : (val || '-');
+                                                            } else if (field.key === 'models' || field.key === 'formulas' || field.key === 'batches') {
                                                                 displayVal = Array.isArray(val) ? val.join(', ') : displayVal;
                                                             }
 
@@ -1155,10 +1499,10 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                             <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-border-subtle">
                                 <button
                                     type="button"
-                                    onClick={() => setStep(2)}
+                                    onClick={() => setStep(targetEntity === 'items' ? 3 : 2)}
                                     className="px-5 py-2.5 rounded-xl border border-border-subtle text-xs font-bold hover:bg-surface-light transition-all cursor-pointer w-full sm:w-auto"
                                 >
-                                    Adjust Mapping
+                                    Back {targetEntity === 'items' ? 'to Company Selection' : 'to Mapping'}
                                 </button>
                                 <button
                                     type="button"
@@ -1172,8 +1516,8 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                         </div>
                     )}
 
-                    {/* STEP 4: IMPORT PROGRESS & DONE */}
-                    {step === 4 && (
+                    {/* STEP 5: IMPORT PROGRESS & DONE */}
+                    {step === 5 && (
                         <div className="py-12 flex flex-col items-center justify-center text-center space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
                             {isImporting ? (
                                 <>
