@@ -159,6 +159,7 @@ const OrderActionMenu = ({
 
 export default function Orders() {
     const { plan } = usePlan();
+    const isRestaurant = !plan?.businessType || plan?.businessType.toLowerCase() === 'restaurant';
     const { settings, features, receiptSettings, branding } = useConfig();
     const pageOverrides = getPageOverrides(plan?.businessType, features?.scanCentricMode);
     const { addNotification } = useNotificationStore();
@@ -392,9 +393,9 @@ export default function Orders() {
                     } catch (e) {}
                 }
 
-                // Auto Print KOT
+                // Auto Print KOT (Restaurant Only)
                 const autoPrintKOTEnabled = localStorage.getItem('orders_auto_print_kot') === 'true';
-                if (autoPrintKOTEnabled) {
+                if (autoPrintKOTEnabled && isRestaurant) {
                     // Print the first newest available order
                     printOrder(newlyArrived[0], 'kot');
                 }
@@ -697,7 +698,7 @@ export default function Orders() {
         },
         'ctrl+k': () => {
             const selected = filteredOrders[selectedIndex];
-            if (selected) printOrder(selected, 'kot');
+            if (selected && isRestaurant) printOrder(selected, 'kot');
         },
         'alt+1': () => setSelectedMethod('All'),
         'alt+2': () => setSelectedMethod('Delivery'),

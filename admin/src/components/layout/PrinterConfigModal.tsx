@@ -8,6 +8,7 @@ import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { useMenuStore } from '../../store/useMenuStore';
 import { ReceiptGenerator } from '../../services/printing/ReceiptGenerator';
 import { VideoIconButton } from '../common/VideoIconButton';
+import { usePlan } from '../../context/PlanContext';
 
 
 interface PrinterConfigModalProps {
@@ -16,6 +17,8 @@ interface PrinterConfigModalProps {
 }
 
 export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, onClose }) => {
+  const { plan } = usePlan();
+  const isRestaurant = !plan?.businessType || plan?.businessType.toLowerCase() === 'restaurant';
   const [isScanning, setIsScanning] = useState(false);
   const [ipAddress, setIpAddress] = useState('');
   const [printerName, setPrinterName] = useState('');
@@ -292,7 +295,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
                         <div className="grid grid-cols-2 gap-2">
                           {[
                             { id: 'counter', label: 'Counter/Receipt' },
-                            { id: 'kitchen', label: 'Kitchen/KOT' }
+                            ...(isRestaurant ? [{ id: 'kitchen', label: 'Kitchen/KOT' }] : [])
                           ].map(role => (
                             <button
                               key={role.id}

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { useMenuStore } from '../../store/useMenuStore';
 import { useConfig } from '../../context/ConfigContext';
+import { usePlan } from '../../context/PlanContext';
 
 interface OrderReceiptsProps {
     order: any;
@@ -17,6 +18,8 @@ interface OrderReceiptsProps {
 export default function OrderReceipts({ order, settings, receiptSettings, printType, preview }: OrderReceiptsProps) {
     const branches = useMenuStore(state => state.branches);
     const { features, branding } = useConfig();
+    const { plan } = usePlan();
+    const isRestaurant = !plan?.businessType || plan?.businessType.toLowerCase() === 'restaurant';
 
     if (!order) return null;
 
@@ -100,7 +103,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
     };
 
     const showCustomer = printType === 'customer' || printType === 'all';
-    const showKot = s.design !== 'letter' && (printType === 'kot' || printType === 'all');
+    const showKot = isRestaurant && s.design !== 'letter' && (printType === 'kot' || printType === 'all');
 
     const isLedgerOrder = order.paymentMethod === 'ledger' || 
                           order.paymentStatus === 'ledger' || 

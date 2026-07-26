@@ -3,6 +3,7 @@ import { useConfig } from '../context/ConfigContext';
 import { db } from '../firebase';
 import { doc, setDoc, addDoc, collection } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
+import { usePlan } from '../context/PlanContext';
 import { useLocalServerStore } from '../store/useLocalServerStore';
 import { Printer, Save, RefreshCcw, Layout, Type, Italic, CaseUpper } from 'lucide-react';
 import OrderReceipts from '../components/orders/OrderReceipts';
@@ -219,6 +220,8 @@ const MOCK_ORDER = {
 export default function ReceiptSettings() {
     const { receiptSettings, settings: restaurantSettings } = useConfig();
     const { businessId } = useAuth();
+    const { plan } = usePlan();
+    const isRestaurant = !plan?.businessType || plan?.businessType.toLowerCase() === 'restaurant';
     const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore();
     const [localSettings, setLocalSettings] = useState<ReceiptSettingsData>(DEFAULT_SETTINGS);
     const [activeTab, setActiveTab] = useState<OrderType>('delivery');
@@ -471,28 +474,32 @@ export default function ReceiptSettings() {
                                 ))}
                             </div>
 
-                            <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest mt-4 mb-3 flex items-center gap-2">
-                                <Layout className="w-3 h-3 text-orange-500" />
-                                Kitchen Order Ticket (KOT) Mode
-                            </h3>
-                            <div className="grid grid-cols-2 gap-3 mb-4">
-                                {([
-                                    { key: 'consolidated', label: 'Consolidated', desc: 'Full active item list' },
-                                    { key: 'incremental', label: 'Incremental', desc: 'Edits only (+ / - / cancel)' }
-                                ] as const).map(mode => (
-                                    <button
-                                        key={mode.key}
-                                        onClick={() => {
-                                            setLocalSettings(prev => ({ ...prev, kotPrintMode: mode.key }));
-                                            setHasChanges(true);
-                                        }}
-                                        className={`p-3 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer font-black text-center ${localSettings.kotPrintMode === mode.key || (!localSettings.kotPrintMode && mode.key === 'consolidated') ? 'border-primary bg-primary/5 text-text-main' : 'border-border-subtle bg-surface-light text-text-muted hover:bg-surface'}`}
-                                    >
-                                        <span className="uppercase text-[10px]">{mode.label}</span>
-                                        <span className="text-[7px] text-text-muted font-medium lowercase tracking-normal">{mode.desc}</span>
-                                    </button>
-                                ))}
-                            </div>
+                            {isRestaurant && (
+                                <>
+                                    <h3 className="text-[10px] font-black text-text-muted uppercase tracking-widest mt-4 mb-3 flex items-center gap-2">
+                                        <Layout className="w-3 h-3 text-orange-500" />
+                                        Kitchen Order Ticket (KOT) Mode
+                                    </h3>
+                                    <div className="grid grid-cols-2 gap-3 mb-4">
+                                        {([
+                                            { key: 'consolidated', label: 'Consolidated', desc: 'Full active item list' },
+                                            { key: 'incremental', label: 'Incremental', desc: 'Edits only (+ / - / cancel)' }
+                                        ] as const).map(mode => (
+                                            <button
+                                                key={mode.key}
+                                                onClick={() => {
+                                                    setLocalSettings(prev => ({ ...prev, kotPrintMode: mode.key }));
+                                                    setHasChanges(true);
+                                                }}
+                                                className={`p-3 rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer font-black text-center ${localSettings.kotPrintMode === mode.key || (!localSettings.kotPrintMode && mode.key === 'consolidated') ? 'border-primary bg-primary/5 text-text-main' : 'border-border-subtle bg-surface-light text-text-muted hover:bg-surface'}`}
+                                            >
+                                                <span className="uppercase text-[10px]">{mode.label}</span>
+                                                <span className="text-[7px] text-text-muted font-medium lowercase tracking-normal">{mode.desc}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </>
+                            )}
 
                             <div className="flex p-1 bg-surface-lighter rounded-xl border border-border-subtle overflow-x-auto gap-1">
                                 {(['delivery', 'dine_in', 'pickup', 'kiosk'] as OrderType[]).map(type => (
@@ -574,31 +581,33 @@ export default function ReceiptSettings() {
                                         </button>
                                     </div>
                                 </div>
-                                <div>
-                                    <span className="text-[9px] font-black text-text-muted uppercase tracking-widest block mb-2">Kitchen Order Ticket (KOT)</span>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <button
-                                            onClick={() => {
-                                                setLocalSettings(prev => ({ ...prev, showItemNotesOnKOT: !prev.showItemNotesOnKOT }));
-                                                setHasChanges(true);
-                                            }}
-                                            className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all cursor-pointer ${localSettings.showItemNotesOnKOT ? 'border-primary/50 bg-primary/5' : 'border-border-subtle bg-surface-light opacity-60'}`}
-                                        >
-                                            <span className="text-[9px] font-bold text-text-main uppercase">Item Notes</span>
-                                            <div className={`size-2 rounded-full ${localSettings.showItemNotesOnKOT ? 'bg-primary shadow-[0_0_8px_rgba(255,193,7,0.5)]' : 'bg-text-muted'}`} />
-                                        </button>
-                                        <button
-                                            onClick={() => {
-                                                setLocalSettings(prev => ({ ...prev, showGeneralNotesOnKOT: !prev.showGeneralNotesOnKOT }));
-                                                setHasChanges(true);
-                                            }}
-                                            className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all cursor-pointer ${localSettings.showGeneralNotesOnKOT ? 'border-primary/50 bg-primary/5' : 'border-border-subtle bg-surface-light opacity-60'}`}
-                                        >
-                                            <span className="text-[9px] font-bold text-text-main uppercase">General Note (MSG)</span>
-                                            <div className={`size-2 rounded-full ${localSettings.showGeneralNotesOnKOT ? 'bg-primary shadow-[0_0_8px_rgba(255,193,7,0.5)]' : 'bg-text-muted'}`} />
-                                        </button>
+                                {isRestaurant && (
+                                    <div>
+                                        <span className="text-[9px] font-black text-text-muted uppercase tracking-widest block mb-2">Kitchen Order Ticket (KOT)</span>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <button
+                                                onClick={() => {
+                                                    setLocalSettings(prev => ({ ...prev, showItemNotesOnKOT: !prev.showItemNotesOnKOT }));
+                                                    setHasChanges(true);
+                                                }}
+                                                className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all cursor-pointer ${localSettings.showItemNotesOnKOT ? 'border-primary/50 bg-primary/5' : 'border-border-subtle bg-surface-light opacity-60'}`}
+                                            >
+                                                <span className="text-[9px] font-bold text-text-main uppercase">Item Notes</span>
+                                                <div className={`size-2 rounded-full ${localSettings.showItemNotesOnKOT ? 'bg-primary shadow-[0_0_8px_rgba(255,193,7,0.5)]' : 'bg-text-muted'}`} />
+                                            </button>
+                                            <button
+                                                onClick={() => {
+                                                    setLocalSettings(prev => ({ ...prev, showGeneralNotesOnKOT: !prev.showGeneralNotesOnKOT }));
+                                                    setHasChanges(true);
+                                                }}
+                                                className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 transition-all cursor-pointer ${localSettings.showGeneralNotesOnKOT ? 'border-primary/50 bg-primary/5' : 'border-border-subtle bg-surface-light opacity-60'}`}
+                                            >
+                                                <span className="text-[9px] font-bold text-text-main uppercase">General Note (MSG)</span>
+                                                <div className={`size-2 rounded-full ${localSettings.showGeneralNotesOnKOT ? 'bg-primary shadow-[0_0_8px_rgba(255,193,7,0.5)]' : 'bg-text-muted'}`} />
+                                            </button>
+                                        </div>
                                     </div>
-                                </div>
+                                )}
                             </div>
                         </section>
 
@@ -618,8 +627,10 @@ export default function ReceiptSettings() {
                                         Reset All
                                     </button>
                                     <div className="flex gap-1 bg-surface-lighter p-1 rounded-xl border border-border-subtle">
-                                        <button onClick={() => setActiveTypoElement(null)} className={`px-2 py-1 rounded-lg text-[8px] font-black uppercase transition-all ${!activeTypoElement || activeTypoElement === 'kot' ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main'}`}>Receipt</button>
-                                        <button onClick={() => setActiveTypoElement('kot')} className={`px-2 py-1 rounded-lg text-[8px] font-black uppercase transition-all ${activeTypoElement === 'kot' ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main'}`}>KOT</button>
+                                        <button onClick={() => setActiveTypoElement(null)} className={`px-2 py-1 rounded-lg text-[8px] font-black uppercase transition-all ${activeTypoElement !== 'kot' ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main'}`}>Receipt</button>
+                                        {isRestaurant && (
+                                            <button onClick={() => setActiveTypoElement('kot')} className={`px-2 py-1 rounded-lg text-[8px] font-black uppercase transition-all ${activeTypoElement === 'kot' ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main'}`}>KOT</button>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -780,7 +791,7 @@ export default function ReceiptSettings() {
                                     settings={restaurantSettings}
                                     receiptSettings={showOriginal ? (receiptSettings || DEFAULT_SETTINGS) : effectiveSettings}
                                     preview={true}
-                                    printType={activeTypoElement === 'kot' ? 'kot' : 'all'}
+                                    printType={activeTypoElement === 'kot' ? 'kot' : (isRestaurant ? 'all' : 'customer')}
                                 />
                             </div>
                         </div>

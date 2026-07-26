@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useConfig } from '../context/ConfigContext';
+import { usePlan } from '../context/PlanContext';
 import { PrintingService } from '../services/printing/PrintingService';
 import { ReceiptGenerator } from '../services/printing/ReceiptGenerator';
 import { usePrinterStore } from '../store/usePrinterStore';
@@ -14,6 +15,8 @@ import { useNotificationStore } from '../store/useNotificationStore';
  */
 export const useThermalPrint = () => {
     const { features, settings, branding, receiptSettings } = useConfig();
+    const { plan } = usePlan();
+    const isRestaurant = !plan?.businessType || plan?.businessType.toLowerCase() === 'restaurant';
     const { getPrintersByRole } = usePrinterStore();
     const [isPrinting, setIsPrinting] = useState(false);
     const [lastOrder, setLastOrder] = useState<any>(null);
@@ -99,7 +102,7 @@ export const useThermalPrint = () => {
             }
 
             // 2. Handle Station KOTs (Kitchen, Bar, Pizza, Bakery, Grill)
-            if (type === 'kot' || type === 'all') {
+            if (isRestaurant && (type === 'kot' || type === 'all')) {
                 const stationRoles: ('kitchen' | 'bar' | 'pizza' | 'bakery' | 'grill')[] = 
                     ['kitchen', 'bar', 'pizza', 'bakery', 'grill'];
 

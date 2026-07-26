@@ -43,6 +43,7 @@ import OrderDetailsModal from '../components/orders/OrderDetailsModal';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { useConfig } from '../context/ConfigContext';
+import { usePlan } from '../context/PlanContext';
 
 import { useNotificationStore } from '../store/useNotificationStore';
 import { generateSearchKeywords } from '../utils/search_utils';
@@ -66,6 +67,8 @@ import type { MenuItem, Customer, CartItem, OrderType, Variant, Flavor } from '.
 import DealConfigurationModal from '../components/ordertaker/DealConfigurationModal';
 
 export default function OrderTaker() {
+    const { plan } = usePlan();
+    const isRestaurant = !plan?.businessType || plan?.businessType.toLowerCase() === 'restaurant';
     const [searchParams, setSearchParams] = useSearchParams();
     const callerPhone = searchParams.get('callerPhone');
     const callerName = searchParams.get('callerName');
@@ -2593,6 +2596,7 @@ export default function OrderTaker() {
             }
         },
         'ctrl+k': () => {
+            if (!isRestaurant) return;
             if (lastPlacedOrder) {
                 handleManualPrint(lastPlacedOrder, 'kot');
             } else if (activeOrders.length > 0) {
