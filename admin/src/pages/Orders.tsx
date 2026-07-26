@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback, memo, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, memo } from 'react';
 import { db } from '../firebase';
 import {
     collection,
@@ -21,14 +21,12 @@ import {
     writeBatch,
     serverTimestamp
 } from 'firebase/firestore';
-import { ClipboardList, Printer, ChartPie, List, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical, ChevronUp, HandCoins, Check, Server } from 'lucide-react';
+import { ClipboardList, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical, ChevronUp, HandCoins, Check, Server } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../context/PlanContext';
 import { getPageOverrides } from '../config/sidebarConfig';
 import { useLocalServerStore } from '../store/useLocalServerStore';
-import { isPrinterActive } from '../utils/printer';
-import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
 import OrderStats from '../components/orders/OrderStats';
 import OrderFilters from '../components/orders/OrderFilters';
 import OrderSettingsModal from '../components/orders/OrderSettingsModal';
@@ -49,9 +47,6 @@ import { useOrderStore } from '../store/useOrderStore';
 import { useNotificationStore } from '../store/useNotificationStore';
 
 const getNumeric = (val: any) => parseInt(String(val).replace(/\D/g, ''), 10) || 0;
-
-// --- LAZY COMPONENTS ---
-const OrderAnalytics = lazy(() => import('../components/orders/OrderAnalytics'));
 
 // --- ROW COMPONENT TO ISOLATE RE-RENDERS ---
 const OrderRow = memo(({ order, index, isSelected, onStatusChange, onViewDetails, onHover }: any) => (
@@ -80,7 +75,6 @@ const OrderRow = memo(({ order, index, isSelected, onStatusChange, onViewDetails
 // --- Memoized Local Components for Performance Optimization ---
 
 const OrderActionMenu = ({
-    showAnalytics, setShowAnalytics,
     showStats, setShowStats,
     isDeepSearch, setIsDeepSearch,
     handleExportPDF, hasOrders
@@ -109,13 +103,6 @@ const OrderActionMenu = ({
 
             {isOpen && (
                 <div className="absolute right-0 top-full mt-2 w-61 max-w-[calc(100vw-2rem)] bg-surface-dark/95 backdrop-blur-xl border border-border-subtle rounded-2xl shadow-2xl p-2 z-[100] animate-in fade-in zoom-in-95 duration-200 shadow-primary/10">
-                    <button
-                        onClick={() => { setShowAnalytics(!showAnalytics); setIsOpen(false); }}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 cursor-pointer ${showAnalytics ? 'bg-primary text-white font-bold' : 'hover:bg-surface-light text-text-muted hover:text-primary'}`}
-                    >
-                        {showAnalytics ? <List size={18} /> : <ChartPie size={18} />}
-                        <span className="text-[11px] font-black uppercase tracking-wider">{showAnalytics ? 'View Logs' : 'Analytics Center'}</span>
-                    </button>
 
                     <button
                         onClick={() => { handleExportPDF(); setIsOpen(false); }}
@@ -206,7 +193,6 @@ export default function Orders() {
     const [selectedEditFilter, setSelectedEditFilter] = useState('All');
     const { searchQuery } = useSearch();
     const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
-    const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
     const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
     const [batchSize, setBatchSize] = useState<'30' | '50' | '100' | 'All'>(() => {
         return (localStorage.getItem('orders_batch_size') as '30' | '50' | '100' | 'All') || '50';
@@ -235,7 +221,6 @@ export default function Orders() {
         scrollBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     };
 
-    const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
     const [isOnline, setIsOnline] = useState(navigator.onLine);
     const { user, name, role, permissions, categoryAccess, deliveryMethodAccess, canAddDiscount, activeBranchId, canDeleteOrder, websiteOrdersOnly } = useAuth();
 
@@ -260,7 +245,7 @@ export default function Orders() {
         deductFromWallet: true // Default to true for safety
     });
 
-    const [soundEnabled, setSoundEnabled] = useState(() => {
+    const [soundEnabled] = useState(() => {
         return localStorage.getItem('orders_sound_enabled') !== 'false'; // Default to true
     });
 
@@ -268,7 +253,6 @@ export default function Orders() {
     const [hasMore, setHasMore] = useState(true);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const { printOrder, lastOrder, activePrintType, isPrinting } = useThermalPrint();
-    const [showAnalytics, setShowAnalytics] = useState(false);
     const [showStats, setShowStats] = useState(() => {
         return localStorage.getItem('orders_show_stats') !== 'false';
     });
@@ -1470,21 +1454,8 @@ export default function Orders() {
 
                 {/* Action Buttons */}
                 <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                    {/* Printer Setup Button - Always Visible */}
-                    <button
-                        onClick={() => setIsPrinterModalOpen(true)}
-                        className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 rounded-xl cursor-pointer transition-all border ${printerStatus ? 'bg-green-500/10 border-green-500/20 text-green-500 shadow-[0_0_15px_rgba(34,197,94,0.1)]' : 'bg-primary/10 border-primary/20 text-primary'}`}
-                    >
-                        <Printer className="w-5 h-5 md:w-6 md:h-6" />
-                        <span className="text-[10px] font-black uppercase inline sm:inline">
-                            {printerStatus ? 'Printer Ready' : 'Setup Printer'}
-                        </span>
-                    </button>
-
                     {/* More Actions Dropdown */}
                     <OrderActionMenu
-                        showAnalytics={showAnalytics}
-                        setShowAnalytics={setShowAnalytics}
                         showStats={showStats}
                         setShowStats={setShowStats}
                         isDeepSearch={isDeepSearch}
@@ -1564,10 +1535,10 @@ export default function Orders() {
             )}
 
             {/* Main Content Area */}
-            <div className={`lg:bg-surface lg:border lg:border-border-subtle lg:shadow-2xl overflow-hidden flex flex-col no-print relative w-full min-w-0 ${showAnalytics ? 'lg:border-none lg:bg-transparent lg:shadow-none' : ''}`}>
+            <div className="lg:bg-surface lg:border lg:border-border-subtle lg:shadow-2xl overflow-hidden flex flex-col no-print relative w-full min-w-0">
                 <div className="absolute top-0 left-0 w-1 h-full bg-primary opacity-5"></div>
 
-                {!showAnalytics && <OrderFilters
+                <OrderFilters
                     selectedMethod={selectedMethod}
                     onMethodChange={setSelectedMethod}
                     selectedStatus={selectedStatus}
@@ -1594,10 +1565,10 @@ export default function Orders() {
                     onEditFilterChange={setSelectedEditFilter}
                     onScrollToBottom={scrollToBottom}
                     onOpenSettings={() => setIsSettingsModalOpen(true)}
-                />}
+                />
 
                 {/* Filter Summary / Total Bar */}
-                {!showAnalytics && filteredOrders.length > 0 && (
+                {filteredOrders.length > 0 && (
                     <div className="mx-3 lg:mx-8 my-3 p-3.5 bg-primary/5 border border-primary/20 rounded-2xl flex items-center justify-between gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
                         <div className="flex items-center gap-2">
                             <div className="size-2 rounded-full bg-primary animate-pulse" />
@@ -1619,17 +1590,7 @@ export default function Orders() {
                     </div>
                 )}
 
-                {showAnalytics ? (
-                    <div className="flex-1 min-w-0 overflow-hidden">
-                        <Suspense fallback={<div className="p-20 text-center uppercase font-black text-[10px] tracking-widest opacity-30">Initializing Intelligence...</div>}>
-                            <OrderAnalytics
-                                orders={effectiveOrders}
-                                onOrderClick={handleViewDetails}
-                            />
-                        </Suspense>
-                    </div>
-                ) : (
-                    <div className="flex flex-col h-full overflow-hidden">
+                <div className="flex flex-col h-full overflow-hidden">
                         <div ref={scrollTopRef} className="hidden lg:grid grid-cols-12 gap-4 px-8 py-5 bg-surface-lighter border-b border-border-subtle text-[9px] font-black uppercase tracking-[0.2em] text-text-muted">
                             <div className="lg:col-span-1">ID</div>
                             <div className="lg:col-span-3">Entity Profile</div>
@@ -1726,8 +1687,7 @@ export default function Orders() {
                             )}
                         </div>
                     </div>
-                )}
-            </div>
+                </div>
 
             {/* Details Modal */}
             {selectedOrder && (
@@ -1778,7 +1738,7 @@ export default function Orders() {
                 confirmText={`Confirm ${confirmAction.newStatus.charAt(0).toUpperCase() + confirmAction.newStatus.slice(1)}`}
                 variant="danger"
             >
-                {confirmAction.originalPayer && (
+                {confirmAction.originalPayer ? (
                     <div className={`mt-6 rounded-2xl overflow-hidden border ${confirmAction.isRestore ? 'bg-green-500/5 border-green-500/20' : 'bg-orange-500/5 border-orange-500/20'}`}>
                         {/* Header Section */}
                         <div className={`px-4 py-3 flex items-center justify-between border-b ${confirmAction.isRestore ? 'border-green-500/10' : 'border-orange-500/10'}`}>
@@ -1797,12 +1757,12 @@ export default function Orders() {
                             </div>
                             <div className={`text-right ${confirmAction.isRestore ? 'text-green-600' : 'text-orange-500'}`}>
                                 <p className="text-[10px] font-black uppercase tracking-widest mb-1.5 leading-none">Amount</p>
-                                <p className="text-sm font-black leading-none">{confirmAction.isRestore ? '+' : '-'}Rs. {confirmAction.orderTotal?.toFixed(0)}</p>
+                                <p className="text-sm font-black leading-none">{confirmAction.isRestore ? '+' : '-'}Rs. {(confirmAction.orderTotal ?? 0).toFixed(0)}</p>
                             </div>
                         </div>
 
                         {/* Action Section */}
-                        {confirmAction.orderTotal !== undefined && confirmAction.orderTotal > 0 && (
+                        {(confirmAction.orderTotal ?? 0) > 0 && (
                             <label className={`flex items-start gap-3 px-4 py-4 cursor-pointer group transition-colors ${confirmAction.isRestore ? 'hover:bg-green-500/10' : 'hover:bg-orange-500/5'}`}>
                                 <div className="relative flex items-center justify-center mt-0.5">
                                     <input
@@ -1826,44 +1786,26 @@ export default function Orders() {
                                         {confirmAction.isRestore ? 'Refund Staff Wallet' : 'Deduct Staff Wallet'}
                                     </p>
                                     <p className="text-xs text-text-muted font-medium italic">
-                                        {confirmAction.isRestore ? 'Return ' : 'Subtract '} Rs. {confirmAction.orderTotal?.toFixed(0)} {confirmAction.isRestore ? 'to' : 'from'} balance
+                                        {confirmAction.isRestore ? 'Return ' : 'Subtract '} Rs. {(confirmAction.orderTotal ?? 0).toFixed(0)} {confirmAction.isRestore ? 'to' : 'from'} balance
                                     </p>
                                 </div>
                             </label>
                         )}
-                        {!confirmAction.isRestore && confirmAction.onlineAmount !== undefined && confirmAction.onlineAmount > 0 && (
+                        {!confirmAction.isRestore && (confirmAction.onlineAmount ?? 0) > 0 && (
                             <div className="px-4 py-3 bg-blue-500/5 border-t border-blue-500/10 flex items-center gap-3">
                                 <div className="size-8 rounded-lg bg-blue-500/20 text-blue-500 flex items-center justify-center shrink-0">
                                     <HandCoins size={16} />
                                 </div>
                                 <div>
                                     <p className="text-xs font-bold text-text-main mb-0.5">Online Payment Reversal</p>
-                                    <p className="text-[11px] text-text-muted">Rs. {confirmAction.onlineAmount.toFixed(0)} online payment will be auto-reversed in Finance.</p>
+                                    <p className="text-[11px] text-text-muted">Rs. {(confirmAction.onlineAmount ?? 0).toFixed(0)} online payment will be auto-reversed in Finance.</p>
                                 </div>
                             </div>
                         )}
                     </div>
-                )}
+                ) : null}
             </ConfirmationModal>
 
-            <PrinterConnectionModal
-                isOpen={isPrinterModalOpen}
-                onClose={() => {
-                    setIsPrinterModalOpen(false);
-                    setPrinterStatus(isPrinterActive());
-                }}
-                soundEnabled={soundEnabled}
-                onToggleSound={() => {
-                    const newValue = !soundEnabled;
-                    setSoundEnabled(newValue);
-                    localStorage.setItem('orders_sound_enabled', String(newValue));
-                    if (newValue) {
-                        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-                        audio.play().catch(e => console.log('Audio playback blocked:', e));
-                    }
-                }}
-                title="Orders Matrix"
-            />
             <ConfirmationModal
                 isOpen={feedbackModal.isOpen}
                 onClose={() => setFeedbackModal(prev => ({ ...prev, isOpen: false }))}
