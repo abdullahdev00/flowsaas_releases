@@ -11,6 +11,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { useMenuStore } from '../../store/useMenuStore';
 import { createNewCompany, getOrCreateCompanyByName } from '../../utils/companyUtils';
+import { createNewCategory, getOrCreateCategoryByName } from '../../utils/categoryUtils';
 
 if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
     pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
@@ -19,7 +20,7 @@ if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
 export interface DataImportModalProps {
     isOpen: boolean;
     onClose: () => void;
-    targetEntity: 'items' | 'customers';
+    targetEntity?: 'items' | 'companies' | 'categories' | 'customers';
     onImportSuccess?: () => void;
 }
 
@@ -43,10 +44,10 @@ const ITEM_FIELDS: TargetFieldDefinition[] = [
     { key: 'category', label: 'Category', required: false, aliases: ['category', 'group', 'dept', 'department', 'cat'] },
     { key: 'company', label: 'Company / Brand / Manufacturer', required: false, aliases: ['company', 'brand', 'make', 'manufacturer', 'vendor', 'supplier'] },
     { key: 'description', label: 'Detailed Description', required: false, aliases: ['detailed description', 'full description', 'item details', 'specs', 'specification'] },
-    { key: 'models', label: 'Models / Spare Parts (Models)', required: false, aliases: ['models', 'model', 'vehicle model', 'spare part model', 'car model'] },
-    { key: 'formulas', label: 'Formulas / Medicine (Formulas)', required: false, aliases: ['formulas', 'formula', 'composition', 'salt', 'chemical formula', 'active ingredient'] },
-    { key: 'batches', label: 'Batches / Lot Nos (Batches)', required: false, aliases: ['batches', 'batch', 'batch no', 'lot no', 'lot'] },
-    { key: 'stock', label: 'Stock / Qty (C.Q)', required: false, aliases: ['c.q', 'cq', 'stock', 'qty', 'quantity', 'carton qty', 'balance', 'opening stock', 'closing stock', 'count'] },
+    { key: 'models', label: 'Models / Spare Parts', required: false, aliases: ['models', 'model', 'vehicle model'] },
+    { key: 'formulas', label: 'Formulas / Active Ingredients', required: false, aliases: ['formulas', 'formula', 'composition', 'salt'] },
+    { key: 'batches', label: 'Batches / Lot Nos', required: false, aliases: ['batches', 'batch', 'batch no', 'lot no'] },
+    { key: 'stock', label: 'Stock Quantity', required: false, aliases: ['stock', 'qty', 'quantity', 'c.q', 'cq', 'current stock', 'balance'] },
     { key: 'lowStockThreshold', label: 'Low Stock Alert Threshold', required: false, aliases: ['low stock limit', 'min stock', 'alert qty', 'reorder level'] },
     { key: 'expiryDate', label: 'Expiry Date', required: false, aliases: ['expiry date', 'exp date', 'expiry', 'exp', 'expiration'] },
     { key: 'tags', label: 'Marketing Badges / Tags', required: false, aliases: ['tags', 'badges', 'labels', 'keywords'] },
@@ -64,11 +65,26 @@ const CUSTOMER_FIELDS: TargetFieldDefinition[] = [
     { key: 'notes', label: 'Notes / Remarks', required: false, aliases: ['notes', 'remarks', 'scheme', 'points'] },
 ];
 
-export default function DataImportModal({ isOpen, onClose, targetEntity, onImportSuccess }: DataImportModalProps) {
+const CATEGORY_FIELDS: TargetFieldDefinition[] = [
+    { key: 'label', label: 'Category Name *', required: true, aliases: ['category name', 'category', 'cat name', 'name', 'group name', 'dept name', 'label', 'cat'] },
+    { key: 'order', label: 'Display Order / Serial No', required: false, aliases: ['order', 'seq', 'serial', 's#', 'sr#', 'order no', 'display order', 'seq#'] },
+];
+
+const COMPANY_FIELDS: TargetFieldDefinition[] = [
+    { key: 'name', label: 'Company / Brand Name *', required: true, aliases: ['company name', 'brand name', 'company', 'brand', 'make', 'manufacturer', 'name', 'vendor', 'supplier'] },
+    { key: 'code', label: 'Company Code / Short Code', required: false, aliases: ['code', 'company code', 'short code', 'company id', 'brand code'] },
+    { key: 'phone', label: 'Phone / Contact Number', required: false, aliases: ['phone', 'mobile', 'contact', 'phone number', 'cell'] },
+    { key: 'address', label: 'Address / Location', required: false, aliases: ['address', 'location', 'city'] },
+];
+
+export default function DataImportModal({ isOpen, onClose, targetEntity = 'items', onImportSuccess }: DataImportModalProps) {
     const { activeBranchId, role, branchAccess, businessId, isFirebaseLegacy } = useAuth();
-    const { branches: allBranches, companies } = useMenuStore();
+    const { branches: allBranches, companies, categories } = useMenuStore();
     const isSuperAdmin = role === 'superadmin';
     const branches = isSuperAdmin ? allBranches : allBranches.filter(b => (branchAccess || []).includes(b.id));
+
+    // Dynamic Target Entity state
+    const [activeTargetEntity, setActiveTargetEntity] = useState<'items' | 'companies' | 'categories' | 'customers'>(targetEntity);
 
     const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -76,7 +92,7 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
     const [importShowOnAllBranches, setImportShowOnAllBranches] = useState<boolean>(true);
     const [selectedBranchIds, setSelectedBranchIds] = useState<string[]>([]);
 
-    // Wizard Step State: 1 = Upload, 2 = Mapping, 3 = Company Selection (items only), 4 = Preview, 5 = Importing/Done
+    // Wizard Step State: 1 = Upload, 2 = Mapping, 3 = Company & Category Selection (items only), 4 = Preview, 5 = Importing/Done
     const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
 
     // Company Allocation State
@@ -85,6 +101,13 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
     const [isAddingNewCompany, setIsAddingNewCompany] = useState<boolean>(false);
     const [newCompanyNameInput, setNewCompanyNameInput] = useState<string>('');
     const [creatingCompanyLoading, setCreatingCompanyLoading] = useState<boolean>(false);
+
+    // Category Allocation State
+    const [categorySelectionMode, setCategorySelectionMode] = useState<'file' | 'override'>('file');
+    const [selectedCategoryName, setSelectedCategoryName] = useState<string>('');
+    const [isAddingNewCategory, setIsAddingNewCategory] = useState<boolean>(false);
+    const [newCategoryNameInput, setNewCategoryNameInput] = useState<string>('');
+    const [creatingCategoryLoading, setCreatingCategoryLoading] = useState<boolean>(false);
 
     // Raw file data
     const [fileName, setFileName] = useState<string>('');
@@ -114,16 +137,21 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
     const [importResult, setImportResult] = useState<{ success: number; failed: number } | null>(null);
     const [parsingError, setParsingError] = useState<string | null>(null);
 
-    const availableTargetFields = targetEntity === 'items' ? ITEM_FIELDS : CUSTOMER_FIELDS;
+    const availableTargetFields = useMemo(() => {
+        if (activeTargetEntity === 'items') return ITEM_FIELDS;
+        if (activeTargetEntity === 'companies') return COMPANY_FIELDS;
+        if (activeTargetEntity === 'categories') return CATEGORY_FIELDS;
+        return CUSTOMER_FIELDS;
+    }, [activeTargetEntity]);
 
     // Compute actively mapped fields (preserving target field order)
     const mappedTargetFields = useMemo(() => {
         const activeKeys = new Set(Object.values(columnMapping).filter(k => k && k !== 'ignore'));
-        if (targetEntity === 'items' && companySelectionMode === 'override' && selectedCompanyId) {
+        if (activeTargetEntity === 'items' && companySelectionMode === 'override' && selectedCompanyId) {
             activeKeys.add('company');
         }
         return availableTargetFields.filter(f => activeKeys.has(f.key));
-    }, [columnMapping, availableTargetFields, targetEntity, companySelectionMode, selectedCompanyId]);
+    }, [columnMapping, availableTargetFields, activeTargetEntity, companySelectionMode, selectedCompanyId]);
 
     // Analyze companies present in the uploaded file
     const fileCompanyAnalysis = useMemo(() => {
@@ -162,6 +190,43 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
         };
     }, [columnMapping, rawRows, companies]);
 
+    // Analyze categories present in the uploaded file
+    const fileCategoryAnalysis = useMemo(() => {
+        const catHeader = Object.keys(columnMapping).find(k => columnMapping[k] === 'category');
+        if (!catHeader) {
+            return { isCategoryMapped: false, catHeader: '', existingList: [], newList: [], totalUnique: 0 };
+        }
+
+        const countsMap: Record<string, number> = {};
+        rawRows.forEach(row => {
+            const rawVal = String(row[catHeader] || '').trim();
+            if (rawVal) {
+                countsMap[rawVal] = (countsMap[rawVal] || 0) + 1;
+            }
+        });
+
+        const existingList: Array<{ name: string; count: number }> = [];
+        const newList: Array<{ name: string; count: number }> = [];
+
+        Object.entries(countsMap).forEach(([catName, count]) => {
+            const lower = catName.toLowerCase();
+            const found = categories.find(c => c.id === catName || ((c.label || c.name || '').toLowerCase() === lower));
+            if (found) {
+                existingList.push({ name: found.label || found.name || catName, count });
+            } else {
+                newList.push({ name: catName, count });
+            }
+        });
+
+        return {
+            isCategoryMapped: true,
+            catHeader,
+            totalUnique: Object.keys(countsMap).length,
+            existingList,
+            newList
+        };
+    }, [columnMapping, rawRows, categories]);
+
     // --- RESET ALL STATE FOR NEW IMPORT ---
     const handleResetAndImportAnother = () => {
         setStep(1);
@@ -173,6 +238,10 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
         setSelectedCompanyId('');
         setIsAddingNewCompany(false);
         setNewCompanyNameInput('');
+        setCategorySelectionMode('file');
+        setSelectedCategoryName('');
+        setIsAddingNewCategory(false);
+        setNewCategoryNameInput('');
         setIsImporting(false);
         setImportProgress(0);
         setImportResult(null);
@@ -201,8 +270,25 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
         }
     };
 
+    // --- INLINE CATEGORY CREATION ---
+    const handleCreateInlineCategory = async () => {
+        if (!newCategoryNameInput.trim()) return;
+        setCreatingCategoryLoading(true);
+        try {
+            const created = await createNewCategory(newCategoryNameInput, activeBranchId, businessId);
+            setSelectedCategoryName(created.id);
+            setCategorySelectionMode('override');
+            setNewCategoryNameInput('');
+            setIsAddingNewCategory(false);
+        } catch (err: any) {
+            alert(`Failed to create category: ${err.message || 'Unknown error'}`);
+        } finally {
+            setCreatingCategoryLoading(false);
+        }
+    };
+
     // --- AUTO MATCHING ALGORITHM ---
-    const autoMapColumns = (headers: string[]) => {
+    const autoMapColumns = (headers: string[], fieldsToUse = availableTargetFields) => {
         const mapping: Record<string, string> = {};
         const usedFields = new Set<string>();
 
@@ -210,7 +296,7 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
             const cleanHeader = header.toLowerCase().trim();
             let matchedFieldKey = 'ignore';
 
-            for (const field of availableTargetFields) {
+            for (const field of fieldsToUse) {
                 if (usedFields.has(field.key)) continue;
                 const isAliasMatch = field.aliases.some(alias => cleanHeader === alias || cleanHeader.includes(alias) || alias.includes(cleanHeader));
                 if (isAliasMatch) {
@@ -223,6 +309,18 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
         });
 
         setColumnMapping(mapping);
+    };
+
+    const handleTargetEntityChange = (newEntity: 'items' | 'companies' | 'categories' | 'customers') => {
+        setActiveTargetEntity(newEntity);
+        let fields = ITEM_FIELDS;
+        if (newEntity === 'companies') fields = COMPANY_FIELDS;
+        else if (newEntity === 'categories') fields = CATEGORY_FIELDS;
+        else if (newEntity === 'customers') fields = CUSTOMER_FIELDS;
+
+        if (rawHeaders.length > 0) {
+            autoMapColumns(rawHeaders, fields);
+        }
     };
 
     // --- FILE PARSING HANDLER ---
@@ -519,7 +617,7 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
             });
 
             // Clean numerical fields
-            if (targetEntity === 'items') {
+            if (activeTargetEntity === 'items') {
                 mappedObj.price = parseFloat(String(mappedObj.price || '0').replace(/[^0-9.]/g, '')) || 0;
                 mappedObj.wholesalePrice = parseFloat(String(mappedObj.wholesalePrice || '0').replace(/[^0-9.]/g, '')) || 0;
                 mappedObj.companyPrice = parseFloat(String(mappedObj.companyPrice || '0').replace(/[^0-9.]/g, '')) || 0;
@@ -534,7 +632,7 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
             let isValid = true;
             const errors: string[] = [];
 
-            if (targetEntity === 'items') {
+            if (activeTargetEntity === 'items') {
                 const titleStr = String(mappedObj.title || '').trim();
                 const titleLower = titleStr.toLowerCase();
 
@@ -554,8 +652,28 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                     isValid = false;
                     errors.push('Invalid Price');
                 }
+            } else if (activeTargetEntity === 'categories') {
+                const labelStr = String(mappedObj.label || '').trim();
+                const labelLower = labelStr.toLowerCase();
 
-                // NOTE: Missing stock/C.Q, missing costPrice, missing barcode or category do NOT cause invalidation! They default gracefully (stock=0) and remain VALID!
+                if (!mappedObj.label || labelStr === '' || labelStr === '-') {
+                    isValid = false;
+                    errors.push('Missing Category Name');
+                } else if (['category name', 'category', 'cat name', 'name', 'group name', 'dept name', 'label'].includes(labelLower)) {
+                    isValid = false;
+                    errors.push('Header Row Detected');
+                }
+            } else if (activeTargetEntity === 'companies') {
+                const nameStr = String(mappedObj.name || '').trim();
+                const nameLower = nameStr.toLowerCase();
+
+                if (!mappedObj.name || nameStr === '' || nameStr === '-') {
+                    isValid = false;
+                    errors.push('Missing Company Name');
+                } else if (['company name', 'brand name', 'company', 'brand', 'make', 'manufacturer', 'name'].includes(nameLower)) {
+                    isValid = false;
+                    errors.push('Header Row Detected');
+                }
             } else {
                 const nameStr = String(mappedObj.displayName || '').trim();
                 if (!mappedObj.displayName || nameStr === '' || nameStr === '-') {
@@ -701,11 +819,12 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
         let successCount = 0;
         let failedCount = 0;
         const autoCreatedCompaniesCache = new Map<string, string>();
+        const autoCreatedCategoriesCache = new Map<string, string>();
 
         for (let i = 0; i < validRows.length; i++) {
             const row = validRows[i];
             try {
-                if (targetEntity === 'items') {
+                if (activeTargetEntity === 'items') {
                     const itemTitle = String(row.title || '').trim();
                     const itemTitleUrdu = row.titleUrdu ? String(row.titleUrdu).trim() : (row.nameUrdu ? String(row.nameUrdu).trim() : '');
                     
@@ -723,6 +842,32 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                         );
                     }
 
+                    let assignedCategory = 'General';
+                    if (categorySelectionMode === 'override' && selectedCategoryName) {
+                        assignedCategory = selectedCategoryName;
+                    } else if (row.category && String(row.category).trim()) {
+                        const rawCatName = String(row.category).trim();
+                        assignedCategory = await getOrCreateCategoryByName(
+                            rawCatName,
+                            categories,
+                            autoCreatedCategoriesCache,
+                            activeBranchId,
+                            businessId
+                        );
+                    }
+
+                    // Extract & Parse Multi-Barcodes
+                    const rawBcString = row.barcode ? String(row.barcode).trim() : (row.barcodes ? String(row.barcodes).trim() : '');
+                    let parsedBarcodes: string[] = [];
+                    if (rawBcString) {
+                        parsedBarcodes = rawBcString.split(/[,;]/).map(s => s.trim()).filter(Boolean);
+                    }
+                    let primaryBc = '';
+                    if (parsedBarcodes.length > 0) {
+                        const nonZero = parsedBarcodes.find(bc => !/^0+$/.test(bc));
+                        primaryBc = nonZero || parsedBarcodes[0];
+                    }
+
                     const itemData: Record<string, any> = {
                         title: itemTitle,
                         name: itemTitle,
@@ -732,8 +877,8 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                         wholesalePrice: row.wholesalePrice || 0,
                         companyPrice: row.companyPrice || 0,
                         costPrice: row.costPrice || 0,
-                        barcode: row.barcode ? String(row.barcode).trim() : '',
-                        category: row.category ? String(row.category).trim() : 'General',
+                        barcode: primaryBc,
+                        category: assignedCategory,
                         company: assignedCompany,
                         description: row.description ? String(row.description).trim() : itemTitle,
                         qrcode: row.qrcode ? String(row.qrcode).trim() : '',
@@ -760,9 +905,8 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                         }
                     };
 
-                    if (row.barcodes) {
-                        const arr = String(row.barcodes).split(/[,;]/).map(s => s.trim()).filter(Boolean);
-                        if (arr.length > 0) itemData.barcodes = arr;
+                    if (parsedBarcodes.length > 0) {
+                        itemData.barcodes = parsedBarcodes;
                     }
                     if (row.models) {
                         const arr = String(row.models).split(/[,;]/).map(s => s.trim()).filter(Boolean);
@@ -796,6 +940,66 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                         );
                     } else {
                         await addDoc(collection(db, 'products'), itemData);
+                    }
+                } else if (activeTargetEntity === 'categories') {
+                    const categoryLabel = String(row.label || '').trim();
+                    const categoryOrder = row.order ? (parseInt(String(row.order).replace(/[^0-9]/g, '')) || i + 1) : (i + 1);
+                    const categoryId = `category_${Date.now()}_${i}`;
+
+                    const categoryData = {
+                        id: categoryId,
+                        label: categoryLabel,
+                        name: categoryLabel,
+                        order: categoryOrder,
+                        branchIds: importShowOnAllBranches ? ['all'] : (selectedBranchIds.length > 0 ? selectedBranchIds : ['all']),
+                        branchId: importShowOnAllBranches ? 'all' : (selectedBranchIds[0] || activeBranchId || 'all'),
+                        businessId: isFirebaseLegacy ? null : businessId,
+                        createdAt: new Date().toISOString(),
+                        updatedAt: new Date().toISOString(),
+                    };
+
+                    if (isLocalServerActive) {
+                        await axios.post(`http://${targetServerIp}:3001/api/categories`, categoryData, { timeout: 5000 });
+                    } else if (isEmbeddedSqlite) {
+                        const { sqliteService } = await import('../../services/sqliteService');
+                        await sqliteService.initialize();
+                        await sqliteService.run(
+                            'INSERT INTO categories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [categoryId, JSON.stringify(categoryData), new Date().toISOString(), 'pending']
+                        );
+                    } else {
+                        await addDoc(collection(db, 'categories'), categoryData);
+                    }
+                } else if (activeTargetEntity === 'companies') {
+                    const companyName = String(row.name || '').trim();
+                    const companyCode = row.code ? String(row.code).trim() : '';
+                    const companyPhone = row.phone ? String(row.phone).trim() : '';
+                    const companyAddress = row.address ? String(row.address).trim() : '';
+                    const companyId = `company_${Date.now()}_${i}`;
+
+                    const companyData = {
+                        id: companyId,
+                        name: companyName,
+                        code: companyCode,
+                        phone: companyPhone,
+                        address: companyAddress,
+                        branchId: importShowOnAllBranches ? 'all' : (selectedBranchIds[0] || activeBranchId || 'all'),
+                        businessId: isFirebaseLegacy ? null : businessId,
+                        createdAt: new Date().toISOString(),
+                        updatedAt: new Date().toISOString(),
+                    };
+
+                    if (isLocalServerActive) {
+                        await axios.post(`http://${targetServerIp}:3001/api/companies`, companyData, { timeout: 5000 });
+                    } else if (isEmbeddedSqlite) {
+                        const { sqliteService } = await import('../../services/sqliteService');
+                        await sqliteService.initialize();
+                        await sqliteService.run(
+                            'INSERT INTO companies (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [companyId, JSON.stringify(companyData), new Date().toISOString(), 'pending']
+                        );
+                    } else {
+                        await addDoc(collection(db, 'companies'), companyData);
                     }
                 } else {
                     const customerData = {
@@ -839,7 +1043,7 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
         setIsImporting(false);
         setImportResult({ success: successCount, failed: failedCount });
 
-        if (targetEntity === 'items') {
+        if (['items', 'categories', 'companies'].includes(activeTargetEntity)) {
             useMenuStore.getState().sync('import-complete', null, businessId, isFirebaseLegacy, true);
         } else {
             localStorage.removeItem('admin_customers_cache');
@@ -862,7 +1066,7 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                         </div>
                         <div>
                             <h2 className="text-base font-black uppercase tracking-tight text-text-main flex items-center gap-2">
-                                Bulk Import {targetEntity === 'items' ? 'Items & Menu' : 'Customers'}
+                                Bulk Import {activeTargetEntity === 'items' ? 'Items & Menu' : activeTargetEntity === 'companies' ? 'Companies & Brands' : activeTargetEntity === 'categories' ? 'Categories' : 'Customers'}
                                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/20 text-primary font-bold">PDF / Excel / CSV</span>
                             </h2>
                             <p className="text-xs text-text-muted">Fast multi-format file importer with smart column mapping</p>
@@ -878,7 +1082,7 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
 
                 {/* Step Progress Indicator */}
                 <div className="px-6 py-3 bg-surface border-b border-border-subtle flex items-center justify-between text-xs font-semibold text-text-muted">
-                    {(targetEntity === 'items' ? [
+                    {(activeTargetEntity === 'items' ? [
                         { num: 1, label: 'Upload File' },
                         { num: 2, label: 'Column Mapping' },
                         { num: 3, label: 'Company' },
@@ -902,6 +1106,51 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
 
                 {/* Main Body */}
                 <div className="p-6 overflow-y-auto flex-1 space-y-6 custom-scrollbar">
+
+                    {/* Target Data Entity Selection */}
+                    <div className="p-4 rounded-2xl bg-surface-light border border-border-subtle space-y-3 shadow-sm">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border-subtle/40 pb-2.5">
+                            <div className="flex items-center gap-2">
+                                <Sparkles className="w-4 h-4 text-primary shrink-0" />
+                                <div>
+                                    <h4 className="text-xs font-black uppercase tracking-wider text-text-main">Data Type to Import</h4>
+                                    <p className="text-[10px] text-text-muted">Choose what type of entities are inside your file</p>
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    onClick={() => handleTargetEntityChange('items')}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTargetEntity === 'items' ? 'bg-primary text-black shadow-md font-black' : 'bg-surface text-text-muted hover:text-text-main border border-border-subtle'}`}
+                                >
+                                    📦 Items & Menu
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleTargetEntityChange('companies')}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTargetEntity === 'companies' ? 'bg-primary text-black shadow-md font-black' : 'bg-surface text-text-muted hover:text-text-main border border-border-subtle'}`}
+                                >
+                                    🏢 Companies / Brands
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleTargetEntityChange('categories')}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTargetEntity === 'categories' ? 'bg-primary text-black shadow-md font-black' : 'bg-surface text-text-muted hover:text-text-main border border-border-subtle'}`}
+                                >
+                                    📁 Categories
+                                </button>
+                                {targetEntity === 'customers' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleTargetEntityChange('customers')}
+                                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTargetEntity === 'customers' ? 'bg-primary text-black shadow-md font-black' : 'bg-surface text-text-muted hover:text-text-main border border-border-subtle'}`}
+                                    >
+                                        👥 Customers
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
                     
                     {/* STEP 1: UPLOAD & TEMPLATE */}
                     {step === 1 && (
@@ -1057,17 +1306,17 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                                     Back
                                 </button>
                                 <button
-                                    onClick={() => setStep(targetEntity === 'items' ? 3 : 4)}
+                                    onClick={() => setStep(activeTargetEntity === 'items' ? 3 : 4)}
                                     className="px-6 py-2.5 rounded-xl bg-primary text-black text-xs font-black uppercase tracking-wider hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-lg shadow-primary/20"
                                 >
-                                    {targetEntity === 'items' ? 'Proceed to Company Selection' : `Proceed to Preview (${mappedRows.length} Rows)`}
+                                    {activeTargetEntity === 'items' ? 'Proceed to Company Selection' : `Proceed to Preview (${mappedRows.length} Rows)`}
                                 </button>
                             </div>
                         </div>
                     )}
 
                     {/* STEP 3: COMPANY SELECTION (Items Only) */}
-                    {step === 3 && targetEntity === 'items' && (
+                    {step === 3 && activeTargetEntity === 'items' && (
                         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
                             <div className="p-5 rounded-2xl bg-surface-light border border-border-subtle space-y-4">
                                 <div className="flex items-center gap-3 border-b border-border-subtle pb-3">
@@ -1284,6 +1533,230 @@ export default function DataImportModal({ isOpen, onClose, targetEntity, onImpor
                                                                 className={`px-3 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${isSelected ? 'bg-primary text-black border-primary font-black shadow-sm' : 'bg-surface-light border-border-subtle text-text-muted hover:text-text-main hover:border-primary/40'}`}
                                                             >
                                                                 {comp.name}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* CATEGORY ALLOCATION SECTION */}
+                            <div className="p-5 rounded-2xl bg-surface-light border border-border-subtle space-y-4">
+                                <div className="flex items-center gap-3 border-b border-border-subtle pb-3">
+                                    <div className="p-2.5 rounded-xl bg-primary/10 text-primary border border-primary/20">
+                                        <Layers className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-sm font-black uppercase tracking-wider text-text-main">
+                                            Attach Category to Items
+                                        </h3>
+                                        <p className="text-xs text-text-muted">
+                                            Assign category dynamically from file column or override with a single category
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                                    {/* Option 1: File column */}
+                                    <div
+                                        onClick={() => setCategorySelectionMode('file')}
+                                        className={`p-4 rounded-2xl border cursor-pointer transition-all ${categorySelectionMode === 'file' ? 'bg-primary/10 border-primary shadow-md' : 'bg-surface border-border-subtle hover:border-primary/40'}`}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <input
+                                                type="radio"
+                                                name="categoryMode"
+                                                checked={categorySelectionMode === 'file'}
+                                                onChange={() => setCategorySelectionMode('file')}
+                                                className="text-primary focus:ring-primary size-4"
+                                            />
+                                            <div>
+                                                <h4 className="text-xs font-bold text-text-main">Use Category from File Column</h4>
+                                                <p className="text-[10px] text-text-muted mt-0.5">
+                                                    Assign category dynamically from file column (if mapped in Step 2)
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Option 2: Specific Category */}
+                                    <div
+                                        onClick={() => setCategorySelectionMode('override')}
+                                        className={`p-4 rounded-2xl border cursor-pointer transition-all ${categorySelectionMode === 'override' ? 'bg-primary/10 border-primary shadow-md' : 'bg-surface border-border-subtle hover:border-primary/40'}`}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <input
+                                                type="radio"
+                                                name="categoryMode"
+                                                checked={categorySelectionMode === 'override'}
+                                                onChange={() => setCategorySelectionMode('override')}
+                                                className="text-primary focus:ring-primary size-4"
+                                            />
+                                            <div>
+                                                <h4 className="text-xs font-bold text-text-main">Assign Single Category to ALL Items</h4>
+                                                <p className="text-[10px] text-text-muted mt-0.5">
+                                                    Attach a master category name to every item in this import
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Dynamic Breakdown of Categories in File */}
+                                {categorySelectionMode === 'file' && (
+                                    <div className="p-4 rounded-2xl bg-surface border border-border-subtle space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+                                        {!fileCategoryAnalysis.isCategoryMapped ? (
+                                            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-400 font-medium flex items-center gap-2">
+                                                <AlertTriangle className="w-4 h-4 shrink-0" />
+                                                <span>
+                                                    No column was mapped to <strong>"Category"</strong> in Step 2. Items will be set to <strong>"General"</strong> unless you select <strong>"Assign Single Category to ALL Items"</strong> above.
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-3">
+                                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/60 pb-2.5">
+                                                    <span className="text-xs font-bold text-text-main flex items-center gap-2">
+                                                        <Sparkles className="w-4 h-4 text-primary" />
+                                                        Mapped Category Column: <span className="font-mono text-primary px-2 py-0.5 rounded bg-primary/10 border border-primary/20">{fileCategoryAnalysis.catHeader}</span>
+                                                    </span>
+                                                    <div className="flex gap-2 text-[10px] font-bold">
+                                                        <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                                            {fileCategoryAnalysis.existingList.length} Existing in DB
+                                                        </span>
+                                                        <span className="px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30">
+                                                            {fileCategoryAnalysis.newList.length} Will Auto-Create as New
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                    <div className="p-3.5 bg-surface-light rounded-xl border border-border-subtle space-y-2">
+                                                        <div className="flex items-center justify-between text-[11px] font-bold text-emerald-400 border-b border-border-subtle/40 pb-1.5">
+                                                            <span className="flex items-center gap-1.5 uppercase tracking-wider">
+                                                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                                                Existing in Database ({fileCategoryAnalysis.existingList.length})
+                                                            </span>
+                                                            <span className="text-[10px] text-text-muted">Will link directly</span>
+                                                        </div>
+
+                                                        {fileCategoryAnalysis.existingList.length === 0 ? (
+                                                            <p className="text-[11px] text-text-muted italic py-1">None of the file's categories exist in DB yet.</p>
+                                                        ) : (
+                                                            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto custom-scrollbar p-0.5">
+                                                                {fileCategoryAnalysis.existingList.map(item => (
+                                                                    <span key={item.name} className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px] font-bold flex items-center gap-1">
+                                                                        <span>{item.name}</span>
+                                                                        <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-500/20 font-mono text-emerald-300">({item.count} items)</span>
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="p-3.5 bg-surface-light rounded-xl border border-border-subtle space-y-2">
+                                                        <div className="flex items-center justify-between text-[11px] font-bold text-blue-400 border-b border-border-subtle/40 pb-1.5">
+                                                            <span className="flex items-center gap-1.5 uppercase tracking-wider">
+                                                                <Plus className="w-3.5 h-3.5" />
+                                                                Will Auto-Create as New ({fileCategoryAnalysis.newList.length})
+                                                            </span>
+                                                            <span className="text-[10px] text-text-muted">Creates 1x in DB</span>
+                                                        </div>
+
+                                                        {fileCategoryAnalysis.newList.length === 0 ? (
+                                                            <p className="text-[11px] text-text-muted italic py-1">All categories in file already exist in DB!</p>
+                                                        ) : (
+                                                            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto custom-scrollbar p-0.5">
+                                                                {fileCategoryAnalysis.newList.map(item => (
+                                                                    <span key={item.name} className="px-2.5 py-1 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-300 text-[11px] font-bold flex items-center gap-1">
+                                                                        <span>+ {item.name}</span>
+                                                                        <span className="text-[9px] px-1 py-0.2 rounded bg-blue-500/20 font-mono text-blue-300">({item.count} items)</span>
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* Category Selector & Creation Box */}
+                                {categorySelectionMode === 'override' && (
+                                    <div className="p-4 rounded-2xl bg-surface border border-border-subtle space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <label className="text-xs font-bold uppercase tracking-wider text-text-muted">
+                                                Select Category:
+                                            </label>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsAddingNewCategory(!isAddingNewCategory)}
+                                                className="text-xs font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+                                            >
+                                                <Plus className="w-3.5 h-3.5" />
+                                                {isAddingNewCategory ? 'Cancel New Category' : '+ Add New Category'}
+                                            </button>
+                                        </div>
+
+                                        {isAddingNewCategory ? (
+                                            <div className="flex flex-col sm:flex-row gap-2 bg-surface-light p-3 rounded-xl border border-border-subtle">
+                                                <input
+                                                    type="text"
+                                                    value={newCategoryNameInput}
+                                                    onChange={(e) => setNewCategoryNameInput(e.target.value)}
+                                                    placeholder="Enter new category name (e.g. Beverages, Snacks, Grocery)"
+                                                    className="flex-1 px-3 py-2 text-xs bg-surface border border-border-subtle rounded-xl text-text-main outline-none focus:border-primary"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    disabled={creatingCategoryLoading || !newCategoryNameInput.trim()}
+                                                    onClick={handleCreateInlineCategory}
+                                                    className="px-4 py-2 bg-primary text-black text-xs font-black uppercase rounded-xl hover:scale-105 transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5 justify-center shrink-0"
+                                                >
+                                                    {creatingCategoryLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                                                    Save & Select
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <select
+                                                value={selectedCategoryName}
+                                                onChange={(e) => setSelectedCategoryName(e.target.value)}
+                                                className="w-full px-3.5 py-2.5 text-xs font-bold rounded-xl bg-surface-light border border-border-subtle text-text-main focus:outline-none focus:border-primary cursor-pointer"
+                                            >
+                                                <option value="">-- Choose Category from List --</option>
+                                                {categories.map(cat => (
+                                                    <option key={cat.id} value={cat.id}>
+                                                        {cat.label || cat.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        )}
+
+                                        {/* Category Quick Badges */}
+                                        {categories.length > 0 && (
+                                            <div className="space-y-1.5 pt-1">
+                                                <span className="text-[10px] text-text-muted font-semibold uppercase tracking-wider block">
+                                                    Quick Select from Existing Categories ({categories.length}):
+                                                </span>
+                                                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto custom-scrollbar p-1">
+                                                    {categories.map(cat => {
+                                                        const catName = cat.label || cat.name;
+                                                        const isSelected = selectedCategoryName === cat.id;
+                                                        return (
+                                                            <button
+                                                                key={cat.id}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setSelectedCategoryName(cat.id);
+                                                                    setCategorySelectionMode('override');
+                                                                }}
+                                                                className={`px-3 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${isSelected ? 'bg-primary text-black border-primary font-black shadow-sm' : 'bg-surface-light border-border-subtle text-text-muted hover:text-text-main hover:border-primary/40'}`}
+                                                            >
+                                                                {catName}
                                                             </button>
                                                         );
                                                     })}

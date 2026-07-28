@@ -83,6 +83,7 @@ interface MenuItem {
 interface Category {
     id: string;
     label: string;
+    name?: string;
     order: number;
     businessId?: string | null;
 }
@@ -260,7 +261,13 @@ export default function Menu() {
 
     const filteredItems = useMemo(() => {
         return menuItems.filter(item => {
-            const matchesCategory = selectedCategory === 'all' || item.category === selectedCategory;
+            const selectedCatObj = categories.find(c => c.id === selectedCategory);
+            const matchesCategory = selectedCategory === 'all' || 
+                item.category === selectedCategory || 
+                (selectedCatObj && (
+                    (item.category || '').toLowerCase() === (selectedCatObj.id || '').toLowerCase() ||
+                    (item.category || '').toLowerCase() === (selectedCatObj.label || selectedCatObj.name || '').toLowerCase()
+                ));
             const title = item.title || '';
             const description = item.description || '';
             const matchesSearch = title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -794,8 +801,8 @@ export default function Menu() {
                         <>
                             <div className={layout === 'table' ? "space-y-3 pb-4" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3 md:gap-6 pb-4"}>
                                 {filteredItems.slice(0, displayLimit).map((item) => {
-                                    const categoryLabel = categories.find(c => c.id === item.category)?.label || 'Uncategorized';
-                                    const companyLabel = companies.find(c => c.id === item.company)?.name || '';
+                                    const categoryLabel = categories.find(c => c.id === item.category || ((c.label || c.name || '').toLowerCase() === (item.category || '').toLowerCase()))?.label || (item.category && item.category !== 'General' ? item.category : 'Uncategorized');
+                                    const companyLabel = companies.find(c => c.id === item.company || (c.name && c.name.toLowerCase() === (item.company || '').toLowerCase()))?.name || item.company || '';
                                     return (
                                         <MenuItemCard
                                             key={item.id}

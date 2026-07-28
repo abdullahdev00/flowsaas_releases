@@ -17,6 +17,7 @@ import { useNotificationStore } from '../../store/useNotificationStore';
 interface Category {
     id: string;
     label: string;
+    name?: string;
 }
 
 interface Company {
@@ -610,9 +611,9 @@ export default function MenuSheetView({
                     <tbody className="divide-y divide-border-subtle/40 text-xs text-text-main font-medium">
                         {items.map((item, index) => {
                             const isSelected = selectedItemIds.includes(item.id);
-                            const categoryLabel = categories.find(c => c.id === item.category)?.label || 'Uncategorized';
+                            const categoryLabel = categories.find(c => c.id === item.category || ((c.label || c.name || '').toLowerCase() === (item.category || '').toLowerCase()))?.label || (item.category && item.category !== 'General' ? item.category : 'Uncategorized');
                             const companyLabel = companies.find(c => c.id === (item.company || item.companyId))?.name || 'None';
-                            
+
                             const valBarcode = getItemFieldVal(item, 'barcode');
                             const valTitle = getItemFieldVal(item, 'title');
                             const valTitleUrdu = getItemFieldVal(item, 'titleUrdu') || getItemFieldVal(item, 'nameUrdu');
@@ -768,7 +769,7 @@ export default function MenuSheetView({
                                             ) : (
                                                 <div className="w-full h-10 px-3 flex items-center justify-between text-text-muted font-semibold truncate">
                                                     <span className="bg-surface-lighter px-2 py-0.5 rounded border border-border-subtle/60 text-[11px] truncate">
-                                                        {categories.find(c => c.id === valCategory)?.label || categoryLabel}
+                                                        {categories.find(c => c.id === valCategory || ((c.label || c.name || '').toLowerCase() === (String(valCategory) || '').toLowerCase()))?.label || (valCategory && valCategory !== 'General' ? valCategory : categoryLabel)}
                                                     </span>
                                                     <ChevronDown size={12} className="opacity-40 shrink-0" />
                                                 </div>

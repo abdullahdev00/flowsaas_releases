@@ -29,6 +29,7 @@ import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { useMenuStore } from '../../store/useMenuStore';
 import { logInventoryTransaction } from '../../utils/inventory_control';
 import { createNewCompany, getOrCreateCompanyByName } from '../../utils/companyUtils';
+import { createNewCategory, getOrCreateCategoryByName } from '../../utils/categoryUtils';
 
 if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
     pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
@@ -37,6 +38,7 @@ if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
 export interface DataUpdateModalProps {
     isOpen: boolean;
     onClose: () => void;
+    targetEntity?: 'items' | 'companies' | 'categories';
     onUpdateSuccess?: () => void;
 }
 
@@ -47,7 +49,7 @@ interface UpdateableFieldDefinition {
     aliases: string[];
 }
 
-const UPDATEABLE_FIELDS: UpdateableFieldDefinition[] = [
+const UPDATEABLE_ITEM_FIELDS: UpdateableFieldDefinition[] = [
     { key: 'price', label: 'Sale Price / Retail Rate', type: 'number', aliases: ['sale price', 'selling price', 'price', 'rate', 'retail price', 'retail rate', 'unit price', 's.price', 's_price', 'mrp'] },
     { key: 'wholesalePrice', label: 'Wholesale Price / Thok Rate', type: 'number', aliases: ['wholesale price', 'wholesale rate', 'thok price', 'thok rate', 'w.price', 'w_price', 'wholesaleprice', 'ws price', 'w.rate', 'ws rate'] },
     { key: 'companyPrice', label: 'Company Price / Rate', type: 'number', aliases: ['company price', 'company rate', 'cp price', 'cp rate', 'c.price', 'c_price', 'cp', 'companyprice'] },
@@ -63,13 +65,33 @@ const UPDATEABLE_FIELDS: UpdateableFieldDefinition[] = [
     { key: 'batches', label: 'Batches / Lot Nos', type: 'array', aliases: ['batches', 'batch', 'batch no', 'lot no'] },
 ];
 
-type MatchKeyType = 'barcode' | 'title' | 'id';
+const UPDATEABLE_CATEGORY_FIELDS: UpdateableFieldDefinition[] = [
+    { key: 'label', label: 'Category Name', type: 'string', aliases: ['category name', 'name', 'label', 'category', 'cat name'] },
+    { key: 'order', label: 'Display Order / Serial No', type: 'number', aliases: ['order', 'display order', 'seq', 'serial', 's#', 'sr#'] },
+];
 
-export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: DataUpdateModalProps) {
+const UPDATEABLE_COMPANY_FIELDS: UpdateableFieldDefinition[] = [
+    { key: 'name', label: 'Company / Brand Name', type: 'string', aliases: ['company name', 'brand name', 'company', 'brand', 'name', 'make', 'manufacturer'] },
+    { key: 'code', label: 'Company Code / Short Code', type: 'string', aliases: ['code', 'company code', 'short code', 'company id'] },
+    { key: 'phone', label: 'Phone Number', type: 'string', aliases: ['phone', 'mobile', 'contact', 'phone number'] },
+    { key: 'address', label: 'Address', type: 'string', aliases: ['address', 'location', 'city'] },
+];
+
+type MatchKeyType = 'barcode' | 'title' | 'name' | 'code' | 'id';
+
+export default function DataUpdateModal({ isOpen, onClose, targetEntity = 'items', onUpdateSuccess }: DataUpdateModalProps) {
     const { activeBranchId, businessId, isFirebaseLegacy, user } = useAuth();
     const { settings } = useConfig();
-    const { products: dbProducts, companies, sync: syncMenu } = useMenuStore();
+    const { products: dbProducts, companies, categories, sync: syncMenu } = useMenuStore();
     const fileInputRef = useRef<HTMLInputElement>(null);
+
+    const [activeTargetEntity, setActiveTargetEntity] = useState<'items' | 'companies' | 'categories'>(targetEntity);
+
+    const updateableFields = useMemo(() => {
+        if (activeTargetEntity === 'items') return UPDATEABLE_ITEM_FIELDS;
+        if (activeTargetEntity === 'companies') return UPDATEABLE_COMPANY_FIELDS;
+        return UPDATEABLE_CATEGORY_FIELDS;
+    }, [activeTargetEntity]);
 
     // Step 1: Upload, Step 2: Mapping, Step 3: Company Selection, Step 4: Diff Preview, Step 5: Execution
     const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
@@ -80,6 +102,13 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
     const [isAddingNewCompany, setIsAddingNewCompany] = useState<boolean>(false);
     const [newCompanyNameInput, setNewCompanyNameInput] = useState<string>('');
     const [creatingCompanyLoading, setCreatingCompanyLoading] = useState<boolean>(false);
+
+    // Category Allocation State
+    const [categorySelectionMode, setCategorySelectionMode] = useState<'file' | 'override'>('file');
+    const [selectedCategoryName, setSelectedCategoryName] = useState<string>('');
+    const [isAddingNewCategory, setIsAddingNewCategory] = useState<boolean>(false);
+    const [newCategoryNameInput, setNewCategoryNameInput] = useState<string>('');
+    const [creatingCategoryLoading, setCreatingCategoryLoading] = useState<boolean>(false);
 
     // Raw File Data
     const [fileName, setFileName] = useState<string>('');
@@ -118,6 +147,10 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
         setSelectedCompanyId('');
         setIsAddingNewCompany(false);
         setNewCompanyNameInput('');
+        setCategorySelectionMode('file');
+        setSelectedCategoryName('');
+        setIsAddingNewCategory(false);
+        setNewCategoryNameInput('');
         setPreviewSearch('');
         setPreviewFilter('all');
         setExcludedRowIndices(new Set());
@@ -144,22 +177,58 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
         }
     };
 
+    // --- INLINE CATEGORY CREATION ---
+    const handleCreateInlineCategory = async () => {
+        if (!newCategoryNameInput.trim()) return;
+        setCreatingCategoryLoading(true);
+        try {
+            const created = await createNewCategory(newCategoryNameInput, activeBranchId, businessId);
+            setSelectedCategoryName(created.id);
+            setCategorySelectionMode('override');
+            setNewCategoryNameInput('');
+            setIsAddingNewCategory(false);
+        } catch (err: any) {
+            alert(`Failed to create category: ${err.message || 'Unknown error'}`);
+        } finally {
+            setCreatingCategoryLoading(false);
+        }
+    };
+
     // --- AUTOMATIC FIELD & KEY MATCHING ---
-    const autoDetectMappingAndKey = (headers: string[]) => {
+    const autoDetectMappingAndKey = (headers: string[], fieldsToUse = updateableFields) => {
         const mapping: Record<string, string> = {};
         let detectedMatchKeyCol = '';
+        let initialMatchKey: MatchKeyType = 'name';
+
+        if (activeTargetEntity === 'items') {
+            initialMatchKey = 'barcode';
+        } else {
+            initialMatchKey = 'name';
+        }
 
         headers.forEach(header => {
             const cleanHeader = header.toLowerCase().trim();
 
-            // Check if this header matches barcode or item name for key identification
             if (!detectedMatchKeyCol) {
-                if (['barcode', 'bar code', 'code', 'sku', 'upc', 'b.code'].includes(cleanHeader)) {
-                    setMatchKeyType('barcode');
-                    detectedMatchKeyCol = header;
-                } else if (['item description', 'description', 'title', 'item name', 'product name', 'name', 'item'].includes(cleanHeader)) {
-                    if (matchKeyType !== 'barcode') {
-                        setMatchKeyType('title');
+                if (activeTargetEntity === 'items') {
+                    if (['barcode', 'bar code', 'code', 'sku', 'upc', 'b.code'].includes(cleanHeader)) {
+                        initialMatchKey = 'barcode';
+                        detectedMatchKeyCol = header;
+                    } else if (['item description', 'description', 'title', 'item name', 'product name', 'name', 'item'].includes(cleanHeader)) {
+                        initialMatchKey = 'title';
+                        detectedMatchKeyCol = header;
+                    }
+                } else if (activeTargetEntity === 'companies') {
+                    if (['company name', 'brand name', 'company', 'brand', 'name'].includes(cleanHeader)) {
+                        initialMatchKey = 'name';
+                        detectedMatchKeyCol = header;
+                    } else if (['code', 'company code', 'short code'].includes(cleanHeader)) {
+                        initialMatchKey = 'code';
+                        detectedMatchKeyCol = header;
+                    }
+                } else if (activeTargetEntity === 'categories') {
+                    if (['category name', 'name', 'label', 'category', 'cat name'].includes(cleanHeader)) {
+                        initialMatchKey = 'name';
                         detectedMatchKeyCol = header;
                     }
                 }
@@ -167,7 +236,7 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
 
             // Auto-map fields
             let matchedField = 'ignore';
-            for (const field of UPDATEABLE_FIELDS) {
+            for (const field of fieldsToUse) {
                 const isAlias = field.aliases.some(alias => cleanHeader === alias || cleanHeader.includes(alias));
                 if (isAlias) {
                     matchedField = field.key;
@@ -177,8 +246,20 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
             mapping[header] = matchedField;
         });
 
+        setMatchKeyType(initialMatchKey);
         setMatchKeyFileColumn(detectedMatchKeyCol || headers[0] || '');
         setFieldMapping(mapping);
+    };
+
+    const handleTargetEntityChange = (newEntity: 'items' | 'companies' | 'categories') => {
+        setActiveTargetEntity(newEntity);
+        let fields = UPDATEABLE_ITEM_FIELDS;
+        if (newEntity === 'companies') fields = UPDATEABLE_COMPANY_FIELDS;
+        else if (newEntity === 'categories') fields = UPDATEABLE_CATEGORY_FIELDS;
+
+        if (rawHeaders.length > 0) {
+            autoDetectMappingAndKey(rawHeaders, fields);
+        }
     };
 
     // --- FILE PARSING HANDLER ---
@@ -250,18 +331,37 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
 
             if (keyValue) {
                 const cleanKeyLower = keyValue.toLowerCase();
-                if (matchKeyType === 'barcode') {
-                    matchedDbItem = dbProducts.find(p => 
-                        (p.barcode && String(p.barcode).trim().toLowerCase() === cleanKeyLower) ||
-                        (p.barcodes && Array.isArray(p.barcodes) && p.barcodes.some((bc: string) => String(bc).trim().toLowerCase() === cleanKeyLower))
-                    );
-                } else if (matchKeyType === 'title') {
-                    matchedDbItem = dbProducts.find(p => 
-                        (p.title && String(p.title).trim().toLowerCase() === cleanKeyLower) ||
-                        (p.description && String(p.description).trim().toLowerCase() === cleanKeyLower)
-                    );
-                } else if (matchKeyType === 'id') {
-                    matchedDbItem = dbProducts.find(p => String(p.id).trim().toLowerCase() === cleanKeyLower);
+
+                if (activeTargetEntity === 'items') {
+                    if (matchKeyType === 'barcode') {
+                        const splitKeys = cleanKeyLower.split(/[,;]/).map(s => s.trim()).filter(Boolean);
+                        matchedDbItem = dbProducts.find(p => {
+                            const pBarcodeClean = p.barcode ? String(p.barcode).trim().toLowerCase() : '';
+                            const pBarcodesClean = (p.barcodes && Array.isArray(p.barcodes)) ? p.barcodes.map((bc: string) => String(bc).trim().toLowerCase()) : [];
+                            return splitKeys.some(sk => (pBarcodeClean && pBarcodeClean === sk) || pBarcodesClean.includes(sk));
+                        });
+                    } else if (matchKeyType === 'title') {
+                        matchedDbItem = dbProducts.find(p => 
+                            (p.title && String(p.title).trim().toLowerCase() === cleanKeyLower) ||
+                            (p.description && String(p.description).trim().toLowerCase() === cleanKeyLower)
+                        );
+                    } else if (matchKeyType === 'id') {
+                        matchedDbItem = dbProducts.find(p => String(p.id).trim().toLowerCase() === cleanKeyLower);
+                    }
+                } else if (activeTargetEntity === 'companies') {
+                    if (matchKeyType === 'name' || matchKeyType === 'title') {
+                        matchedDbItem = companies.find(c => (c.name && String(c.name).trim().toLowerCase() === cleanKeyLower));
+                    } else if (matchKeyType === 'code') {
+                        matchedDbItem = companies.find(c => (c.code && String(c.code).trim().toLowerCase() === cleanKeyLower));
+                    } else if (matchKeyType === 'id') {
+                        matchedDbItem = companies.find(c => String(c.id).trim().toLowerCase() === cleanKeyLower);
+                    }
+                } else if (activeTargetEntity === 'categories') {
+                    if (matchKeyType === 'name' || matchKeyType === 'title') {
+                        matchedDbItem = categories.find(c => ((c.label || c.name) && String(c.label || c.name).trim().toLowerCase() === cleanKeyLower));
+                    } else if (matchKeyType === 'id') {
+                        matchedDbItem = categories.find(c => String(c.id).trim().toLowerCase() === cleanKeyLower);
+                    }
                 }
             }
 
@@ -270,7 +370,7 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
             let hasChanges = false;
 
             if (matchedDbItem) {
-                if (companySelectionMode === 'override' && selectedCompanyId) {
+                if (activeTargetEntity === 'items' && companySelectionMode === 'override' && selectedCompanyId) {
                     const currentCompanyVal = matchedDbItem.company || '';
                     if (currentCompanyVal !== selectedCompanyId) {
                         hasChanges = true;
@@ -283,13 +383,24 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                     }
                 }
 
+                if (activeTargetEntity === 'items' && categorySelectionMode === 'override' && selectedCategoryName) {
+                    const currentCatVal = matchedDbItem.category || '';
+                    if (currentCatVal !== selectedCategoryName) {
+                        hasChanges = true;
+                        proposedUpdates['category'] = {
+                            oldValue: currentCatVal || '—',
+                            newValue: selectedCategoryName
+                        };
+                    }
+                }
+
                 Object.entries(fieldMapping).forEach(([fileCol, dbFieldKey]) => {
                     if (!dbFieldKey || dbFieldKey === 'ignore' || fileCol === matchKeyFileColumn) return;
 
                     const rawVal = row[fileCol];
                     if (rawVal === undefined || rawVal === '') return;
 
-                    const fieldDef = UPDATEABLE_FIELDS.find(f => f.key === dbFieldKey);
+                    const fieldDef = updateableFields.find(f => f.key === dbFieldKey);
                     let formattedVal: any = rawVal;
 
                     if (fieldDef?.type === 'number') {
@@ -330,7 +441,7 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                 isExcluded: excludedRowIndices.has(index)
             };
         });
-    }, [rawRows, matchKeyFileColumn, matchKeyType, fieldMapping, dbProducts, excludedRowIndices, companySelectionMode, selectedCompanyId, companies]);
+    }, [rawRows, matchKeyFileColumn, matchKeyType, fieldMapping, dbProducts, companies, categories, excludedRowIndices, companySelectionMode, selectedCompanyId, categorySelectionMode, selectedCategoryName, activeTargetEntity, updateableFields]);
 
     const matchedCount = parsedMatchedItems.filter(i => i.isMatched).length;
     const itemsWithChangesCount = parsedMatchedItems.filter(i => i.isMatched && i.hasChanges && !i.isExcluded).length;
@@ -373,6 +484,43 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
         };
     }, [fieldMapping, rawRows, companies]);
 
+    // Analyze categories present in the uploaded file for update
+    const fileCategoryAnalysis = useMemo(() => {
+        const catHeader = Object.keys(fieldMapping).find(k => fieldMapping[k] === 'category');
+        if (!catHeader) {
+            return { isCategoryMapped: false, catHeader: '', existingList: [], newList: [], totalUnique: 0 };
+        }
+
+        const countsMap: Record<string, number> = {};
+        rawRows.forEach(row => {
+            const rawVal = String(row[catHeader] || '').trim();
+            if (rawVal) {
+                countsMap[rawVal] = (countsMap[rawVal] || 0) + 1;
+            }
+        });
+
+        const existingList: Array<{ name: string; count: number }> = [];
+        const newList: Array<{ name: string; count: number }> = [];
+
+        Object.entries(countsMap).forEach(([catName, count]) => {
+            const lower = catName.toLowerCase();
+            const found = categories.find(c => c.id === catName || ((c.label || c.name || '').toLowerCase() === lower));
+            if (found) {
+                existingList.push({ name: found.label || found.name || catName, count });
+            } else {
+                newList.push({ name: catName, count });
+            }
+        });
+
+        return {
+            isCategoryMapped: true,
+            catHeader,
+            totalUnique: Object.keys(countsMap).length,
+            existingList,
+            newList
+        };
+    }, [fieldMapping, rawRows, categories]);
+
     // Filter Step 4 Rows
     const filteredPreviewItems = useMemo(() => {
         return parsedMatchedItems.filter(item => {
@@ -401,6 +549,7 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
         let updatedCount = 0;
         let failedCount = 0;
         const autoCreatedCompaniesCache = new Map<string, string>();
+        const autoCreatedCategoriesCache = new Map<string, string>();
 
         for (let i = 0; i < itemsToUpdate.length; i++) {
             const item = itemsToUpdate[i];
@@ -413,70 +562,209 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                     businessId: isFirebaseLegacy ? null : businessId
                 };
 
-                if (companySelectionMode === 'override' && selectedCompanyId) {
-                    updatesPayload.company = selectedCompanyId;
-                } else if (item.proposedUpdates.company?.newValue) {
-                    const rawVal = String(item.proposedUpdates.company.newValue).trim();
-                    if (rawVal) {
-                        const realCompId = await getOrCreateCompanyByName(
-                            rawVal,
-                            companies,
-                            autoCreatedCompaniesCache,
-                            activeBranchId,
-                            businessId
-                        );
-                        updatesPayload.company = realCompId;
-                    }
-                }
-
-                Object.entries(item.proposedUpdates).forEach(([fieldKey, diff]) => {
-                    if (fieldKey === 'stock') {
-                        const newStockVal = Number(diff.newValue) || 0;
-                        updatesPayload.inventoryConfig = {
-                            ...(item.matchedDbItem.inventoryConfig || {}),
-                            mode: newStockVal > 0 ? 'stock' : (item.matchedDbItem.inventoryConfig?.mode || 'none'),
-                            currentStock: newStockVal,
-                            totalStock: newStockVal
-                        };
-                    } else {
-                        updatesPayload[fieldKey] = diff.newValue;
-                    }
-                });
-
-                if (isSqliteLocalEnabled) {
-                    const { sqliteService } = await import('../../services/sqliteService');
-                    await sqliteService.initialize();
-
-                    const rows = await sqliteService.query('SELECT data FROM products WHERE id = ?', [targetId]);
-                    if (rows.length > 0) {
-                        const existingData = JSON.parse(rows[0].data);
-                        const mergedData = { ...existingData, ...updatesPayload };
-
-                        let syncStatus = 'pending';
-                        if (isSqliteCloudSyncEnabled && navigator.onLine) {
-                            try {
-                                await updateDoc(doc(db, 'products', targetId), {
-                                    ...updatesPayload,
-                                    updatedAt: serverTimestamp()
-                                });
-                                syncStatus = 'synced';
-                            } catch (fbErr) {
-                                console.error('[SQLite Update Sync] Firestore sync error:', fbErr);
-                            }
+                if (activeTargetEntity === 'items') {
+                    if (companySelectionMode === 'override' && selectedCompanyId) {
+                        updatesPayload.company = selectedCompanyId;
+                    } else if (item.proposedUpdates.company?.newValue) {
+                        const rawVal = String(item.proposedUpdates.company.newValue).trim();
+                        if (rawVal) {
+                            const realCompId = await getOrCreateCompanyByName(
+                                rawVal,
+                                companies,
+                                autoCreatedCompaniesCache,
+                                activeBranchId,
+                                businessId
+                            );
+                            updatesPayload.company = realCompId;
                         }
-
-                        await sqliteService.run(
-                            'INSERT INTO products (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
-                            [targetId, JSON.stringify(mergedData), new Date().toISOString(), syncStatus]
-                        );
                     }
-                } else if (isMongoLocalEnabled) {
-                    await axios.put(`http://${mongoIp || 'localhost'}:3001/api/products/${targetId}`, updatesPayload, { timeout: 4000 });
-                } else {
-                    await updateDoc(doc(db, 'products', targetId), {
-                        ...updatesPayload,
-                        updatedAt: serverTimestamp()
+
+                    if (categorySelectionMode === 'override' && selectedCategoryName) {
+                        updatesPayload.category = selectedCategoryName;
+                    } else if (item.proposedUpdates.category?.newValue) {
+                        const rawVal = String(item.proposedUpdates.category.newValue).trim();
+                        if (rawVal) {
+                            const realCatName = await getOrCreateCategoryByName(
+                                rawVal,
+                                categories,
+                                autoCreatedCategoriesCache,
+                                activeBranchId,
+                                businessId
+                            );
+                            updatesPayload.category = realCatName;
+                        }
+                    }
+
+                    Object.entries(item.proposedUpdates).forEach(([fieldKey, diff]) => {
+                        if (fieldKey === 'barcode' || fieldKey === 'barcodes') {
+                            const rawVal = String(diff.newValue || '').trim();
+                            const splitBcs = rawVal.split(/[,;]/).map(s => s.trim()).filter(Boolean);
+                            if (splitBcs.length > 0) {
+                                const nonZero = splitBcs.find(bc => !/^0+$/.test(bc));
+                                updatesPayload.barcode = nonZero || splitBcs[0];
+                                updatesPayload.barcodes = splitBcs;
+                            } else {
+                                updatesPayload.barcode = rawVal;
+                            }
+                        } else if (fieldKey === 'stock') {
+                            const newStockVal = Number(diff.newValue) || 0;
+                            updatesPayload.inventoryConfig = {
+                                ...(item.matchedDbItem.inventoryConfig || {}),
+                                mode: newStockVal > 0 ? 'stock' : (item.matchedDbItem.inventoryConfig?.mode || 'none'),
+                                currentStock: newStockVal,
+                                totalStock: newStockVal
+                            };
+                        } else {
+                            updatesPayload[fieldKey] = diff.newValue;
+                        }
                     });
+
+                    if (isSqliteLocalEnabled) {
+                        const { sqliteService } = await import('../../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        const rows = await sqliteService.query('SELECT data FROM products WHERE id = ?', [targetId]);
+                        if (rows.length > 0) {
+                            const existingData = JSON.parse(rows[0].data);
+                            const mergedData = { ...existingData, ...updatesPayload };
+
+                            let syncStatus = 'pending';
+                            if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                                try {
+                                    await updateDoc(doc(db, 'products', targetId), {
+                                        ...updatesPayload,
+                                        updatedAt: serverTimestamp()
+                                    });
+                                    syncStatus = 'synced';
+                                } catch (fbErr) {
+                                    console.error('[SQLite Update Sync] Firestore sync error:', fbErr);
+                                }
+                            }
+
+                            await sqliteService.run(
+                                'INSERT INTO products (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [targetId, JSON.stringify(mergedData), new Date().toISOString(), syncStatus]
+                            );
+                        }
+                    } else if (isMongoLocalEnabled) {
+                        await axios.put(`http://${mongoIp || 'localhost'}:3001/api/products/${targetId}`, updatesPayload, { timeout: 4000 });
+                    } else {
+                        await updateDoc(doc(db, 'products', targetId), {
+                            ...updatesPayload,
+                            updatedAt: serverTimestamp()
+                        });
+                    }
+
+                    // Record Inventory Transaction Log if stock was updated
+                    if (item.proposedUpdates.stock) {
+                        const oldStock = Number(item.proposedUpdates.stock.oldValue) || 0;
+                        const newStock = Number(item.proposedUpdates.stock.newValue) || 0;
+                        const currentBusinessDate = settings?.businessDate || new Date().toISOString().split('T')[0];
+
+                        await logInventoryTransaction({
+                            type: 'manual_update',
+                            itemId: targetId,
+                            itemName: item.matchedDbItem.title || 'Product Stock Update',
+                            quantity: newStock - oldStock,
+                            previousQuantity: oldStock,
+                            newQuantity: newStock,
+                            trackingMode: 'stock',
+                            itemCategory: 'menu_item',
+                            branchId: activeBranchId || 'global',
+                            userId: user?.uid || 'admin',
+                            userName: user?.displayName || user?.email || 'Admin User',
+                            notes: `Bulk Stock Update from file "${fileName}"`,
+                            businessDate: currentBusinessDate,
+                            items: [
+                                {
+                                    itemId: targetId,
+                                    itemName: item.matchedDbItem.title || 'Product Stock Update',
+                                    quantityChange: newStock - oldStock,
+                                    previousQuantity: oldStock,
+                                    newQuantity: newStock,
+                                    trackingMode: 'stock',
+                                    itemCategory: 'menu_item'
+                                }
+                            ]
+                        });
+                    }
+                } else if (activeTargetEntity === 'categories') {
+                    Object.entries(item.proposedUpdates).forEach(([fieldKey, diff]) => {
+                        updatesPayload[fieldKey] = diff.newValue;
+                        if (fieldKey === 'label') {
+                            updatesPayload.name = diff.newValue;
+                        }
+                    });
+
+                    if (isSqliteLocalEnabled) {
+                        const { sqliteService } = await import('../../services/sqliteService');
+                        await sqliteService.initialize();
+                        const rows = await sqliteService.query('SELECT data FROM categories WHERE id = ?', [targetId]);
+                        if (rows.length > 0) {
+                            const existingData = JSON.parse(rows[0].data);
+                            const mergedData = { ...existingData, ...updatesPayload };
+                            let syncStatus = 'pending';
+                            if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                                try {
+                                    await updateDoc(doc(db, 'categories', targetId), {
+                                        ...updatesPayload,
+                                        updatedAt: serverTimestamp()
+                                    });
+                                    syncStatus = 'synced';
+                                } catch (fbErr) {
+                                    console.error('[SQLite Category Update Sync] Firestore sync error:', fbErr);
+                                }
+                            }
+                            await sqliteService.run(
+                                'INSERT INTO categories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [targetId, JSON.stringify(mergedData), new Date().toISOString(), syncStatus]
+                            );
+                        }
+                    } else if (isMongoLocalEnabled) {
+                        await axios.put(`http://${mongoIp || 'localhost'}:3001/api/categories/${targetId}`, updatesPayload, { timeout: 4000 });
+                    } else {
+                        await updateDoc(doc(db, 'categories', targetId), {
+                            ...updatesPayload,
+                            updatedAt: serverTimestamp()
+                        });
+                    }
+                } else if (activeTargetEntity === 'companies') {
+                    Object.entries(item.proposedUpdates).forEach(([fieldKey, diff]) => {
+                        updatesPayload[fieldKey] = diff.newValue;
+                    });
+
+                    if (isSqliteLocalEnabled) {
+                        const { sqliteService } = await import('../../services/sqliteService');
+                        await sqliteService.initialize();
+                        const rows = await sqliteService.query('SELECT data FROM companies WHERE id = ?', [targetId]);
+                        if (rows.length > 0) {
+                            const existingData = JSON.parse(rows[0].data);
+                            const mergedData = { ...existingData, ...updatesPayload };
+                            let syncStatus = 'pending';
+                            if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                                try {
+                                    await updateDoc(doc(db, 'companies', targetId), {
+                                        ...updatesPayload,
+                                        updatedAt: serverTimestamp()
+                                    });
+                                    syncStatus = 'synced';
+                                } catch (fbErr) {
+                                    console.error('[SQLite Company Update Sync] Firestore sync error:', fbErr);
+                                }
+                            }
+                            await sqliteService.run(
+                                'INSERT INTO companies (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [targetId, JSON.stringify(mergedData), new Date().toISOString(), syncStatus]
+                            );
+                        }
+                    } else if (isMongoLocalEnabled) {
+                        await axios.put(`http://${mongoIp || 'localhost'}:3001/api/companies/${targetId}`, updatesPayload, { timeout: 4000 });
+                    } else {
+                        await updateDoc(doc(db, 'companies', targetId), {
+                            ...updatesPayload,
+                            updatedAt: serverTimestamp()
+                        });
+                    }
                 }
 
                 // Record Inventory Transaction Log if stock was updated
@@ -548,13 +836,13 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                         </div>
                         <div>
                             <h2 className="text-base font-bold uppercase tracking-tight text-text-main flex items-center gap-2">
-                                Bulk Update Items Data
+                                Bulk Update {activeTargetEntity === 'items' ? 'Items' : activeTargetEntity === 'companies' ? 'Companies & Brands' : 'Categories'} Data
                                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 font-black">
                                     Price / Stock / Info Mapper
                                 </span>
                             </h2>
                             <p className="text-xs text-text-muted">
-                                Match items by Barcode or Name and update prices, stocks & details in bulk
+                                Match {activeTargetEntity} and update fields in bulk
                             </p>
                         </div>
                     </div>
@@ -569,25 +857,66 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
 
                 {/* Step Progress */}
                 <div className="px-6 py-3 bg-surface border-b border-border-subtle flex items-center justify-between text-xs font-semibold text-text-muted">
-                    {[
+                    {(activeTargetEntity === 'items' ? [
                         { num: 1, label: 'Upload File' },
                         { num: 2, label: 'Key & Field Mapping' },
                         { num: 3, label: 'Company' },
                         { num: 4, label: 'Diff & Review' },
                         { num: 5, label: 'Update Progress' },
-                    ].map((st, idx) => (
+                    ] : [
+                        { num: 1, label: 'Upload File' },
+                        { num: 2, label: 'Key & Field Mapping' },
+                        { num: 4, label: 'Diff & Review' },
+                        { num: 5, label: 'Update Progress' },
+                    ]).map((st, idx, arr) => (
                         <div key={st.num} className="flex items-center gap-2">
                             <div className={`size-6 rounded-full flex items-center justify-center text-[10px] font-black transition-all ${step === st.num ? 'bg-blue-500 text-black scale-110 shadow-lg shadow-blue-500/20' : step > st.num ? 'bg-green-500 text-black' : 'bg-surface-light text-text-muted'}`}>
                                 {step > st.num ? <CheckCircle2 className="w-3.5 h-3.5" /> : st.num}
                             </div>
                             <span className={step === st.num ? 'text-text-main font-bold' : ''}>{st.label}</span>
-                            {idx < 4 && <ArrowRight className="w-3.5 h-3.5 text-text-muted opacity-40 ml-2" />}
+                            {idx < arr.length - 1 && <ArrowRight className="w-3.5 h-3.5 text-text-muted opacity-40 ml-2" />}
                         </div>
                     ))}
                 </div>
 
                 {/* Body Area */}
                 <div className="p-6 flex-1 overflow-y-auto custom-scrollbar">
+
+                    {/* Target Data Entity Selection */}
+                    <div className="p-4 rounded-2xl bg-surface-light border border-border-subtle space-y-3 shadow-sm mb-6">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border-subtle/40 pb-2.5">
+                            <div className="flex items-center gap-2">
+                                <Sparkles className="w-4 h-4 text-blue-400 shrink-0" />
+                                <div>
+                                    <h4 className="text-xs font-black uppercase tracking-wider text-text-main">Data Type to Bulk Update</h4>
+                                    <p className="text-[10px] text-text-muted">Select entity category to match and update</p>
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    onClick={() => handleTargetEntityChange('items')}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTargetEntity === 'items' ? 'bg-blue-500 text-black shadow-md font-black' : 'bg-surface text-text-muted hover:text-text-main border border-border-subtle'}`}
+                                >
+                                    📦 Items & Menu
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleTargetEntityChange('companies')}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTargetEntity === 'companies' ? 'bg-blue-500 text-black shadow-md font-black' : 'bg-surface text-text-muted hover:text-text-main border border-border-subtle'}`}
+                                >
+                                    🏢 Companies / Brands
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleTargetEntityChange('categories')}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeTargetEntity === 'categories' ? 'bg-blue-500 text-black shadow-md font-black' : 'bg-surface text-text-muted hover:text-text-main border border-border-subtle'}`}
+                                >
+                                    📁 Categories
+                                </button>
+                            </div>
+                        </div>
+                    </div>
 
                     {/* STEP 1: FILE UPLOAD */}
                     {step === 1 && (
@@ -659,16 +988,33 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
                                         <label className="text-[10px] font-bold uppercase tracking-widest text-text-muted block mb-1">
-                                            Match Existing Products By:
+                                            Match Existing {activeTargetEntity === 'items' ? 'Products' : activeTargetEntity === 'companies' ? 'Companies' : 'Categories'} By:
                                         </label>
                                         <select
                                             value={matchKeyType}
                                             onChange={(e) => setMatchKeyType(e.target.value as MatchKeyType)}
                                             className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 px-3 text-xs font-bold text-text-main outline-none focus:border-blue-500 cursor-pointer"
                                         >
-                                            <option value="barcode">Barcode / SKU / Code</option>
-                                            <option value="title">Item Name / Title</option>
-                                            <option value="id">Product ID</option>
+                                            {activeTargetEntity === 'items' && (
+                                                <>
+                                                    <option value="barcode">Barcode / SKU / Code</option>
+                                                    <option value="title">Item Name / Title</option>
+                                                    <option value="id">Product ID</option>
+                                                </>
+                                            )}
+                                            {activeTargetEntity === 'companies' && (
+                                                <>
+                                                    <option value="name">Company / Brand Name</option>
+                                                    <option value="code">Company Code / Short Code</option>
+                                                    <option value="id">Company ID</option>
+                                                </>
+                                            )}
+                                            {activeTargetEntity === 'categories' && (
+                                                <>
+                                                    <option value="name">Category Name</option>
+                                                    <option value="id">Category ID</option>
+                                                </>
+                                            )}
                                         </select>
                                     </div>
 
@@ -737,7 +1083,7 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                                                                 className="w-full max-w-xs bg-surface-lighter border border-border-subtle rounded-xl py-1.5 px-3 text-xs text-text-main outline-none focus:border-blue-500 cursor-pointer"
                                                             >
                                                                 <option value="ignore">-- Skip / Do Not Update --</option>
-                                                                {UPDATEABLE_FIELDS.map((f) => (
+                                                                {updateableFields.map((f) => (
                                                                     <option key={f.key} value={f.key}>
                                                                         {f.label}
                                                                     </option>
@@ -751,11 +1097,28 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                                     </table>
                                 </div>
                             </div>
+
+                            <div className="flex justify-end gap-3 pt-4 border-t border-border-subtle">
+                                <button
+                                    type="button"
+                                    onClick={() => setStep(1)}
+                                    className="px-5 py-2.5 rounded-xl border border-border-subtle text-xs font-bold hover:bg-surface-light transition-all cursor-pointer"
+                                >
+                                    Back
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setStep(activeTargetEntity === 'items' ? 3 : 4)}
+                                    className="px-6 py-2.5 rounded-xl bg-blue-500 text-black text-xs font-black uppercase tracking-wider hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-lg shadow-blue-500/20"
+                                >
+                                    {activeTargetEntity === 'items' ? 'Proceed to Company Selection' : `Proceed to Diff & Review (${rawRows.length} Rows)`}
+                                </button>
+                            </div>
                         </div>
                     )}
 
                     {/* STEP 3: COMPANY SELECTION */}
-                    {step === 3 && (
+                    {step === 3 && activeTargetEntity === 'items' && (
                         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
                             <div className="p-5 rounded-2xl bg-blue-500/10 border border-blue-500/20 space-y-4">
                                 <div className="flex items-center gap-3 border-b border-blue-500/20 pb-3">
@@ -981,6 +1344,230 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                                     </div>
                                 )}
                             </div>
+
+                            {/* CATEGORY ALLOCATION SECTION */}
+                            <div className="p-5 rounded-2xl bg-blue-500/10 border border-blue-500/20 space-y-4">
+                                <div className="flex items-center gap-3 border-b border-blue-500/20 pb-3">
+                                    <div className="p-2.5 rounded-xl bg-blue-500/20 text-blue-400 border border-blue-500/30">
+                                        <Sliders className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-sm font-black uppercase tracking-wider text-text-main">
+                                            Update / Assign Category for Matched Items
+                                        </h3>
+                                        <p className="text-xs text-text-muted">
+                                            Choose whether to set/update category for all matched items or keep existing data
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                                    {/* Option 1: Keep file/existing */}
+                                    <div
+                                        onClick={() => setCategorySelectionMode('file')}
+                                        className={`p-4 rounded-2xl border cursor-pointer transition-all ${categorySelectionMode === 'file' ? 'bg-blue-500/20 border-blue-500 shadow-md' : 'bg-surface border-border-subtle hover:border-blue-500/40'}`}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <input
+                                                type="radio"
+                                                name="categoryUpdateMode"
+                                                checked={categorySelectionMode === 'file'}
+                                                onChange={() => setCategorySelectionMode('file')}
+                                                className="text-blue-500 focus:ring-blue-500 size-4"
+                                            />
+                                            <div>
+                                                <h4 className="text-xs font-bold text-text-main">Do Not Override Category</h4>
+                                                <p className="text-[10px] text-text-muted mt-0.5">
+                                                    Keep existing product category in database or use mapped column if selected in Step 2
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Option 2: Specific Category */}
+                                    <div
+                                        onClick={() => setCategorySelectionMode('override')}
+                                        className={`p-4 rounded-2xl border cursor-pointer transition-all ${categorySelectionMode === 'override' ? 'bg-blue-500/20 border-blue-500 shadow-md' : 'bg-surface border-border-subtle hover:border-blue-500/40'}`}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <input
+                                                type="radio"
+                                                name="categoryUpdateMode"
+                                                checked={categorySelectionMode === 'override'}
+                                                onChange={() => setCategorySelectionMode('override')}
+                                                className="text-blue-500 focus:ring-blue-500 size-4"
+                                            />
+                                            <div>
+                                                <h4 className="text-xs font-bold text-text-main">Assign Selected Category to ALL Updated Products</h4>
+                                                <p className="text-[10px] text-text-muted mt-0.5">
+                                                    Update category field for all matched products in this list
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Dynamic Breakdown of Categories in File */}
+                                {categorySelectionMode === 'file' && (
+                                    <div className="p-4 rounded-2xl bg-surface border border-border-subtle space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+                                        {!fileCategoryAnalysis.isCategoryMapped ? (
+                                            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-400 font-medium flex items-center gap-2">
+                                                <AlertCircle className="w-4 h-4 shrink-0" />
+                                                <span>
+                                                    No column was mapped to <strong>"Category"</strong> in Step 2. Existing product categories will be preserved unless you choose <strong>"Assign Selected Category to ALL Updated Products"</strong> above.
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <div className="space-y-3">
+                                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle/60 pb-2.5">
+                                                    <span className="text-xs font-bold text-text-main flex items-center gap-2">
+                                                        <Sparkles className="w-4 h-4 text-blue-400" />
+                                                        Mapped Category Column: <span className="font-mono text-blue-400 px-2 py-0.5 rounded bg-blue-500/10 border border-blue-500/20">{fileCategoryAnalysis.catHeader}</span>
+                                                    </span>
+                                                    <div className="flex gap-2 text-[10px] font-bold">
+                                                        <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                                            {fileCategoryAnalysis.existingList.length} Existing in DB
+                                                        </span>
+                                                        <span className="px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30">
+                                                            {fileCategoryAnalysis.newList.length} Will Auto-Create as New
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                    <div className="p-3.5 bg-surface-lighter rounded-xl border border-border-subtle space-y-2">
+                                                        <div className="flex items-center justify-between text-[11px] font-bold text-emerald-400 border-b border-border-subtle/40 pb-1.5">
+                                                            <span className="flex items-center gap-1.5 uppercase tracking-wider">
+                                                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                                                Existing in Database ({fileCategoryAnalysis.existingList.length})
+                                                            </span>
+                                                            <span className="text-[10px] text-text-muted">Will link directly</span>
+                                                        </div>
+
+                                                        {fileCategoryAnalysis.existingList.length === 0 ? (
+                                                            <p className="text-[11px] text-text-muted italic py-1">None of the file's categories exist in DB yet.</p>
+                                                        ) : (
+                                                            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto custom-scrollbar p-0.5">
+                                                                {fileCategoryAnalysis.existingList.map(item => (
+                                                                    <span key={item.name} className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px] font-bold flex items-center gap-1">
+                                                                        <span>{item.name}</span>
+                                                                        <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-500/20 font-mono text-emerald-300">({item.count} items)</span>
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="p-3.5 bg-surface-lighter rounded-xl border border-border-subtle space-y-2">
+                                                        <div className="flex items-center justify-between text-[11px] font-bold text-blue-400 border-b border-border-subtle/40 pb-1.5">
+                                                            <span className="flex items-center gap-1.5 uppercase tracking-wider">
+                                                                <Plus className="w-3.5 h-3.5" />
+                                                                Will Auto-Create as New ({fileCategoryAnalysis.newList.length})
+                                                            </span>
+                                                            <span className="text-[10px] text-text-muted">Creates 1x in DB</span>
+                                                        </div>
+
+                                                        {fileCategoryAnalysis.newList.length === 0 ? (
+                                                            <p className="text-[11px] text-text-muted italic py-1">All categories in file already exist in DB!</p>
+                                                        ) : (
+                                                            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto custom-scrollbar p-0.5">
+                                                                {fileCategoryAnalysis.newList.map(item => (
+                                                                    <span key={item.name} className="px-2.5 py-1 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-300 text-[11px] font-bold flex items-center gap-1">
+                                                                        <span>+ {item.name}</span>
+                                                                        <span className="text-[9px] px-1 py-0.2 rounded bg-blue-500/20 font-mono text-blue-300">({item.count} items)</span>
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* Category Selector & Inline Add Box */}
+                                {categorySelectionMode === 'override' && (
+                                    <div className="p-4 rounded-2xl bg-surface border border-border-subtle space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <label className="text-xs font-bold uppercase tracking-wider text-text-muted">
+                                                Select Category to Assign:
+                                            </label>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsAddingNewCategory(!isAddingNewCategory)}
+                                                className="text-xs font-bold text-blue-400 hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+                                            >
+                                                <Plus className="w-3.5 h-3.5" />
+                                                {isAddingNewCategory ? 'Cancel New Category' : '+ Add New Category'}
+                                            </button>
+                                        </div>
+
+                                        {isAddingNewCategory ? (
+                                            <div className="flex flex-col sm:flex-row gap-2 bg-surface-lighter p-3 rounded-xl border border-border-subtle">
+                                                <input
+                                                    type="text"
+                                                    value={newCategoryNameInput}
+                                                    onChange={(e) => setNewCategoryNameInput(e.target.value)}
+                                                    placeholder="Enter new category name (e.g. Beverages, Snacks, Grocery)"
+                                                    className="flex-1 px-3 py-2 text-xs bg-surface border border-border-subtle rounded-xl text-text-main outline-none focus:border-blue-500"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    disabled={creatingCategoryLoading || !newCategoryNameInput.trim()}
+                                                    onClick={handleCreateInlineCategory}
+                                                    className="px-4 py-2 bg-blue-500 text-black text-xs font-black uppercase rounded-xl hover:scale-105 transition-all cursor-pointer disabled:opacity-50 flex items-center gap-1.5 justify-center shrink-0"
+                                                >
+                                                    {creatingCategoryLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                                                    Save & Select
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <select
+                                                value={selectedCategoryName}
+                                                onChange={(e) => setSelectedCategoryName(e.target.value)}
+                                                className="w-full px-3.5 py-2.5 text-xs font-bold rounded-xl bg-surface-lighter border border-border-subtle text-text-main focus:outline-none focus:border-blue-500 cursor-pointer"
+                                            >
+                                                <option value="">-- Choose Category from List --</option>
+                                                {categories.map(cat => (
+                                                    <option key={cat.id} value={cat.id}>
+                                                        {cat.label || cat.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        )}
+
+                                        {/* Category Quick Badges */}
+                                        {categories.length > 0 && (
+                                            <div className="space-y-1.5 pt-1">
+                                                <span className="text-[10px] text-text-muted font-semibold uppercase tracking-wider block">
+                                                    Quick Select from Existing Categories ({categories.length}):
+                                                </span>
+                                                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto custom-scrollbar p-1">
+                                                    {categories.map(cat => {
+                                                        const catName = cat.label || cat.name;
+                                                        const isSelected = selectedCategoryName === cat.id;
+                                                        return (
+                                                            <button
+                                                                key={cat.id}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setSelectedCategoryName(cat.id);
+                                                                    setCategorySelectionMode('override');
+                                                                }}
+                                                                className={`px-3 py-1 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${isSelected ? 'bg-blue-500 text-black border-blue-500 font-black shadow-sm' : 'bg-surface-lighter border-border-subtle text-text-muted hover:text-text-main hover:border-blue-500/40'}`}
+                                                            >
+                                                                {catName}
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     )}
 
@@ -1079,7 +1666,7 @@ export default function DataUpdateModal({ isOpen, onClose, onUpdateSuccess }: Da
                                                     {item.isMatched && item.hasChanges ? (
                                                         <div className="flex flex-wrap gap-2">
                                                             {Object.entries(item.proposedUpdates).map(([fieldKey, diff]) => {
-                                                                const label = UPDATEABLE_FIELDS.find(f => f.key === fieldKey)?.label || fieldKey;
+                                                                const label = updateableFields.find(f => f.key === fieldKey)?.label || fieldKey;
                                                                 return (
                                                                     <div key={fieldKey} className="px-2.5 py-1 rounded-lg bg-surface border border-green-500/30 text-[11px] font-mono">
                                                                         <span className="font-bold text-text-muted mr-1">{label}:</span>
