@@ -1340,11 +1340,9 @@ export default function LocalServerConfigModal({
                                     >
                                         <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isMongoLocalEnabled && databaseType === 'mongodb' ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
                                     </button>
-                                </div>
-
                                 {isMongoLocalEnabled && databaseType === 'mongodb' && (
                                     <>
-                                        <div className="mt-3 pl-11 flex items-center gap-2">
+                                        <div className="mt-3 flex items-center gap-2 w-full">
                                             <div className="flex-1 space-y-1">
                                                 <div className="bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2 group/input">
                                                     <Monitor size={10} className="text-text-muted" />
@@ -1393,13 +1391,13 @@ export default function LocalServerConfigModal({
                                                 }}
                                                 title="Validate and Save"
                                                 className={`px-3 py-1.5 bg-primary text-black text-[9px] font-black uppercase rounded-lg hover:scale-105 active:scale-95 transition-all flex items-center gap-2 ${isValidatingMongo ? 'opacity-70' : ''}`}
-                                            >
+                                             >
                                                 {isValidatingMongo ? <RefreshCcw size={10} className="animate-spin" /> : null}
                                                 {isValidatingMongo ? 'Checking...' : 'Save'}
-                                            </button>
+                                             </button>
                                         
                                         </div>
-                                        <div className="mt-2 pl-11">
+                                        <div className="mt-2">
                                             <p className="text-[7px] text-text-muted font-bold uppercase tracking-widest leading-relaxed">
                                                 {tempMongoIp === 'localhost' || !tempMongoIp 
                                                     ? (selectedQrIp 
@@ -1408,7 +1406,7 @@ export default function LocalServerConfigModal({
                                                     : <>Connected to <span className="text-primary">{tempMongoIp}</span></>}
                                             </p>
                                         </div>
-                                        <div className="mt-3 pl-11 flex items-center justify-between border-t border-border-subtle/30 pt-3">
+                                        <div className="mt-3 flex items-center justify-between border-t border-border-subtle/30 pt-3 w-full">
                                             <div>
                                                 <h5 className="text-[10px] font-black uppercase tracking-wider text-text-main flex items-center gap-1.5">
                                                     Connection Mode
@@ -1441,12 +1439,12 @@ export default function LocalServerConfigModal({
                                         </div>
 
                                         {!isMongoOnline && isLocalServerOnline && (
-                                            <div className="mt-3 pl-11">
+                                            <div className="mt-3 w-full">
                                                 <button
                                                     type="button"
                                                     onClick={handleStartMongoService}
                                                     disabled={isStartingMongo}
-                                                    className="px-3 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-500 text-[10px] font-black uppercase rounded-xl transition-all flex items-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50"
+                                                    className="w-full px-3 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-500 text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50"
                                                 >
                                                     {isStartingMongo ? (
                                                         <RefreshCcw size={12} className="animate-spin" />
@@ -1459,7 +1457,7 @@ export default function LocalServerConfigModal({
                                         )}
 
                                         {/* Remote Access Tunnel Override */}
-                                        <div className="mt-4 pl-11 border-t border-border-subtle/50 pt-4 space-y-3">
+                                        <div className="mt-4 border-t border-border-subtle/50 pt-4 space-y-3 w-full">
                                             <div className="flex items-center justify-between">
                                                 <div>
                                                     <h5 className="text-[10px] font-black uppercase tracking-wider text-text-main flex items-center gap-1.5">
@@ -1525,7 +1523,7 @@ export default function LocalServerConfigModal({
                                     </>
                                 )}
                             </div>
-                        )}
+
 
                             {!features.lockProtocolMode && (
                             <div className={`p-3 rounded-2xl border transition-all ${isMongoLocalEnabled && databaseType === 'sqlite' ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
@@ -1563,7 +1561,7 @@ export default function LocalServerConfigModal({
 
                                 {isMongoLocalEnabled && databaseType === 'sqlite' && (
                                     <>
-                                        <div className="mt-3 pl-11 flex items-center gap-2">
+                                        <div className="mt-3 flex items-center gap-2 w-full">
                                              <div className="flex-1 space-y-1">
                                                 <div className="bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2 group/input">
                                                     <Monitor size={10} className="text-text-muted" />
@@ -1617,7 +1615,7 @@ export default function LocalServerConfigModal({
                                                 {isValidatingMongo ? 'Checking...' : 'Save'}
                                              </button>
                                          </div>
-                                         <div className="mt-2 pl-11">
+                                         <div className="mt-2">
                                              <p className="text-[7px] text-text-muted font-bold uppercase tracking-widest leading-relaxed">
                                                  {tempMongoIp === 'localhost' || !tempMongoIp 
                                                      ? (selectedQrIp 
@@ -1626,7 +1624,7 @@ export default function LocalServerConfigModal({
                                                      : <>Connected to <span className="text-primary">{tempMongoIp}</span></>}
                                              </p>
                                          </div>
-                                         <div className="mt-3 pl-11 flex items-center justify-between border-t border-border-subtle/30 pt-3">
+                                         <div className="mt-3 flex items-center justify-between border-t border-border-subtle/30 pt-3 w-full">
                                              <div>
                                                  <h5 className="text-[10px] font-black uppercase tracking-wider text-text-main flex items-center gap-1.5">
                                                      Connection Mode
@@ -1658,7 +1656,7 @@ export default function LocalServerConfigModal({
                                              </button>
                                          </div>
 
-                                         <div className="mt-4 pl-11 border-t border-border-subtle/30 pt-3 grid grid-cols-2 gap-2">
+                                         <div className="mt-4 border-t border-border-subtle/30 pt-3 grid grid-cols-2 gap-2 w-full">
                                              <button
                                                  type="button"
                                                  onClick={() => {
@@ -1711,7 +1709,7 @@ export default function LocalServerConfigModal({
                                          />
 
                                          {/* Remote Access Tunnel Override */}
-                                         <div className="mt-4 pl-11 border-t border-border-subtle/50 pt-4 space-y-3">
+                                         <div className="mt-4 border-t border-border-subtle/50 pt-4 space-y-3 w-full">
                                              <div className="flex items-center justify-between">
                                                  <div>
                                                      <h5 className="text-[10px] font-black uppercase tracking-wider text-text-main flex items-center gap-1.5">
@@ -1803,7 +1801,7 @@ export default function LocalServerConfigModal({
                                     </div>
 
                                     {isSqliteLocalEnabled && (
-                                        <div className="mt-3 pl-11 space-y-3 border-t border-border-subtle/50 pt-3">
+                                        <div className="mt-3 space-y-3 border-t border-border-subtle/50 pt-3 w-full">
                                             {features?.cloudBackup && (
                                                 <div className="flex items-center justify-between">
                                                     <div>
@@ -1821,7 +1819,7 @@ export default function LocalServerConfigModal({
                                                 </div>
                                             )}
 
-                                            <div className="grid grid-cols-2 gap-2">
+                                            <div className="grid grid-cols-2 gap-2 w-full">
                                                 <button
                                                     type="button"
                                                     onClick={() => setShowSqliteBackupOptions(true)}
@@ -1885,76 +1883,183 @@ export default function LocalServerConfigModal({
                                     </div>
 
                                     {isPrintBridgeEnabled && (
-                                        <div className="mt-3 pl-11 space-y-2 animate-in slide-in-from-top-2 duration-200">
-                                            <div className="flex items-center gap-2">
+                                        <div className="mt-3 space-y-3 animate-in slide-in-from-top-2 duration-200 w-full">
+                                            <div className="flex items-center gap-2 w-full">
                                                 <div className="flex-1 bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2">
                                                     <Printer size={10} className="text-text-muted" />
                                                     <input
                                                         type="text"
-                                                    value={tempPrintBridgeIp}
-                                                    onChange={(e) => setTempPrintBridgeIp(e.target.value)}
-                                                    className="bg-transparent border-none outline-none text-[10px] font-mono font-bold text-text-main w-full"
-                                                    placeholder="Server IP (e.g. localhost)"
-                                                />
-                                                <button 
-                                                    type="button"
-                                                    onClick={() => {
-                                                        const isLinked = isLocalServerOnline || isMongoOnline || isPrintBridgeOnline;
-                                                        setQrMode(isLinked ? 'show' : 'scan');
-                                                        setShowQrConnector(true);
+                                                        value={tempPrintBridgeIp}
+                                                        onChange={(e) => setTempPrintBridgeIp(e.target.value)}
+                                                        className="bg-transparent border-none outline-none text-[10px] font-mono font-bold text-text-main w-full"
+                                                        placeholder="Server IP (e.g. localhost)"
+                                                    />
+                                                    <button 
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const isLinked = isLocalServerOnline || isMongoOnline || isPrintBridgeOnline;
+                                                            setQrMode(isLinked ? 'show' : 'scan');
+                                                            setShowQrConnector(true);
+                                                        }}
+                                                        className="p-1.5 rounded-lg hover:bg-amber-500/10 text-text-muted hover:text-amber-500 transition-all cursor-pointer"
+                                                        title="Connect via QR"
+                                                    >
+                                                        <QrCode size={14} />
+                                                    </button>
+                                                </div>
+                                                <button
+                                                    disabled={isValidatingPrintBridge}
+                                                    onClick={async () => {
+                                                        setIsValidatingPrintBridge(true);
+                                                        const targetIp = tempPrintBridgeIp || 'localhost';
+                                                        let checkUrl = `http://${targetIp}:3001/api/system/info`;
+                                                        if (connectionMode === 'tunnel') {
+                                                            const tunnelToUse = customTunnelUrl || activeTunnelUrl;
+                                                            if (tunnelToUse) {
+                                                                checkUrl = `${tunnelToUse}/api/system/info`;
+                                                            }
+                                                        }
+                                                        try {
+                                                            const res = await fetch(checkUrl, { signal: AbortSignal.timeout(5000) });
+                                                            if (res.ok) {
+                                                                setPrintBridgeIp(targetIp);
+                                                                setPrintBridgeOnline(true);
+                                                                addNotification({ 
+                                                                    title: 'Print Bridge Linked', 
+                                                                    message: `Connected to TechDine server at ${targetIp}. Go to Printer Config to scan & add printers.`, 
+                                                                    type: 'success' 
+                                                                });
+                                                            } else {
+                                                                throw new Error();
+                                                            }
+                                                        } catch (e) {
+                                                            setPrintBridgeIp(targetIp);
+                                                            setPrintBridgeOnline(false);
+                                                            addNotification({ 
+                                                                title: 'Print Bridge Failed', 
+                                                                message: `Cannot reach print server. Ensure TechDine server is running.`, 
+                                                                type: 'error' 
+                                                            });
+                                                        } finally {
+                                                            setIsValidatingPrintBridge(false);
+                                                        }
                                                     }}
-                                                    className="p-1.5 rounded-lg hover:bg-amber-500/10 text-text-muted hover:text-amber-500 transition-all cursor-pointer"
-                                                    title="Connect via QR"
+                                                    title="Validate Print Bridge"
+                                                    className={`px-3 py-1.5 bg-amber-500 text-black text-[9px] font-black uppercase rounded-lg hover:scale-105 active:scale-95 transition-all flex items-center gap-2 cursor-pointer ${isValidatingPrintBridge ? 'opacity-70' : ''}`}
                                                 >
-                                                    <QrCode size={14} />
+                                                    {isValidatingPrintBridge ? <RefreshCcw size={10} className="animate-spin" /> : null}
+                                                    {isValidatingPrintBridge ? 'Checking...' : 'Link'}
                                                 </button>
                                             </div>
-                                            <button
-                                                disabled={isValidatingPrintBridge}
-                                                onClick={async () => {
-                                                    setIsValidatingPrintBridge(true);
-                                                    const targetIp = tempPrintBridgeIp || 'localhost';
-                                                    try {
-                                                        const res = await fetch(`http://${targetIp}:3001/api/system/info`, { signal: AbortSignal.timeout(5000) });
-                                                        if (res.ok) {
-                                                            setPrintBridgeIp(targetIp);
-                                                            setPrintBridgeOnline(true);
-                                                            addNotification({ 
-                                                                title: 'Print Bridge Linked', 
-                                                                message: `Connected to TechDine server at ${targetIp}. Go to Printer Config to scan & add printers.`, 
-                                                                type: 'success' 
-                                                            });
-                                                        } else {
-                                                            throw new Error();
-                                                        }
-                                                    } catch (e) {
-                                                        setPrintBridgeIp(targetIp);
-                                                        setPrintBridgeOnline(false);
-                                                        addNotification({ 
-                                                            title: 'Print Bridge Failed', 
-                                                            message: `Cannot reach print server at ${targetIp}:3001. Ensure TechDine server is running.`, 
-                                                            type: 'error' 
-                                                        });
-                                                    } finally {
-                                                        setIsValidatingPrintBridge(false);
-                                                    }
-                                                }}
-                                                title="Validate Print Bridge"
-                                                className={`px-3 py-1.5 bg-amber-500 text-black text-[9px] font-black uppercase rounded-lg hover:scale-105 active:scale-95 transition-all flex items-center gap-2 cursor-pointer ${isValidatingPrintBridge ? 'opacity-70' : ''}`}
-                                            >
-                                                {isValidatingPrintBridge ? <RefreshCcw size={10} className="animate-spin" /> : null}
-                                                {isValidatingPrintBridge ? 'Checking...' : 'Link'}
-                                            </button>
+
+                                            {/* Connection Mode Toggle for Print Bridge */}
+                                            <div className="flex items-center justify-between border-t border-border-subtle/30 pt-3 w-full">
+                                                <div>
+                                                    <h5 className="text-[10px] font-black uppercase tracking-wider text-text-main flex items-center gap-1.5">
+                                                        Connection Mode
+                                                    </h5>
+                                                    <p className="text-[8px] font-medium text-text-muted mt-0.5">
+                                                        Choose Direct IP or Remote Tunnel
+                                                    </p>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setConnectionMode(connectionMode === 'tunnel' ? 'direct' : 'tunnel')}
+                                                    className={`px-3 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all cursor-pointer border flex items-center gap-1.5 hover:scale-[1.02] active:scale-[0.98] ${
+                                                        connectionMode === 'tunnel'
+                                                            ? 'bg-amber-500/20 text-amber-500 border-amber-500/30'
+                                                            : 'bg-green-500/10 text-green-500 border-green-500/20'
+                                                    }`}
+                                                >
+                                                    {connectionMode === 'tunnel' ? (
+                                                        <>
+                                                            <Cloud size={12} />
+                                                            Remote Tunnel
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <Zap size={12} />
+                                                            Direct LAN
+                                                        </>
+                                                    )}
+                                                </button>
+                                            </div>
+
+                                            {/* Remote Print Access Tunnel Override */}
+                                            <div className="border-t border-border-subtle/50 pt-3 space-y-3 w-full">
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <h5 className="text-[10px] font-black uppercase tracking-wider text-text-main flex items-center gap-1.5">
+                                                            <Share2 size={12} className="text-amber-500" />
+                                                            Remote Print Tunnel
+                                                        </h5>
+                                                        <p className="text-[8px] font-medium text-text-muted mt-0.5">Connect remotely solely for printing</p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Live Cloud URL Display */}
+                                                {activeTunnelUrl && (
+                                                    <div className="p-2.5 bg-surface-lighter rounded-xl border border-border-subtle flex items-center justify-between gap-4 text-[9px]">
+                                                        <div className="flex-1 min-w-0 flex flex-col gap-1">
+                                                            <span className="font-bold text-text-muted uppercase text-[7px] tracking-widest">Active Cloud Tunnel URL:</span>
+                                                            <a 
+                                                                href={activeTunnelUrl} 
+                                                                target="_blank" 
+                                                                rel="noopener noreferrer" 
+                                                                className="font-mono font-bold text-amber-500 hover:underline break-all"
+                                                            >
+                                                                {activeTunnelUrl}
+                                                            </a>
+                                                        </div>
+                                                        <button 
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setConnectionMode('tunnel');
+                                                                setQrMode('show');
+                                                                setShowQrConnector(true);
+                                                            }}
+                                                            className="shrink-0 p-1.5 rounded-lg hover:bg-amber-500/10 text-text-muted hover:text-amber-500 transition-all cursor-pointer"
+                                                            title="Show Tunnel QR"
+                                                        >
+                                                            <QrCode size={14} />
+                                                        </button>
+                                                    </div>
+                                                )}
+
+                                                {/* Manual Override Input */}
+                                                <div className="space-y-1">
+                                                    <label className="text-[8px] font-black text-text-muted uppercase tracking-wider">
+                                                        Manual Tunnel Override (Optional)
+                                                    </label>
+                                                    <div className="bg-surface-lighter rounded-lg border border-border-subtle px-3 py-1.5 flex items-center gap-2">
+                                                        <input
+                                                            type="text"
+                                                            value={customTunnelUrl}
+                                                            onChange={(e) => {
+                                                                setCustomTunnelUrl(e.target.value);
+                                                                if (e.target.value.trim() === '') {
+                                                                    localStorage.removeItem('techdine_custom_tunnel_url');
+                                                                } else {
+                                                                    localStorage.setItem('techdine_custom_tunnel_url', e.target.value.trim());
+                                                                }
+                                                            }}
+                                                            className="bg-transparent border-none outline-none text-[10px] font-mono font-bold text-text-main w-full"
+                                                            placeholder="https://your-tunnel.loca.lt"
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="pl-1">
+                                                <p className="text-[7px] text-text-muted font-bold uppercase tracking-widest leading-relaxed">
+                                                    Cloud data via Firebase • Printing via local TechDine server (Direct IP or Remote Tunnel).
+                                                    No MongoDB needed — print bridge only.
+                                                </p>
+                                            </div>
                                         </div>
-                                        <div className="pl-1">
-                                            <p className="text-[7px] text-text-muted font-bold uppercase tracking-widest leading-relaxed">
-                                                Cloud data via Firebase • Printing via local TechDine server.
-                                                No MongoDB needed — print bridge only.
-                                            </p>
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
+                                    )}
+                                </div>
+                            )}             </div>
                         )}
 
                             {/* 4. Cloud Mode Fallback */}

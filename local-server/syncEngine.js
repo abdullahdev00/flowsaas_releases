@@ -893,22 +893,37 @@ const startSyncEngine = () => {
   }, 10000); // 10 seconds interval
 };
 
-const updateBranchTunnelUrl = async (tunnelUrl) => {
+const updateBranchTunnelUrl = async (tunnelUrl, explicitBranchId = null) => {
   try {
-    const branchId = process.env.BRANCH_ID || 'branch_default';
-    
-    // Update local MongoDB Branch document with the tunnelUrl
-    await Branch.updateOne(
-      { id: branchId },
-      { $set: { tunnelUrl: tunnelUrl, isSynced: false } },
-      { upsert: true }
-    );
+    const branchId = explicitBranchId || process.env.BRANCH_ID || 'branch_default';
+    if (!branchId || !tunnelUrl) return;
 
-    console.log(`✅ [local-server] Local MongoDB Branch ${branchId} tunnelUrl updated to: ${tunnelUrl}`);
+    // 1. Update local DB (MongoDB or SQLite) Branch document
+    try {
+      await Branch.updateOne(
+        { id: branchId },
+        { $set: { tunnelUrl: tunnelUrl, isSynced: false } },
+        { upsert: true }
+      );
+      
+      console.log(`✅ [local-server] Local Branch ${branchId} tunnelUrl updated to: ${tunnelUrl}`);
+    } catch (localErr) {
+      console.warn(`⚠️ [local-server] Failed to update local DB branch tunnelUrl:`, localErr.message);
+    }
+
+    // 2. Direct real-time sync to Firestore if Cloud Sync is enabled
+    if (syncEnabled && db) {
+      await db.collection('branches').doc(branchId).set({
+        id: branchId,
+        tunnelUrl: tunnelUrl,
+        lastUpdated: admin.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+      console.log(`✅ [local-server] Firestore Branch ${branchId} tunnelUrl updated directly to: ${tunnelUrl}`);
+    }
   } catch (error) {
-    console.error('❌ [local-server] Error updating branch tunnelUrl in local MongoDB:', error.message);
-    throw error;
+    console.error('❌ [local-server] Error updating branch tunnelUrl:', error.message);
   }
 };
 
 module.exports = { startSyncEngine, updateBranchTunnelUrl };
+

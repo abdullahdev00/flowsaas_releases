@@ -46,6 +46,20 @@ if (typeof globalThis.crypto === 'undefined') {
 }
 const mongoose = require('mongoose');
 
+// Load cached tunnel URL from file on startup if present to prevent empty tunnel state on boot
+const cachedTunnelFilePath = path.join(rootDir, 'tunnel-url.txt');
+if (fs.existsSync(cachedTunnelFilePath)) {
+  try {
+    const savedUrl = fs.readFileSync(cachedTunnelFilePath, 'utf8').trim();
+    if (savedUrl) {
+      global.activeTunnelUrl = savedUrl;
+      console.log(`🔗 [Startup] Restored cached tunnel URL from file: ${savedUrl}`);
+    }
+  } catch (e) {
+    console.warn('⚠️ [Startup] Could not read tunnel-url.txt:', e.message);
+  }
+}
+
 // --- Server-Sent Events (SSE) Client Storage & Broadcast ---
 const sseClients = new Set();
 
@@ -473,13 +487,121 @@ app.post('/api/system/start-mongo', (req, res) => {
 });
 
 // SQLite Local Server Database Download & Restore endpoints
-app.get('/api/system/db/download', (req, res) => {
+async function syncMongoToSqlite() {
     try {
-        const dbPath = path.join(__dirname, 'flowsaas_pos_db.db');
-        if (!fs.existsSync(dbPath)) {
+        if (mongoose.connection.readyState !== 1) return;
+        const { initSqlite } = require('./utils/sqliteDb');
+        const sqliteDb = await initSqlite();
+
+        const modelNames = [
+            'Admin', 'AnalyticsVault', 'Branch', 'CashSettlement', 'Category',
+            'ClientConfig', 'Company', 'Counter', 'Coupon', 'Customer',
+            'Deal', 'DeletionLog', 'DeliveryPartner', 'Expense', 'FinanceAccount',
+            'FinanceTransaction', 'Inventory', 'InventoryHistory', 'KitchenSection',
+            'LedgerSettlement', 'Order', 'Product', 'ReceiptSetting',
+            'RestaurantSetting', 'SecurityConfig', 'Shift', 'StaffAttendance',
+            'Supplier', 'SupplierTransaction', 'Table', 'WalletLog'
+        ];
+
+        const { getTableName } = require('./utils/dbAdapter');
+        for (const name of modelNames) {
+            try {
+                const MongooseModel = mongoose.models[name];
+                if (!MongooseModel) continue;
+
+                const docs = await MongooseModel.find({}).lean();
+                const tableName = getTableName(name);
+
+                await sqliteDb.exec(`DELETE FROM ${tableName};`);
+
+                for (const doc of docs) {
+                    const docId = String(doc.id || doc._id || '');
+                    if (!docId) continue;
+
+                    const copy = { ...doc };
+                    delete copy._id;
+                    delete copy.__v;
+
+                    const updatedAtVal = doc.updatedAt ? new Date(doc.updatedAt).toISOString() : new Date().toISOString();
+                    const syncStatusVal = doc.isSynced ? 'synced' : 'pending';
+
+                    await sqliteDb.run(
+                        `INSERT OR REPLACE INTO ${tableName} (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)`,
+                        [docId, JSON.stringify(copy), updatedAtVal, syncStatusVal]
+                    );
+                }
+            } catch (err) {
+                console.error(`[Sync Mongo -> SQLite] Error syncing model ${name}:`, err.message);
+            }
+        }
+        console.log('✅ [Sync Mongo -> SQLite] Synced live MongoDB data into SQLite backup file.');
+    } catch (err) {
+        console.error('❌ [Sync Mongo -> SQLite] Exception:', err.message);
+    }
+}
+
+async function syncSqliteToMongo() {
+    try {
+        if (mongoose.connection.readyState !== 1) return;
+        const { initSqlite } = require('./utils/sqliteDb');
+        const sqliteDb = await initSqlite();
+
+        const modelNames = [
+            'Admin', 'AnalyticsVault', 'Branch', 'CashSettlement', 'Category',
+            'ClientConfig', 'Company', 'Counter', 'Coupon', 'Customer',
+            'Deal', 'DeletionLog', 'DeliveryPartner', 'Expense', 'FinanceAccount',
+            'FinanceTransaction', 'Inventory', 'InventoryHistory', 'KitchenSection',
+            'LedgerSettlement', 'Order', 'Product', 'ReceiptSetting',
+            'RestaurantSetting', 'SecurityConfig', 'Shift', 'StaffAttendance',
+            'Supplier', 'SupplierTransaction', 'Table', 'WalletLog'
+        ];
+
+        const { getTableName } = require('./utils/dbAdapter');
+        for (const name of modelNames) {
+            try {
+                const MongooseModel = mongoose.models[name];
+                if (!MongooseModel) continue;
+
+                const tableName = getTableName(name);
+                const rows = await sqliteDb.all(`SELECT * FROM ${tableName}`);
+                if (rows && rows.length > 0) {
+                    await MongooseModel.deleteMany({});
+                    const bulkOps = rows.map(r => {
+                        const data = JSON.parse(r.data);
+                        return {
+                            updateOne: {
+                                filter: { id: r.id },
+                                update: { $set: { ...data, id: r.id } },
+                                upsert: true
+                            }
+                        };
+                    });
+                    await MongooseModel.bulkWrite(bulkOps);
+                }
+            } catch (err) {
+                console.error(`[Sync SQLite -> Mongo] Error syncing model ${name}:`, err.message);
+            }
+        }
+        console.log('✅ [Sync SQLite -> Mongo] Restored data from SQLite backup file into MongoDB.');
+    } catch (err) {
+        console.error('❌ [Sync SQLite -> Mongo] Exception:', err.message);
+    }
+}
+
+app.get('/api/system/db/download', async (req, res) => {
+    try {
+        const { dbPath: activeDbPath } = require('./utils/sqliteDb');
+        const targetDbFile = activeDbPath || path.join(rootDir, 'flowsaas_pos_db.db');
+
+        const dbType = process.env.DATABASE_TYPE || 'mongodb';
+        if (dbType === 'mongodb' && mongoose.connection.readyState === 1) {
+            await syncMongoToSqlite();
+        }
+
+        if (!fs.existsSync(targetDbFile)) {
             return res.status(404).json({ success: false, error: 'SQLite database file not found on local server.' });
         }
-        res.download(dbPath, 'flowsaas_pos_db.db');
+        res.download(targetDbFile, 'flowsaas_pos_db.db');
     } catch (err) {
         console.error('❌ Failed to download database:', err);
         res.status(500).json({ success: false, error: err.message });
@@ -501,7 +623,8 @@ app.get('/api/system/logs/download', (req, res) => {
 
 app.post('/api/system/db/restore', express.raw({ type: 'application/octet-stream', limit: '150mb' }), async (req, res) => {
     try {
-        const dbPath = path.join(__dirname, 'flowsaas_pos_db.db');
+        const { dbPath: activeDbPath, getSqliteDb, initSqlite } = require('./utils/sqliteDb');
+        const targetDbFile = activeDbPath || path.join(rootDir, 'flowsaas_pos_db.db');
         
         if (!req.body || !Buffer.isBuffer(req.body) || req.body.length === 0) {
             return res.status(400).json({ success: false, error: 'Empty database payload. Please upload a valid .db file.' });
@@ -509,27 +632,30 @@ app.post('/api/system/db/restore', express.raw({ type: 'application/octet-stream
 
         console.log(`🔄 [Restore DB] Received binary payload of size: ${req.body.length} bytes.`);
 
-        // Close SQLite connection before writing to the file
-        const { getSqliteDb } = require('./utils/sqliteDb');
-        const dbInstance = getSqliteDb();
-        if (dbInstance) {
-            await dbInstance.close();
-            console.log('🔒 Closed active SQLite connection.');
+        try {
+            const dbInstance = getSqliteDb();
+            if (dbInstance) {
+                await dbInstance.close();
+                console.log('🔒 Closed active SQLite connection.');
+            }
+        } catch (e) {
+            console.warn('SQLite close warning during restore:', e.message);
         }
 
-        // Backup existing database just in case
-        if (fs.existsSync(dbPath)) {
-            fs.copyFileSync(dbPath, dbPath + '.bak');
+        if (fs.existsSync(targetDbFile)) {
+            fs.copyFileSync(targetDbFile, targetDbFile + '.bak');
         }
 
-        // Overwrite database file
-        fs.writeFileSync(dbPath, req.body);
-        console.log('💾 Overwrote flowsaas_pos_db.db with uploaded backup.');
+        fs.writeFileSync(targetDbFile, req.body);
+        console.log(`💾 Overwrote ${targetDbFile} with uploaded backup.`);
 
-        // Re-initialize SQLite connection
-        const { initSqlite } = require('./utils/sqliteDb');
         await initSqlite();
         console.log('✅ SQLite connection re-initialized.');
+
+        const dbType = process.env.DATABASE_TYPE || 'mongodb';
+        if (dbType === 'mongodb' && mongoose.connection.readyState === 1) {
+            await syncSqliteToMongo();
+        }
 
         res.json({ success: true, message: 'SQLite database restored successfully on local server.' });
     } catch (err) {
@@ -629,16 +755,22 @@ app.get('/status', async (req, res) => {
       }
     }
 
-    // Update local Branch document (if tunnel URL is active and not already synced)
-    // Only attempts if database is active
-    if (isDbConnected && global.activeTunnelUrl && global.lastSyncedTunnelUrl !== global.activeTunnelUrl) {
+    // Ensure activeTunnelUrl fallback from file if not set in memory
+    if (!global.activeTunnelUrl && fs.existsSync(path.join(rootDir, 'tunnel-url.txt'))) {
+      try {
+        global.activeTunnelUrl = fs.readFileSync(path.join(rootDir, 'tunnel-url.txt'), 'utf8').trim();
+      } catch (e) {}
+    }
+
+    // Update local Branch document & Firestore in real-time for target branch ID
+    if (global.activeTunnelUrl) {
       const { updateBranchTunnelUrl } = require('./syncEngine');
       if (typeof updateBranchTunnelUrl === 'function') {
-        updateBranchTunnelUrl(global.activeTunnelUrl)
+        updateBranchTunnelUrl(global.activeTunnelUrl, targetBranchId)
           .then(() => {
             global.lastSyncedTunnelUrl = global.activeTunnelUrl;
           })
-          .catch(err => console.warn('⚠️ [Handshake] Failed to update local branch tunnelUrl:', err.message));
+          .catch(err => console.warn('⚠️ [Handshake] Failed to update branch tunnelUrl:', err.message));
       }
     }
   }
@@ -5057,15 +5189,22 @@ app.get('/api/status', async (req, res) => {
       }
     }
 
-    // Update local MongoDB Branch document if tunnel URL is active and not already synced
-    if (global.activeTunnelUrl && global.lastSyncedTunnelUrl !== global.activeTunnelUrl) {
+    // Ensure activeTunnelUrl fallback from file if not set in memory
+    if (!global.activeTunnelUrl && fs.existsSync(path.join(rootDir, 'tunnel-url.txt'))) {
+      try {
+        global.activeTunnelUrl = fs.readFileSync(path.join(rootDir, 'tunnel-url.txt'), 'utf8').trim();
+      } catch (e) {}
+    }
+
+    // Update local Branch document & Firestore in real-time for branchId
+    if (global.activeTunnelUrl) {
       const { updateBranchTunnelUrl } = require('./syncEngine');
       if (typeof updateBranchTunnelUrl === 'function') {
-        updateBranchTunnelUrl(global.activeTunnelUrl)
+        updateBranchTunnelUrl(global.activeTunnelUrl, branchId)
           .then(() => {
             global.lastSyncedTunnelUrl = global.activeTunnelUrl;
           })
-          .catch(err => console.warn('⚠️ [Handshake] Failed to update local branch tunnelUrl:', err.message));
+          .catch(err => console.warn('⚠️ [Handshake] Failed to update branch tunnelUrl:', err.message));
       }
     }
   }
@@ -5170,12 +5309,13 @@ app.listen(PORT, '0.0.0.0', () => {
         // Save tunnel URL to file
         fs.writeFileSync(path.join(rootDir, 'tunnel-url.txt'), url);
         
-        // Sync URL to cloud
+        // Sync URL to cloud & local DB immediately for current branch
+        const currentBranch = process.env.BRANCH_ID || 'branch_default';
         const { updateBranchTunnelUrl } = require('./syncEngine');
         if (typeof updateBranchTunnelUrl === 'function') {
-          updateBranchTunnelUrl(url)
-            .then(() => console.log('✅ [syncEngine] Tunnel URL updated successfully in Firestore.'))
-            .catch(err => console.warn('⚠️ [syncEngine] Failed to update tunnel URL in Firestore:', err.message));
+          updateBranchTunnelUrl(url, currentBranch)
+            .then(() => console.log(`✅ [syncEngine] Tunnel URL updated successfully in Firestore & Local DB for branch ${currentBranch}.`))
+            .catch(err => console.warn('⚠️ [syncEngine] Failed to update tunnel URL:', err.message));
         }
       })
       .catch((err) => {
