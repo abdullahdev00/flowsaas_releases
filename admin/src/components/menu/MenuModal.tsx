@@ -800,11 +800,19 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                 });
             }
 
+            // Map Urdu title to dataToSave if present, or remove if empty
+            if (formData.titleUrdu && formData.titleUrdu.trim()) {
+                (dataToSave as any).titleUrdu = formData.titleUrdu.trim();
+                (dataToSave as any).nameUrdu = formData.titleUrdu.trim();
+            } else {
+                delete (dataToSave as any).titleUrdu;
+                delete (dataToSave as any).nameUrdu;
+            }
+
             // Final deep sanitize to catch any undefined/NaN/null
+            const cleanedData = cleanData(dataToSave) || {};
             const itemData = {
-                ...cleanData(dataToSave),
-                titleUrdu: formData.titleUrdu?.trim() || undefined,
-                nameUrdu: formData.titleUrdu?.trim() || undefined,
+                ...cleanedData,
                 businessId: formData.businessId || businessId,
                 updatedAt: serverTimestamp(),
             };
@@ -2212,29 +2220,41 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                             ) : (
                                 <div className="space-y-3">
                                     {formData.variants.map((v) => (
-                                        <div key={v.id} className="bg-surface-lighter rounded-2xl border border-border-subtle p-4 space-y-4">
-                                            {/* Top Row: Availability, Label, Barcode, Delete */}
-                                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => updateVariant(v.id, 'isAvailable', !v.isAvailable)}
-                                                    className={`flex items-center justify-center size-10 rounded-xl border transition-all cursor-pointer shrink-0 ${v.isAvailable ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'} `}
-                                                    title={v.isAvailable ? 'Available' : 'Unavailable'}
-                                                >
-                                                    {v.isAvailable ? <CheckCircle2 className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
-                                                </button>
-                                                <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div key={v.id} className="bg-surface-lighter rounded-2xl border border-border-subtle p-4 space-y-4 shadow-sm hover:border-border-subtle/80 transition-all">
+                                            {/* Top Row: Availability, Labels, Barcode, Delete */}
+                                            <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
+                                                <div className="flex items-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => updateVariant(v.id, 'isAvailable', !v.isAvailable)}
+                                                        className={`flex items-center justify-center size-10 rounded-xl border transition-all cursor-pointer shrink-0 ${v.isAvailable ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500'} `}
+                                                        title={v.isAvailable ? 'Available' : 'Unavailable'}
+                                                    >
+                                                        {v.isAvailable ? <CheckCircle2 className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
+                                                    </button>
+                                                    <div className="lg:hidden flex-1 flex justify-end">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => removeVariant(v.id)}
+                                                            className="size-10 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer shrink-0"
+                                                        >
+                                                            <Trash2 className="w-4 h-4" />
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                                     <input
                                                         required
-                                                        placeholder="Label (e.g. Half Plate)"
-                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
+                                                        placeholder="Variant Label (e.g. Half Plate)"
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 px-3.5 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50"
                                                         value={v.label}
                                                         onChange={e => updateVariant(v.id, 'label', e.target.value)}
                                                     />
                                                     <input
                                                         dir="rtl"
                                                         placeholder="Urdu Label (مثال: ہاف پلیٹ)"
-                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 px-4 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/40 font-serif"
+                                                        className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 px-3.5 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/40 font-serif"
                                                         value={v.labelUrdu || v.nameUrdu || ''}
                                                         onChange={e => {
                                                             updateVariant(v.id, 'labelUrdu', e.target.value);
@@ -2242,7 +2262,8 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                         }}
                                                     />
                                                 </div>
-                                                <div className="sm:w-64 relative flex items-center">
+
+                                                <div className="w-full lg:w-60 relative flex items-center shrink-0">
                                                     <input
                                                         placeholder="Scan/Type Barcode"
                                                         className="w-full bg-surface border border-border-subtle rounded-xl py-2.5 pl-3 pr-9 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono"
@@ -2263,21 +2284,26 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                         <Zap className="size-3.5" />
                                                     </button>
                                                 </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => removeVariant(v.id)}
-                                                    className="size-10 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer shrink-0"
-                                                >
-                                                    <Trash2 className="w-4 h-4" />
-                                                </button>
+
+                                                <div className="hidden lg:block">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => removeVariant(v.id)}
+                                                        className="size-10 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 hover:bg-red-500 hover:text-white transition-all flex items-center justify-center cursor-pointer shrink-0"
+                                                        title="Delete Variant"
+                                                    >
+                                                        <Trash2 className="w-4 h-4" />
+                                                    </button>
+                                                </div>
                                             </div>
 
-                                            {/* Bottom Row: Pricing, Profit, Inventory, Overrides */}
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 pt-3 border-t border-border-subtle/50 items-end">
-                                                <div className="relative flex flex-col gap-1">
-                                                    <div className="flex justify-between items-center px-1">
-                                                        <span className="text-[8px] font-bold text-text-muted uppercase">Sell Price</span>
-                                                        <label className="inline-flex items-center gap-1 cursor-pointer text-[7px] font-black text-text-muted uppercase">
+                                            {/* Bottom Row: Pricing & Actions Grid */}
+                                            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 pt-3 border-t border-border-subtle/50 items-end">
+                                                {/* Sell Price */}
+                                                <div className="space-y-1">
+                                                    <div className="flex justify-between items-center px-0.5">
+                                                        <span className="text-[9px] font-bold text-text-muted uppercase tracking-wider whitespace-nowrap">Sell Price</span>
+                                                        <label className="inline-flex items-center gap-1 cursor-pointer text-[8px] font-black text-text-muted uppercase whitespace-nowrap">
                                                             <input
                                                                 type="checkbox"
                                                                 className="sr-only peer"
@@ -2285,49 +2311,27 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                                 onChange={e => {
                                                                     const isChecked = e.target.checked;
                                                                     updateVariant(v.id, 'isOpenPrice', isChecked);
-                                                                    if (isChecked) {
-                                                                        updateVariant(v.id, 'price', 0);
-                                                                    }
+                                                                    if (isChecked) updateVariant(v.id, 'price', 0);
                                                                 }}
                                                             />
-                                                            <div className="relative w-5 h-3 bg-border-subtle rounded-full peer peer-focus:outline-none peer-checked:after:translate-x-2 peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:start-[1px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-2 after:w-2 after:transition-all peer-checked:bg-primary"></div>
+                                                            <div className="relative w-4 h-2.5 bg-border-subtle rounded-full peer peer-focus:outline-none peer-checked:after:translate-x-1.5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:start-[1px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-2 after:w-2 after:transition-all peer-checked:bg-primary"></div>
                                                             <span>Open</span>
                                                         </label>
                                                     </div>
-                                                    <div className="relative">
-                                                        <input
-                                                            required={!v.isOpenPrice}
-                                                            disabled={v.isOpenPrice}
-                                                            type="number"
-                                                            placeholder={v.isOpenPrice ? "Open" : "0.00"}
-                                                            className={`w-full bg-surface border border-border-subtle rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono ${v.isOpenPrice ? 'opacity-50 cursor-not-allowed' : ''}`}
-                                                            value={v.isOpenPrice ? '' : (v.price || '')}
-                                                            onChange={e => updateVariant(v.id, 'price', parseFloat(e.target.value) || 0)}
-                                                        />
-                                                    </div>
-                                                </div>
-                                                <div className="relative flex flex-col gap-1">
-                                                    <span className="text-[8px] font-bold text-blue-400 uppercase px-1">Wholesale Rate</span>
                                                     <input
+                                                        required={!v.isOpenPrice}
+                                                        disabled={v.isOpenPrice}
                                                         type="number"
-                                                        placeholder="0.00"
-                                                        className="w-full bg-surface border border-blue-500/30 rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-blue-500 outline-none font-mono"
-                                                        value={v.wholesalePrice || ''}
-                                                        onChange={e => updateVariant(v.id, 'wholesalePrice', parseFloat(e.target.value) || 0)}
+                                                        placeholder={v.isOpenPrice ? "Open" : "0.00"}
+                                                        className={`w-full bg-surface border border-border-subtle rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-primary outline-none font-mono ${v.isOpenPrice ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                        value={v.isOpenPrice ? '' : (v.price || '')}
+                                                        onChange={e => updateVariant(v.id, 'price', parseFloat(e.target.value) || 0)}
                                                     />
                                                 </div>
-                                                <div className="relative flex flex-col gap-1">
-                                                    <span className="text-[8px] font-bold text-emerald-400 uppercase px-1">Company Rate</span>
-                                                    <input
-                                                        type="number"
-                                                        placeholder="0.00"
-                                                        className="w-full bg-surface border border-emerald-500/30 rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-emerald-500 outline-none font-mono"
-                                                        value={v.companyPrice || ''}
-                                                        onChange={e => updateVariant(v.id, 'companyPrice', parseFloat(e.target.value) || 0)}
-                                                    />
-                                                </div>
-                                                <div className="relative flex flex-col gap-1">
-                                                    <span className="text-[8px] font-bold text-text-muted uppercase px-1">Cost Price</span>
+
+                                                {/* Cost Price */}
+                                                <div className="space-y-1">
+                                                    <span className="text-[9px] font-bold text-text-muted uppercase tracking-wider px-0.5 block whitespace-nowrap">Cost Price</span>
                                                     <input
                                                         type="number"
                                                         placeholder="0.00"
@@ -2336,44 +2340,84 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                         onChange={e => updateVariant(v.id, 'costPrice', parseFloat(e.target.value) || 0)}
                                                     />
                                                 </div>
-                                                <div className="flex items-center justify-between sm:justify-center gap-2 bg-surface border border-border-subtle px-3 py-2 rounded-xl h-[38px]">
-                                                    <span className="text-[8px] font-black text-text-muted uppercase tracking-wider">Profit</span>
-                                                    <span className={`text-xs font-black ${(!v.isOpenPrice && (v.price - v.costPrice) >= 0) ? 'text-green-500' : 'text-red-500'} `}>
-                                                        {v.isOpenPrice ? '-' : (v.price - v.costPrice).toFixed(0)}
-                                                    </span>
+
+                                                {/* Wholesale Rate */}
+                                                <div className="space-y-1">
+                                                    <span className="text-[9px] font-bold text-blue-400 uppercase tracking-wider px-0.5 block whitespace-nowrap">Wholesale</span>
+                                                    <input
+                                                        type="number"
+                                                        placeholder="0.00"
+                                                        className="w-full bg-surface border border-blue-500/30 rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-blue-500 outline-none font-mono"
+                                                        value={v.wholesalePrice || ''}
+                                                        onChange={e => updateVariant(v.id, 'wholesalePrice', parseFloat(e.target.value) || 0)}
+                                                    />
                                                 </div>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        const current = v.inventoryConfig || { mode: 'none', currentStock: 0, stockIn: 0, recipe: [] };
-                                                        updateVariant(v.id, 'inventoryConfig', {
-                                                            ...current,
-                                                            mode: current.mode === 'none' ? 'stock' : (current.mode === 'stock' ? 'recipe' : 'none')
-                                                        });
-                                                    }}
-                                                    className={`w-full flex items-center justify-center gap-1.5 h-[38px] rounded-xl border text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${v.inventoryConfig?.mode === 'none' || !v.inventoryConfig?.mode
-                                                        ? 'bg-surface border-border-subtle text-text-muted hover:border-text-muted/40'
-                                                        : v.inventoryConfig?.mode === 'stock'
-                                                            ? 'bg-blue-500/10 border-blue-500/20 text-blue-500 hover:bg-blue-500/20'
-                                                            : 'bg-orange-500/10 border-orange-500/20 text-orange-500 hover:bg-orange-500/20'
-                                                        } `}
-                                                >
-                                                    {v.inventoryConfig?.mode === 'recipe' ? 'Recipe Tracking' : (v.inventoryConfig?.mode === 'stock' || v.inventoryConfig?.mode === 'ready' ? 'Stock Tracking' : 'No Inventory')}
-                                                </button>
-                                                {(formData.branchIds.length > ((formData.branchIds.includes('all') || formData.showOnAllBranches) ? 0 : 1)) ? (
+
+                                                {/* Company Rate */}
+                                                <div className="space-y-1">
+                                                    <span className="text-[9px] font-bold text-emerald-400 uppercase tracking-wider px-0.5 block whitespace-nowrap">Company</span>
+                                                    <input
+                                                        type="number"
+                                                        placeholder="0.00"
+                                                        className="w-full bg-surface border border-emerald-500/30 rounded-xl py-2 px-3 text-text-main text-xs focus:ring-1 focus:ring-emerald-500 outline-none font-mono"
+                                                        value={v.companyPrice || ''}
+                                                        onChange={e => updateVariant(v.id, 'companyPrice', parseFloat(e.target.value) || 0)}
+                                                    />
+                                                </div>
+
+                                                {/* Profit Badge */}
+                                                <div className="space-y-1">
+                                                    <span className="text-[9px] font-bold text-text-muted uppercase tracking-wider px-0.5 block whitespace-nowrap">Profit</span>
+                                                    <div className="flex items-center justify-center gap-1 bg-surface border border-border-subtle px-2 py-2 rounded-xl h-[36px]">
+                                                        <span className={`text-xs font-black ${(!v.isOpenPrice && (v.price - v.costPrice) >= 0) ? 'text-green-500' : 'text-red-500'} `}>
+                                                            {v.isOpenPrice ? '-' : (v.price - v.costPrice).toFixed(0)}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                {/* Inventory Tracking */}
+                                                <div className="col-span-1 space-y-1">
+                                                    <span className="text-[9px] font-bold text-text-muted uppercase tracking-wider px-0.5 block whitespace-nowrap">Inventory</span>
                                                     <button
                                                         type="button"
-                                                        onClick={() => updateVariant(v.id, 'showOverrides', !v.showOverrides)}
-                                                        className={`w-full flex items-center justify-center gap-1.5 h-[38px] rounded-xl border text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${v.branchOverrides && Object.keys(v.branchOverrides).length > 0
-                                                            ? 'bg-primary/20 border-primary/30 text-primary hover:bg-primary/30'
-                                                            : 'bg-surface border-border-subtle text-text-muted hover:border-primary/20 hover:text-primary'
+                                                        onClick={() => {
+                                                            const current = v.inventoryConfig || { mode: 'none', currentStock: 0, stockIn: 0, recipe: [] };
+                                                            updateVariant(v.id, 'inventoryConfig', {
+                                                                ...current,
+                                                                mode: current.mode === 'none' ? 'stock' : (current.mode === 'stock' ? 'recipe' : 'none')
+                                                            });
+                                                        }}
+                                                        className={`w-full flex items-center justify-center h-[36px] px-2 rounded-xl border text-[9px] font-extrabold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap truncate ${v.inventoryConfig?.mode === 'none' || !v.inventoryConfig?.mode
+                                                            ? 'bg-surface border-border-subtle text-text-muted hover:border-text-muted/40'
+                                                            : v.inventoryConfig?.mode === 'stock'
+                                                                ? 'bg-blue-500/10 border-blue-500/20 text-blue-500 hover:bg-blue-500/20'
+                                                                : 'bg-orange-500/10 border-orange-500/20 text-orange-500 hover:bg-orange-500/20'
                                                             } `}
                                                     >
-                                                        {v.branchOverrides && Object.keys(v.branchOverrides).length > 0 ? 'Has Overrides' : 'Loc. Overrides'}
+                                                        {v.inventoryConfig?.mode === 'recipe' ? 'Recipe' : (v.inventoryConfig?.mode === 'stock' || v.inventoryConfig?.mode === 'ready' ? 'Stock' : 'No Stock')}
                                                     </button>
-                                                ) : (
-                                                    <div className="hidden sm:block"></div>
-                                                )}
+                                                </div>
+
+                                                {/* Location Overrides */}
+                                                <div className="col-span-1 space-y-1">
+                                                    <span className="text-[9px] font-bold text-text-muted uppercase tracking-wider px-0.5 block whitespace-nowrap">Overrides</span>
+                                                    {(formData.branchIds.length > ((formData.branchIds.includes('all') || formData.showOnAllBranches) ? 0 : 1)) ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => updateVariant(v.id, 'showOverrides', !v.showOverrides)}
+                                                            className={`w-full flex items-center justify-center h-[36px] px-2 rounded-xl border text-[9px] font-extrabold uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap truncate ${v.branchOverrides && Object.keys(v.branchOverrides).length > 0
+                                                                ? 'bg-primary/20 border-primary/30 text-primary hover:bg-primary/30'
+                                                                : 'bg-surface border-border-subtle text-text-muted hover:border-primary/20 hover:text-primary'
+                                                                } `}
+                                                        >
+                                                            {v.branchOverrides && Object.keys(v.branchOverrides).length > 0 ? 'Overrides' : 'Loc. Overrides'}
+                                                        </button>
+                                                    ) : (
+                                                        <div className="h-[36px] bg-surface/50 border border-border-subtle/30 rounded-xl flex items-center justify-center">
+                                                            <span className="text-[8px] text-text-muted/40 uppercase italic font-bold">Global</span>
+                                                        </div>
+                                                    )}
+                                                </div>
                                             </div>
 
                                             {/* Variant Branch & Platform Overrides Panel */}
