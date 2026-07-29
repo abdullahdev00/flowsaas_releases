@@ -43,8 +43,19 @@ const TABLES = [
   'walletlogs'
 ];
 
-async function initSqlite() {
-  if (db) return db;
+async function initSqlite(force = false) {
+  if (db && !force) {
+    // Check if the underlying sqlite3 driver is still open
+    if (db.driver && db.driver.open) {
+      return db;
+    }
+  }
+  if (db) {
+    try {
+      await db.close();
+    } catch (_) {}
+    db = null;
+  }
   try {
     console.log(`📂 Initializing SQLite database at: ${dbPath}`);
     db = await open({
@@ -72,6 +83,18 @@ async function initSqlite() {
   }
 }
 
+async function closeSqliteDb() {
+  if (db) {
+    try {
+      await db.close();
+      console.log('🔒 Closed active SQLite connection.');
+    } catch (e) {
+      console.warn('SQLite close warning:', e.message);
+    }
+    db = null;
+  }
+}
+
 function getSqliteDb() {
   if (!db) {
     throw new Error('SQLite database not initialized. Call initSqlite() first.');
@@ -89,6 +112,7 @@ async function clearSqliteDb() {
 
 module.exports = {
   initSqlite,
+  closeSqliteDb,
   getSqliteDb,
   clearSqliteDb,
   dbPath

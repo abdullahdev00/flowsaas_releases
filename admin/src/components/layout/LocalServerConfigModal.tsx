@@ -200,10 +200,18 @@ export default function LocalServerConfigModal({
         if (!businessId) return;
         setIsPerformingCloudBackup(true);
         try {
-            await backupDatabaseToCloud(businessId, user?.email || 'system');
+            const isLocalServerMode = isMongoLocalEnabled;
+            const targetIp = tempMongoIp || mongoIp || 'localhost';
+
+            await backupDatabaseToCloud(businessId, user?.email || 'system', {
+                isLocalServer: isLocalServerMode,
+                localServerIp: targetIp
+            });
             addNotification({
                 title: 'Cloud Backup Success ✅',
-                message: 'SQLite database backup successfully archived to Flowsaas Cloud.',
+                message: isLocalServerMode
+                    ? 'Local Server database backup successfully archived to Flowsaas Cloud.'
+                    : 'SQLite database backup successfully archived to Flowsaas Cloud.',
                 type: 'success'
             });
             await fetchCloudBackups();
@@ -223,10 +231,18 @@ export default function LocalServerConfigModal({
         if (!confirmRestoreRecord) return;
         setIsRestoring(true);
         try {
-            await restoreFromCloudBackup(confirmRestoreRecord);
+            const isLocalServerMode = isMongoLocalEnabled;
+            const targetIp = tempMongoIp || mongoIp || 'localhost';
+
+            await restoreFromCloudBackup(confirmRestoreRecord, {
+                isLocalServer: isLocalServerMode,
+                localServerIp: targetIp
+            });
             addNotification({
                 title: 'Cloud Restore Success 🎉',
-                message: 'SQLite database has been restored from cloud backup. Reloading application...',
+                message: isLocalServerMode
+                    ? 'Local Server database has been restored from cloud backup. Reloading application...'
+                    : 'SQLite database has been restored from cloud backup. Reloading application...',
                 type: 'success'
             });
             setTimeout(() => {

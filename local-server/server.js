@@ -623,7 +623,7 @@ app.get('/api/system/logs/download', (req, res) => {
 
 app.post('/api/system/db/restore', express.raw({ type: 'application/octet-stream', limit: '150mb' }), async (req, res) => {
     try {
-        const { dbPath: activeDbPath, getSqliteDb, initSqlite } = require('./utils/sqliteDb');
+        const { dbPath: activeDbPath, closeSqliteDb, initSqlite } = require('./utils/sqliteDb');
         const targetDbFile = activeDbPath || path.join(rootDir, 'flowsaas_pos_db.db');
         
         if (!req.body || !Buffer.isBuffer(req.body) || req.body.length === 0) {
@@ -632,15 +632,7 @@ app.post('/api/system/db/restore', express.raw({ type: 'application/octet-stream
 
         console.log(`🔄 [Restore DB] Received binary payload of size: ${req.body.length} bytes.`);
 
-        try {
-            const dbInstance = getSqliteDb();
-            if (dbInstance) {
-                await dbInstance.close();
-                console.log('🔒 Closed active SQLite connection.');
-            }
-        } catch (e) {
-            console.warn('SQLite close warning during restore:', e.message);
-        }
+        await closeSqliteDb();
 
         if (fs.existsSync(targetDbFile)) {
             fs.copyFileSync(targetDbFile, targetDbFile + '.bak');
@@ -649,7 +641,7 @@ app.post('/api/system/db/restore', express.raw({ type: 'application/octet-stream
         fs.writeFileSync(targetDbFile, req.body);
         console.log(`💾 Overwrote ${targetDbFile} with uploaded backup.`);
 
-        await initSqlite();
+        await initSqlite(true);
         console.log('✅ SQLite connection re-initialized.');
 
         const dbType = process.env.DATABASE_TYPE || 'mongodb';

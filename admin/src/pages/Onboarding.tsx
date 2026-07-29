@@ -6,25 +6,162 @@ import { useAuth } from '../context/AuthContext';
 import { useConfig } from '../context/ConfigContext';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { useLocalServerStore } from '../store/useLocalServerStore';
-import { Loader2, Sparkles, ArrowRight, CheckCircle2, ShieldAlert, DatabaseBackup, Sun, Moon, LogOut, SkipForward, X, HardDrive, Cloud, Lock, RefreshCcw, Crown, ChevronRight, Download, Trash2 } from 'lucide-react';
+import { Loader2, Sparkles, ArrowRight, CheckCircle2, ShieldAlert, DatabaseBackup, Sun, Moon, LogOut, SkipForward, X, HardDrive, Cloud, Lock, RefreshCcw, Crown, ChevronRight, Download, Trash2, Server, AlertTriangle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { useTheme } from '../context/ThemeContext';
 import { listCloudBackups, restoreFromCloudBackup, type BackupRecord } from '../services/cloudBackupService';
 
+export type DbMode = 'cloud' | 'sqlite' | 'sqlite_local' | 'mongo';
+
 export default function Onboarding() {
     const { businessId, isDeveloper } = useAuth();
     const navigate = useNavigate();
-    const { isMongoLocalEnabled, mongoIp, databaseType } = useLocalServerStore();
+    const { 
+        isMongoLocalEnabled, 
+        isSqliteLocalEnabled, 
+        databaseType, 
+        mongoIp,
+        setMongoLocalEnabled,
+        setSqliteLocalEnabled,
+        setDatabaseType,
+        setLocalFirst,
+        setLocalServerEnabled,
+        setMongoIp
+    } = useLocalServerStore();
     const { addNotification } = useNotificationStore();
     const { theme, toggleTheme } = useTheme();
     const { features } = useConfig();
 
-    const [selectedDbMode, setSelectedDbMode] = useState<'sqlite' | 'mongo'>(
-        isMongoLocalEnabled ? 'mongo' : 'sqlite'
-    );
+    const getInitialMode = (): DbMode => {
+        if (isSqliteLocalEnabled) return 'sqlite';
+        if (isMongoLocalEnabled && databaseType === 'sqlite') return 'sqlite_local';
+        if (isMongoLocalEnabled && databaseType === 'mongodb') return 'mongo';
+        return 'cloud';
+    };
+
+    const [selectedDbMode, setSelectedDbMode] = useState<DbMode>(getInitialMode);
     const [localMongoIp, setLocalMongoIp] = useState(mongoIp || 'localhost');
+
+    // Database Verification states
+    const [isVerifying, setIsVerifying] = useState(false);
+    const [verificationResult, setVerificationResult] = useState<{
+        verified: boolean;
+        message: string;
+        branchCount: number;
+        details?: string;
+    } | null>(null);
+
+    const handleSelectDbMode = (mode: DbMode) => {
+        setSelectedDbMode(mode);
+        setVerificationResult(null);
+        setError(null);
+
+        if (mode === 'cloud') {
+            setSqliteLocalEnabled(false);
+            setMongoLocalEnabled(false);
+            setLocalFirst(false);
+            setLocalServerEnabled(false);
+        } else if (mode === 'sqlite') {
+            setSqliteLocalEnabled(true);
+            setMongoLocalEnabled(false);
+            setLocalFirst(true);
+            setLocalServerEnabled(true);
+        } else if (mode === 'sqlite_local') {
+            setSqliteLocalEnabled(false);
+            setMongoLocalEnabled(true);
+            setDatabaseType('sqlite');
+            setLocalFirst(true);
+            setLocalServerEnabled(true);
+            if (localMongoIp) setMongoIp(localMongoIp);
+        } else if (mode === 'mongo') {
+            setSqliteLocalEnabled(false);
+            setMongoLocalEnabled(true);
+            setDatabaseType('mongodb');
+            setLocalFirst(true);
+            setLocalServerEnabled(true);
+            if (localMongoIp) setMongoIp(localMongoIp);
+        }
+    };
+
+    const handleVerifyDatabase = async () => {
+        setIsVerifying(true);
+        setError(null);
+        try {
+            let branchCount = 0;
+            let detailsText = '';
+
+            if (selectedDbMode === 'cloud') {
+                if (businessId) {
+                    const bQuery = query(collection(db, 'branches'), where('businessId', '==', businessId));
+                    const bSnap = await getDocs(bQuery);
+                    branchCount = bSnap.size;
+                } else {
+                    branchCount = cloudBranches.length;
+                }
+                detailsText = `Direct Cloud Mode (Firestore) verified. Found ${branchCount} branch profile(s) online.`;
+            } else if (selectedDbMode === 'sqlite') {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+                try {
+                    const rows = await sqliteService.query('SELECT id, data FROM branches');
+                    branchCount = rows.length;
+                    detailsText = `Local Embedded SQLite verified. Found ${branchCount} branch record(s) in local DB file.`;
+                } catch (_e) {
+                    branchCount = 0;
+                    detailsText = 'Local Embedded SQLite DB initialized (no local branch records stored yet).';
+                }
+            } else if (selectedDbMode === 'sqlite_local' || selectedDbMode === 'mongo') {
+                const targetIp = localMongoIp || mongoIp || 'localhost';
+                const modeLabel = selectedDbMode === 'sqlite_local' ? 'SQLite Local Server' : 'MongoDB Local Server';
+                try {
+                    const res = await axios.get(`http://${targetIp}:3001/api/branches`, { timeout: 3500 });
+                    const branchesList = res.data?.data || res.data || [];
+                    branchCount = Array.isArray(branchesList) ? branchesList.length : 0;
+                    detailsText = `${modeLabel} at http://${targetIp}:3001 verified. Found ${branchCount} branch record(s).`;
+                } catch (err: any) {
+                    throw new Error(`Could not connect to ${modeLabel} at http://${targetIp}:3001. Ensure local server app is running.`);
+                }
+            }
+
+            const isOk = branchCount > 0 || selectedDbMode === 'cloud';
+            setVerificationResult({
+                verified: isOk,
+                message: isOk
+                    ? `Verification Passed: Database is ready with ${branchCount} branch profile(s). Redirecting...`
+                    : `Verification Notice: Active DB mode (${selectedDbMode.toUpperCase()}) has 0 local branches. Click Sync Cloud Settings to sync.`,
+                branchCount,
+                details: detailsText
+            });
+
+            addNotification({
+                title: isOk ? 'Verification Success 🎉' : 'Database Status Check ℹ️',
+                message: isOk ? 'Opening application...' : detailsText,
+                type: isOk ? 'success' : 'info'
+            });
+
+            if (isOk) {
+                setTimeout(() => {
+                    window.location.href = '/';
+                }, 1000);
+            }
+        } catch (err: any) {
+            setVerificationResult({
+                verified: false,
+                message: err.message || 'Verification failed. Could not connect to active database.',
+                branchCount: 0,
+                details: err.message
+            });
+            addNotification({
+                title: 'Verification Failed ❌',
+                message: err.message || 'Could not verify active database mode.',
+                type: 'error'
+            });
+        } finally {
+            setIsVerifying(false);
+        }
+    };
 
     // Setup Wizard Steps
     const [step, setStep] = useState<1 | 3>(1); // 1 = Review, 3 = Initializing progress
@@ -75,11 +212,31 @@ export default function Onboarding() {
         if (!restoreFile) return;
         setIsRestoring(true);
         try {
-            const { sqliteService } = await import('../services/sqliteService');
-            await sqliteService.restoreDatabase(restoreFile);
+            // Persist user selected DB mode store state
+            handleSelectDbMode(selectedDbMode);
+
+            const isLocalServerMode = selectedDbMode === 'sqlite_local' || selectedDbMode === 'mongo';
+            if (isLocalServerMode) {
+                const targetIp = localMongoIp || mongoIp || 'localhost';
+                const res = await fetch(`http://${targetIp}:3001/api/system/db/restore`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/octet-stream' },
+                    body: restoreFile
+                });
+                if (!res.ok) {
+                    const data = await res.json().catch(() => ({}));
+                    throw new Error(data.error || 'Local server rejected the database restore.');
+                }
+            } else {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.restoreDatabase(restoreFile);
+            }
+
             addNotification({
                 title: 'Database Restored! 🎉',
-                message: 'Opening application...',
+                message: isLocalServerMode
+                    ? `Database restored successfully on ${selectedDbMode === 'sqlite_local' ? 'SQLite' : 'MongoDB'} Local Server! Opening application...`
+                    : 'Embedded SQLite database restored! Opening application...',
                 type: 'success'
             });
             setTimeout(() => {
@@ -102,8 +259,24 @@ export default function Onboarding() {
     const handleDownloadDatabase = async () => {
         setIsDownloading(true);
         try {
-            const { sqliteService } = await import('../services/sqliteService');
-            await sqliteService.downloadDatabaseOnly();
+            const isLocalServerMode = selectedDbMode === 'sqlite_local' || selectedDbMode === 'mongo';
+            if (isLocalServerMode) {
+                const targetIp = localMongoIp || mongoIp || 'localhost';
+                const response = await fetch(`http://${targetIp}:3001/api/system/db/download`);
+                if (!response.ok) throw new Error('Could not connect to local server for database download.');
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'flowsaas_pos_db.db';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            } else {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.downloadDatabaseOnly();
+            }
             addNotification({
                 title: 'Backup Downloaded! 📥',
                 message: 'Your database file has been downloaded successfully.',
@@ -123,8 +296,15 @@ export default function Onboarding() {
     const handleConfirmClearDatabase = async () => {
         setIsClearing(true);
         try {
-            const { sqliteService } = await import('../services/sqliteService');
-            await sqliteService.clearAllTables();
+            const isLocalServerMode = selectedDbMode === 'sqlite_local' || selectedDbMode === 'mongo';
+            if (isLocalServerMode) {
+                const targetIp = localMongoIp || mongoIp || 'localhost';
+                const res = await fetch(`http://${targetIp}:3001/api/system/db/clear`, { method: 'POST' });
+                if (!res.ok) throw new Error('Could not clear local server database.');
+            } else {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.clearAllTables();
+            }
             addNotification({
                 title: 'Database Cleared! 🧹',
                 message: 'All local data has been removed. Reloading...',
@@ -167,10 +347,22 @@ export default function Onboarding() {
     const handleCloudRestore = async (record: BackupRecord) => {
         setCloudRestoreInProgress(record.id);
         try {
-            await restoreFromCloudBackup(record);
+            // Persist user selected DB mode store state
+            handleSelectDbMode(selectedDbMode);
+
+            const isLocalServerMode = selectedDbMode === 'sqlite_local' || selectedDbMode === 'mongo';
+            const targetIp = localMongoIp || mongoIp || 'localhost';
+
+            await restoreFromCloudBackup(record, {
+                isLocalServer: isLocalServerMode,
+                localServerIp: targetIp
+            });
+
             addNotification({
                 title: 'Database Restored! 🎉',
-                message: 'Restored from cloud backup. Reloading...',
+                message: isLocalServerMode
+                    ? `Restored from cloud backup to ${selectedDbMode === 'sqlite_local' ? 'SQLite' : 'MongoDB'} Local Server. Opening application...`
+                    : 'Restored from cloud backup to Embedded SQLite. Opening application...',
                 type: 'success'
             });
             setTimeout(() => {
@@ -313,21 +505,10 @@ export default function Onboarding() {
             await runProgressSim(0);
 
             // Update local server store state to persist choices
-            if (selectedDbMode === 'sqlite') {
-                useLocalServerStore.getState().setSqliteLocalEnabled(true);
-                useLocalServerStore.getState().setMongoLocalEnabled(false);
-                useLocalServerStore.getState().setLocalFirst(true);
-                useLocalServerStore.getState().setLocalServerEnabled(true);
-            } else {
-                useLocalServerStore.getState().setSqliteLocalEnabled(false);
-                useLocalServerStore.getState().setMongoLocalEnabled(true);
-                useLocalServerStore.getState().setLocalFirst(true);
-                useLocalServerStore.getState().setLocalServerEnabled(true);
-                useLocalServerStore.getState().setMongoIp(localMongoIp);
-            }
+            handleSelectDbMode(selectedDbMode);
 
             if (selectedDbMode === 'sqlite') {
-                // --- SQLite Onboarding ---
+                // --- Embedded SQLite Onboarding ---
                 await runProgressSim(1);
                 const { sqliteService } = await import('../services/sqliteService');
                 await sqliteService.initialize();
@@ -390,10 +571,10 @@ export default function Onboarding() {
                     }
                 }
 
-            } else if (selectedDbMode === 'mongo') {
-                // --- MongoDB Onboarding ---
+            } else if (selectedDbMode === 'mongo' || selectedDbMode === 'sqlite_local') {
+                // --- Local Server (MongoDB or SQLite Local Server) Onboarding ---
                 await runProgressSim(1);
-                const targetIp = localMongoIp || 'localhost';
+                const targetIp = localMongoIp || mongoIp || 'localhost';
 
                 // 1. Sync clientConfig
                 await runProgressSim(2);
@@ -428,7 +609,7 @@ export default function Onboarding() {
                 if (cloudAdmins && cloudAdmins.length > 0) {
                     await axios.post(`http://${targetIp}:3001/api/sync/admins`, {
                         admins: cloudAdmins
-                    }).catch(e => console.warn("Failed to sync admins to local mongo:", e));
+                    }).catch(e => console.warn("Failed to sync admins to local server:", e));
                 }
 
             } else {
@@ -436,7 +617,6 @@ export default function Onboarding() {
                 // (Already pre-configured on cloud, nothing to copy)
                 await runProgressSim(1);
                 await runProgressSim(2);
-                await runProgressSim(3);
                 await runProgressSim(4);
             }
 
@@ -619,148 +799,233 @@ export default function Onboarding() {
                                 <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-300">
                                     <div>
                                         <h3 className="text-xs font-black uppercase tracking-[0.2em]" style={{ color: selectedColor }}>Account Sync</h3>
-                                        <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight uppercase mt-1">Verify Cloud Settings</h2>
-                                        <p className="text-xs text-slate-500 dark:text-neutral-400 font-semibold mt-1">We retrieved your pre-configured brand settings from the cloud database. Verify details before syncing to local storage.</p>
+                                        <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight uppercase mt-1">Verify & Select Database</h2>
+                                        <p className="text-xs text-slate-500 dark:text-neutral-400 font-semibold mt-1">Configure your local database mode, verify setup status, and sync cloud configurations.</p>
                                     </div>
 
                                     {/* Database Mode Selection */}
                                     <div className="space-y-3">
-                                        <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-neutral-500">
-                                            Select Local Database Mode
-                                        </label>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                            <div
-                                                onClick={() => setSelectedDbMode('sqlite')}
-                                                className={`p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-3 active:scale-98 select-none ${
-                                                    selectedDbMode === 'sqlite'
-                                                        ? 'bg-slate-50 dark:bg-neutral-900/40'
-                                                        : 'border-slate-200 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700 bg-white dark:bg-neutral-900/40'
-                                                }`}
-                                                style={selectedDbMode === 'sqlite' ? { borderColor: selectedColor, backgroundColor: `${selectedColor}10` } : { borderColor: 'transparent' }}
-                                            >
-                                                <HardDrive 
-                                                    className="shrink-0 mt-0.5" 
-                                                    size={18} 
-                                                    style={{ color: selectedDbMode === 'sqlite' ? selectedColor : undefined }} 
-                                                />
-                                                <div className="text-left space-y-1">
-                                                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">SQLite Mode</h4>
-                                                    <p className="text-[9px] text-slate-500 dark:text-neutral-400 font-medium leading-relaxed">
-                                                        Single-file local database. Zero-config, ultra-fast, and ideal for single counter setups.
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            <div
-                                                onClick={() => setSelectedDbMode('mongo')}
-                                                className={`p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-3 active:scale-98 select-none ${
-                                                    selectedDbMode === 'mongo'
-                                                        ? 'bg-slate-50 dark:bg-neutral-900/40'
-                                                        : 'border-slate-200 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700 bg-white dark:bg-neutral-900/40'
-                                                }`}
-                                                style={selectedDbMode === 'mongo' ? { borderColor: selectedColor, backgroundColor: `${selectedColor}10` } : { borderColor: 'transparent' }}
-                                            >
-                                                <DatabaseBackup 
-                                                    className="shrink-0 mt-0.5" 
-                                                    size={18} 
-                                                    style={{ color: selectedDbMode === 'mongo' ? selectedColor : undefined }} 
-                                                />
-                                                <div className="text-left space-y-1">
-                                                     <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
-                                                         {databaseType === 'sqlite' ? 'SQLite Local Server' : 'MongoDB Mode'}
-                                                     </h4>
-                                                     <p className="text-[9px] text-slate-500 dark:text-neutral-400 font-medium leading-relaxed">
-                                                         {databaseType === 'sqlite' 
-                                                             ? 'Local server SQLite database. Perfect for multi-device synchronization over Local Wi-Fi or remote tunnel.' 
-                                                             : 'Mongoose local server database. Perfect for multi-device synchronization over Local Wi-Fi or remote tunnel.'}
-                                                     </p>
-                                                 </div>
-                                            </div>
+                                        <div className="flex items-center justify-between">
+                                            <label className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-neutral-500">
+                                                Select Active Database Protocol
+                                            </label>
+                                            <span className="text-[9px] font-bold text-slate-500 dark:text-neutral-400 uppercase font-mono">
+                                                Active: <span className="text-primary font-black">{selectedDbMode.toUpperCase()}</span>
+                                            </span>
                                         </div>
-                                    </div>
-
-                                    {/* Mongo IP input if MongoDB mode selected */}
-                                    {selectedDbMode === 'mongo' && (
-                                        <div className="p-4 bg-slate-50 dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 rounded-2xl space-y-2 animate-in fade-in slide-in-from-top-2 duration-200">
-                                            <div className="flex items-center justify-between">
-                                                <label className="text-[9px] font-black uppercase tracking-wider text-slate-500 dark:text-neutral-400">
-                                                    {databaseType === 'sqlite' ? 'SQLite Local Server IP' : 'MongoDB Local Server IP'}
-                                                </label>
-                                                <span className="text-[8px] font-bold text-amber-500 uppercase">
-                                                    {databaseType === 'sqlite' ? 'Required for Local clients' : 'Required for Mongoose clients'}
-                                                </span>
-                                            </div>
-                                            <input
-                                                type="text"
-                                                value={localMongoIp}
-                                                onChange={(e) => setLocalMongoIp(e.target.value)}
-                                                placeholder="localhost or 192.168.x.x"
-                                                className="w-full bg-white dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
-                                            />
-                                        </div>
-                                    )}
-
-                                    {/* Summary Card */}
-                                    {!error && (
-                                        <div className="p-6 bg-slate-50 dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 rounded-3xl space-y-4">
-                                            <div className="flex items-center justify-between border-b border-slate-200 dark:border-neutral-800/60 pb-3">
-                                                <span className="text-[10px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-widest">Business ID</span>
-                                                <span className="text-xs font-bold text-slate-900 dark:text-white font-mono">{businessId}</span>
-                                            </div>
-                                            <div className="flex items-center justify-between border-b border-slate-200 dark:border-neutral-800/60 pb-3">
-                                                <span className="text-[10px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-widest">Brand / Restaurant Name</span>
-                                                <span className="text-xs font-black text-slate-900 dark:text-white">{restaurantName}</span>
-                                            </div>
-                                            <div className="flex items-center justify-between border-b border-slate-200 dark:border-neutral-800/60 pb-3">
-                                                <span className="text-[10px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-widest">Brand Accent Theme</span>
-                                                <div className="flex items-center gap-2">
-                                                    <span className="size-4 rounded-full border border-black/20" style={{ backgroundColor: selectedColor }} />
-                                                    <span className="text-xs font-mono font-bold text-slate-900 dark:text-white uppercase">{selectedColor}</span>
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center justify-between">
-                                                <span className="text-[10px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-widest">Branch Profiles Found</span>
-                                                <span className="text-xs font-black text-slate-900 dark:text-white">{cloudBranches.length} Branches</span>
-                                            </div>
-                                            {cloudBranches.length > 0 && (
-                                                <div className="pt-2 text-left bg-slate-100/50 dark:bg-neutral-950/40 p-3 rounded-2xl border border-slate-200/50 dark:border-neutral-800/50">
-                                                    <p className="text-[8px] font-black uppercase text-slate-400 dark:text-neutral-500 tracking-widest mb-1.5">Branches List</p>
-                                                    <div className="flex flex-wrap gap-1.5 justify-start">
-                                                        {cloudBranches.map(b => (
-                                                            <span key={b.id} className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-white dark:bg-neutral-800 border border-slate-200 dark:border-neutral-700 text-slate-700 dark:text-neutral-300">
-                                                                {b.name}
-                                                            </span>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {!error && (
-                                        <div className="flex flex-col gap-3 mt-6">
+                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                            {/* 1. Cloud / Online Direct */}
                                             <button
                                                 type="button"
-                                                onClick={handleOnboard}
-                                                style={{ backgroundColor: selectedColor }}
-                                                className="w-full text-black font-black py-4 rounded-2xl shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 active:scale-98 flex items-center justify-center gap-2 cursor-pointer text-xs uppercase tracking-widest"
+                                                onClick={() => handleSelectDbMode('cloud')}
+                                                className={`p-3.5 rounded-2xl border transition-all flex flex-col items-center justify-center gap-2 cursor-pointer active:scale-95 select-none text-center ${
+                                                    selectedDbMode === 'cloud'
+                                                        ? 'bg-slate-50 dark:bg-neutral-900/80 text-slate-900 dark:text-white font-black'
+                                                        : 'border-slate-200 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700 bg-white dark:bg-neutral-900/40 text-slate-600 dark:text-neutral-400 font-bold'
+                                                }`}
+                                                style={selectedDbMode === 'cloud' ? { borderColor: selectedColor, backgroundColor: `${selectedColor}15` } : { borderColor: 'transparent' }}
                                             >
-                                                Sync Cloud Settings to Local
-                                                <ArrowRight size={14} />
+                                                <Cloud 
+                                                    size={18} 
+                                                    style={{ color: selectedDbMode === 'cloud' ? selectedColor : undefined }} 
+                                                />
+                                                <span className="text-[10px] uppercase tracking-wider leading-tight">Cloud Direct</span>
                                             </button>
 
-                                            {isDeveloper && (
+                                            {/* 2. SQLite Embedded */}
+                                            {features?.sqliteProtocolAllowed !== false && (
                                                 <button
                                                     type="button"
-                                                    onClick={() => navigate('/', { replace: true })}
-                                                    className="w-full py-3.5 rounded-2xl border-2 border-dashed border-amber-500/40 bg-amber-500/5 hover:bg-amber-500/10 hover:border-amber-500/60 text-amber-600 dark:text-amber-400 font-black text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                                                    onClick={() => handleSelectDbMode('sqlite')}
+                                                    className={`p-3.5 rounded-2xl border transition-all flex flex-col items-center justify-center gap-2 cursor-pointer active:scale-95 select-none text-center ${
+                                                        selectedDbMode === 'sqlite'
+                                                            ? 'bg-slate-50 dark:bg-neutral-900/80 text-slate-900 dark:text-white font-black'
+                                                            : 'border-slate-200 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700 bg-white dark:bg-neutral-900/40 text-slate-600 dark:text-neutral-400 font-bold'
+                                                    }`}
+                                                    style={selectedDbMode === 'sqlite' ? { borderColor: selectedColor, backgroundColor: `${selectedColor}15` } : { borderColor: 'transparent' }}
                                                 >
-                                                    <SkipForward size={14} />
-                                                    Skip Onboarding (Developer)
+                                                    <HardDrive 
+                                                        size={18} 
+                                                        style={{ color: selectedDbMode === 'sqlite' ? selectedColor : undefined }} 
+                                                    />
+                                                    <span className="text-[10px] uppercase tracking-wider leading-tight">SQLite Embedded</span>
+                                                </button>
+                                            )}
+
+                                            {/* 3. SQLite Local Server */}
+                                            {features?.sqliteProtocolAllowed !== false && features?.localServer !== false && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSelectDbMode('sqlite_local')}
+                                                    className={`p-3.5 rounded-2xl border transition-all flex flex-col items-center justify-center gap-2 cursor-pointer active:scale-95 select-none text-center ${
+                                                        selectedDbMode === 'sqlite_local'
+                                                            ? 'bg-slate-50 dark:bg-neutral-900/80 text-slate-900 dark:text-white font-black'
+                                                            : 'border-slate-200 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700 bg-white dark:bg-neutral-900/40 text-slate-600 dark:text-neutral-400 font-bold'
+                                                    }`}
+                                                    style={selectedDbMode === 'sqlite_local' ? { borderColor: selectedColor, backgroundColor: `${selectedColor}15` } : { borderColor: 'transparent' }}
+                                                >
+                                                    <Server 
+                                                        size={18} 
+                                                        style={{ color: selectedDbMode === 'sqlite_local' ? selectedColor : undefined }} 
+                                                    />
+                                                    <span className="text-[10px] uppercase tracking-wider leading-tight">SQLite Local Server</span>
+                                                </button>
+                                            )}
+
+                                            {/* 4. MongoDB Local Server */}
+                                            {features?.mongoProtocolAllowed !== false && features?.localServer !== false && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSelectDbMode('mongo')}
+                                                    className={`p-3.5 rounded-2xl border transition-all flex flex-col items-center justify-center gap-2 cursor-pointer active:scale-95 select-none text-center ${
+                                                        selectedDbMode === 'mongo'
+                                                            ? 'bg-slate-50 dark:bg-neutral-900/80 text-slate-900 dark:text-white font-black'
+                                                            : 'border-slate-200 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700 bg-white dark:bg-neutral-900/40 text-slate-600 dark:text-neutral-400 font-bold'
+                                                    }`}
+                                                    style={selectedDbMode === 'mongo' ? { borderColor: selectedColor, backgroundColor: `${selectedColor}15` } : { borderColor: 'transparent' }}
+                                                >
+                                                    <DatabaseBackup 
+                                                        size={18} 
+                                                        style={{ color: selectedDbMode === 'mongo' ? selectedColor : undefined }} 
+                                                    />
+                                                    <span className="text-[10px] uppercase tracking-wider leading-tight">MongoDB Mode</span>
                                                 </button>
                                             )}
                                         </div>
+                                    </div>
+
+                                    {/* Local Server IP input if server mode selected */}
+                                    {(selectedDbMode === 'mongo' || selectedDbMode === 'sqlite_local') && (
+                                        <div className="p-4 bg-slate-50 dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 rounded-2xl space-y-2 animate-in fade-in slide-in-from-top-2 duration-200">
+                                            <div className="flex items-center justify-between">
+                                                <label className="text-[9px] font-black uppercase tracking-wider text-slate-500 dark:text-neutral-400">
+                                                    {selectedDbMode === 'sqlite_local' ? 'SQLite Local Server IP / Host' : 'MongoDB Local Server IP / Host'}
+                                                </label>
+                                                <span className="text-[8px] font-bold text-amber-500 uppercase">
+                                                    Required for local client sync
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <input
+                                                    type="text"
+                                                    value={localMongoIp}
+                                                    onChange={(e) => {
+                                                        setLocalMongoIp(e.target.value);
+                                                        setMongoIp(e.target.value);
+                                                    }}
+                                                    placeholder="localhost or 192.168.x.x"
+                                                    className="w-full bg-white dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 dark:text-white focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
+                                                />
+                                            </div>
+                                        </div>
                                     )}
+
+                                    {/* DB Verification Section */}
+                                    <div className="p-5 bg-slate-50 dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 rounded-3xl space-y-4">
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">Database Verification</h4>
+                                                <p className="text-[9px] text-slate-500 dark:text-neutral-400 font-medium">Verify if active database contains valid configuration & branch records.</p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                disabled={isVerifying}
+                                                onClick={handleVerifyDatabase}
+                                                className="px-5 py-2.5 bg-white dark:bg-neutral-800 hover:bg-slate-100 dark:hover:bg-neutral-700 border border-slate-200 dark:border-neutral-700 text-slate-900 dark:text-white font-black text-[10px] uppercase tracking-wider rounded-xl transition-all shadow-sm active:scale-95 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                            >
+                                                {isVerifying ? (
+                                                    <Loader2 size={14} className="animate-spin" />
+                                                ) : (
+                                                    <CheckCircle2 size={14} className="text-emerald-500" />
+                                                )}
+                                                {isVerifying ? 'Verifying...' : 'Verify'}
+                                            </button>
+                                        </div>
+
+                                        {verificationResult && (
+                                            <div className={`p-3.5 rounded-2xl border text-xs font-bold transition-all animate-in fade-in slide-in-from-top-1 ${
+                                                verificationResult.verified
+                                                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
+                                                    : 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400'
+                                            }`}>
+                                                <div className="flex items-start gap-2.5">
+                                                    {verificationResult.verified ? (
+                                                        <CheckCircle2 size={16} className="shrink-0 mt-0.5 text-emerald-500" />
+                                                    ) : (
+                                                        <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-500" />
+                                                    )}
+                                                    <div className="space-y-0.5">
+                                                        <p className="font-black uppercase tracking-tight">{verificationResult.message}</p>
+                                                        {verificationResult.details && (
+                                                            <p className="text-[10px] font-normal opacity-85 font-mono">{verificationResult.details}</p>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Summary Card */}
+                                    <div className="p-6 bg-slate-50 dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 rounded-3xl space-y-4">
+                                        <div className="flex items-center justify-between border-b border-slate-200 dark:border-neutral-800/60 pb-3">
+                                            <span className="text-[10px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-widest">Business ID</span>
+                                            <span className="text-xs font-bold text-slate-900 dark:text-white font-mono">{businessId}</span>
+                                        </div>
+                                        <div className="flex items-center justify-between border-b border-slate-200 dark:border-neutral-800/60 pb-3">
+                                            <span className="text-[10px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-widest">Brand / Restaurant Name</span>
+                                            <span className="text-xs font-black text-slate-900 dark:text-white">{restaurantName}</span>
+                                        </div>
+                                        <div className="flex items-center justify-between border-b border-slate-200 dark:border-neutral-800/60 pb-3">
+                                            <span className="text-[10px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-widest">Brand Accent Theme</span>
+                                            <div className="flex items-center gap-2">
+                                                <span className="size-4 rounded-full border border-black/20" style={{ backgroundColor: selectedColor }} />
+                                                <span className="text-xs font-mono font-bold text-slate-900 dark:text-white uppercase">{selectedColor}</span>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-[10px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-widest">Cloud Branch Profiles Found</span>
+                                            <span className="text-xs font-black text-slate-900 dark:text-white">{cloudBranches.length} Branches</span>
+                                        </div>
+                                        {cloudBranches.length > 0 && (
+                                            <div className="pt-2 text-left bg-slate-100/50 dark:bg-neutral-950/40 p-3 rounded-2xl border border-slate-200/50 dark:border-neutral-800/50">
+                                                <p className="text-[8px] font-black uppercase text-slate-400 dark:text-neutral-500 tracking-widest mb-1.5">Branches List</p>
+                                                <div className="flex flex-wrap gap-1.5 justify-start">
+                                                    {cloudBranches.map(b => (
+                                                        <span key={b.id} className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-white dark:bg-neutral-800 border border-slate-200 dark:border-neutral-700 text-slate-700 dark:text-neutral-300">
+                                                            {b.name}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Action Buttons Container - ALWAYS Visible */}
+                                    <div className="flex flex-col gap-3 mt-6">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setError(null);
+                                                handleOnboard();
+                                            }}
+                                            style={{ backgroundColor: selectedColor }}
+                                            className="w-full text-black font-black py-4 rounded-2xl shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 active:scale-98 flex items-center justify-center gap-2 cursor-pointer text-xs uppercase tracking-widest"
+                                        >
+                                            {selectedDbMode === 'cloud' ? 'Complete Setup & Open App' : 'Sync Cloud Settings to Local'}
+                                            <ArrowRight size={14} />
+                                        </button>
+
+                                        {isDeveloper && (
+                                            <button
+                                                type="button"
+                                                onClick={() => navigate('/', { replace: true })}
+                                                className="w-full py-3.5 rounded-2xl border-2 border-dashed border-amber-500/40 bg-amber-500/5 hover:bg-amber-500/10 hover:border-amber-500/60 text-amber-600 dark:text-amber-400 font-black text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                                            >
+                                                <SkipForward size={14} />
+                                                Skip Onboarding (Developer)
+                                            </button>
+                                        )}
+                                    </div>
 
                                     <div className="relative flex py-2 items-center">
                                         <div className="flex-grow border-t border-slate-200 dark:border-neutral-800"></div>

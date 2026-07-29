@@ -29,17 +29,33 @@ export interface BackupRecord {
     createdAt: Timestamp | null;
 }
 
+export interface RestoreOptions {
+    isLocalServer?: boolean;
+    localServerIp?: string;
+}
+
 /**
  * Creates a backup of the current SQLite database, uploads it to Firebase Storage,
  * saves metadata in Firestore collection 'cloudbackups', and rotates old backups (FIFO, max 5).
  */
-export async function backupDatabaseToCloud(businessId: string, email: string): Promise<void> {
+export async function backupDatabaseToCloud(businessId: string, email: string, options?: RestoreOptions): Promise<void> {
     console.log(`Starting cloud backup for business: ${businessId} by ${email}`);
     
     // 1. Fetch the database as a Blob
-    const blob = await sqliteService.getDatabaseBlob();
+    let blob: Blob;
+    if (options?.isLocalServer) {
+        const targetIp = options.localServerIp || 'localhost';
+        const res = await fetch(`http://${targetIp}:3001/api/system/db/download`);
+        if (!res.ok) {
+            throw new Error(`Failed to download database from local server (${res.statusText})`);
+        }
+        blob = await res.blob();
+    } else {
+        blob = await sqliteService.getDatabaseBlob();
+    }
+
     if (!blob || blob.size === 0) {
-        throw new Error("SQLite database is empty or could not be retrieved.");
+        throw new Error("Database is empty or could not be retrieved.");
     }
     
     // 2. Fetch existing backups to check rotation limit
@@ -136,7 +152,7 @@ export async function listCloudBackups(businessId: string): Promise<BackupRecord
 /**
  * Restores the SQLite database from a selected cloud backup record.
  */
-export async function restoreFromCloudBackup(backupRecord: BackupRecord): Promise<void> {
+export async function restoreFromCloudBackup(backupRecord: BackupRecord, options?: RestoreOptions): Promise<void> {
     console.log(`Restoring database from cloud backup: ${backupRecord.fileName}`);
     
     if (!backupRecord.storagePath) {
@@ -156,10 +172,24 @@ export async function restoreFromCloudBackup(backupRecord: BackupRecord): Promis
         throw new Error("Downloaded backup file is empty or could not be retrieved.");
     }
 
-    // Convert Blob to a File object as expected by the SQLite restore routine
-    const file = new File([blob], backupRecord.fileName, { type: 'application/x-sqlite3' });
-    
-    // Call SQLite restore implementation
-    await sqliteService.restoreDatabase(file);
-    console.log("Database restore from cloud backup completed successfully.");
+    if (options?.isLocalServer) {
+        const targetIp = options.localServerIp || 'localhost';
+        const restoreRes = await fetch(`http://${targetIp}:3001/api/system/db/restore`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: blob
+        });
+        if (!restoreRes.ok) {
+            const errData = await restoreRes.json().catch(() => ({}));
+            throw new Error(errData.error || `Local server restore failed with status ${restoreRes.status}`);
+        }
+        console.log("Database restore to local server from cloud backup completed successfully.");
+    } else {
+        // Convert Blob to a File object as expected by the SQLite restore routine
+        const file = new File([blob], backupRecord.fileName, { type: 'application/x-sqlite3' });
+        
+        // Call SQLite restore implementation
+        await sqliteService.restoreDatabase(file);
+        console.log("Database restore from cloud backup completed successfully.");
+    }
 }
