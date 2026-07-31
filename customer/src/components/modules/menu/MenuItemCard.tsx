@@ -16,13 +16,14 @@ interface MenuItemCardProps {
     image: string;
     isAvailable?: boolean;
     variants?: any[];
-    onAdd?: (variant?: any) => void;
+    flavors?: any[];
+    onAdd?: (variant?: any, flavor?: any) => void;
     variant?: 'list' | 'grid' | 'table';
 }
 
 import { useCartStore } from '../../../store/useCartStore';
 
-export default function MenuItemCard({ id, title, titleUrdu, nameUrdu, price, description, image, isAvailable = true, variants, onAdd, variant = 'list' }: MenuItemCardProps) {
+export default function MenuItemCard({ id, title, titleUrdu, nameUrdu, price, description, image, isAvailable = true, variants, flavors, onAdd, variant = 'list' }: MenuItemCardProps) {
     const displayUrdu = titleUrdu || nameUrdu || '';
     const { profile, toggleFavorite } = useUserProfileStore();
     const { settings, isTableActive } = useSettingsStore();
@@ -59,9 +60,9 @@ export default function MenuItemCard({ id, title, titleUrdu, nameUrdu, price, de
         }, 2000);
     };
 
-    const handleVariantSelect = (variant: any) => {
+    const handleVariantSelect = (variant?: any, flavor?: any) => {
         setIsAdded(true);
-        onAdd?.(variant);
+        onAdd?.(variant, flavor);
         setTimeout(() => setIsAdded(false), 2000);
     };
 
@@ -138,7 +139,7 @@ export default function MenuItemCard({ id, title, titleUrdu, nameUrdu, price, de
 
                 {showVariantModal && (
                     <VariantSelectionModal
-                        item={{ id, title, description, price, imageUrl: image, category: '', isAvailable, variants }}
+                        item={{ id, title, description, price, imageUrl: image, category: '', isAvailable, variants, flavors }}
                         onClose={() => setShowVariantModal(false)}
                         onSelect={handleVariantSelect}
                     />
@@ -284,7 +285,7 @@ export default function MenuItemCard({ id, title, titleUrdu, nameUrdu, price, de
 
             {showVariantModal && (
                 <VariantSelectionModal
-                    item={{ id, title, description, price, imageUrl: image, category: '', isAvailable, variants }}
+                    item={{ id, title, description, price, imageUrl: image, category: '', isAvailable, variants, flavors }}
                     onClose={() => setShowVariantModal(false)}
                     onSelect={handleVariantSelect}
                 />

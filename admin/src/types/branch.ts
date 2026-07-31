@@ -92,6 +92,7 @@ export interface Branch {
         lockProtocolMode?: boolean;
         mongoProtocolAllowed?: boolean;
         sqliteProtocolAllowed?: boolean;
+        sqliteServerProtocolAllowed?: boolean;
         electronBridgeAllowed?: boolean;
         printBridgeAllowed?: boolean;
     };

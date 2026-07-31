@@ -123,7 +123,6 @@ for CLIENT_NAME in "${CLIENTS[@]}"; do
     
     if [ -d "$CLIENT_PATH/public" ]; then
         [[ "$DEPLOY_CUSTOMER" == true ]] && cp -r "$CLIENT_PATH/public/." "customer/public/"
-        [[ "$DEPLOY_ADMIN" == true ]] && cp -r "$CLIENT_PATH/public/." "admin/public/"
     fi
 
     # D. Mapping

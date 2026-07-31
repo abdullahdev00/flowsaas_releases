@@ -1356,6 +1356,7 @@ export default function LocalServerConfigModal({
                                     >
                                         <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isMongoLocalEnabled && databaseType === 'mongodb' ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
                                     </button>
+                                </div>
                                 {isMongoLocalEnabled && databaseType === 'mongodb' && (
                                     <>
                                         <div className="mt-3 flex items-center gap-2 w-full">
@@ -1539,9 +1540,11 @@ export default function LocalServerConfigModal({
                                     </>
                                 )}
                             </div>
+                            )}
 
 
-                            {!features.lockProtocolMode && (
+                            {/* 2. SQLite Local Server Mode */}
+                            {!features.lockProtocolMode && features.sqliteServerProtocolAllowed !== false && (
                             <div className={`p-3 rounded-2xl border transition-all ${isMongoLocalEnabled && databaseType === 'sqlite' ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">
@@ -2075,8 +2078,7 @@ export default function LocalServerConfigModal({
                                         </div>
                                     )}
                                 </div>
-                            )}             </div>
-                        )}
+                            )}
 
                             {/* 4. Cloud Mode Fallback */}
                             {!features.lockProtocolMode && (

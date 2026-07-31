@@ -111,29 +111,29 @@ export default function DealConfigurationModal({
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/80 backdrop-blur-md" onClick={onClose}></div>
-            <div className="relative bg-surface w-full max-w-4xl rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col max-h-[90vh] border border-white/10 animate-in zoom-in-95 duration-300">
+            <div className="relative bg-surface w-full max-w-4xl rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col max-h-[90vh] border border-main/10 animate-in zoom-in-95 duration-300">
                 
                 {/* Header */}
-                <div className="px-6 py-5 border-b border-white/5 flex items-center justify-between bg-dark/20 relative overflow-hidden">
+                <div className="px-6 py-5 border-b border-main/10 flex items-center justify-between bg-surface-light relative overflow-hidden">
                     <div className="absolute top-0 right-0 w-32 h-32 bg-primary/10 rounded-full blur-3xl pointer-events-none"></div>
                     <div className="flex items-center gap-4 relative z-10">
                         <div className="size-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
                             <Gift size={20} />
                         </div>
                         <div>
-                            <h2 className="text-lg font-black text-white uppercase tracking-tight leading-none italic">{deal.title}</h2>
+                            <h2 className="text-lg font-black text-main uppercase tracking-tight leading-none italic">{deal.title}</h2>
                             <p className="text-[9px] font-black text-primary uppercase tracking-[0.2em] mt-1 italic">
                                 Step {currentStepIndex + 1} of {dynamicSteps.length} &bull; Customization
                             </p>
                         </div>
                     </div>
-                    <button onClick={onClose} className="size-10 rounded-full hover:bg-white/5 flex items-center justify-center text-muted transition-colors cursor-pointer border border-white/5 relative z-10">
+                    <button onClick={onClose} className="size-10 rounded-full hover:bg-surface flex items-center justify-center text-muted transition-colors cursor-pointer border border-main/10 relative z-10">
                         <X size={18} />
                     </button>
                 </div>
 
                 {/* Progress Bar */}
-                <div className="flex h-1 bg-dark">
+                <div className="flex h-1 bg-surface-light">
                     {dynamicSteps.map((_, i) => (
                         <div 
                             key={i} 
@@ -160,7 +160,7 @@ export default function DealConfigurationModal({
                                     value={searchTerm}
                                     onChange={(e) => setSearchTerm(e.target.value)}
                                     placeholder="SEARCH MENU..."
-                                    className="w-full pl-9 pr-4 py-2 bg-dark/40 border border-white/5 rounded-xl text-[10px] font-black uppercase tracking-widest text-white focus:border-primary/50 outline-none transition-all placeholder:text-muted/50 italic"
+                                    className="w-full pl-9 pr-4 py-2 bg-surface-light border border-main/10 rounded-xl text-[10px] font-black uppercase tracking-widest text-main focus:border-primary/50 outline-none transition-all placeholder:text-muted/50 italic"
                                 />
                             </div>
                         )}
@@ -208,7 +208,7 @@ export default function DealConfigurationModal({
                                         <button
                                             key={product.id}
                                             onClick={handleProductClick}
-                                            className={`group relative flex flex-col rounded-2xl transition-all cursor-pointer overflow-hidden border ${isSelected ? 'border-primary shadow-[0_0_20px_rgba(212,175,55,0.15)] bg-primary/5' : 'border-white/5 hover:border-primary/40 bg-dark'}`}
+                                            className={`group relative flex flex-col rounded-2xl transition-all cursor-pointer overflow-hidden border ${isSelected ? 'border-primary shadow-[0_0_20px_rgba(212,175,55,0.15)] bg-primary/5' : 'border-main/10 hover:border-primary/40 bg-surface-light'}`}
                                         >
                                             <div className="aspect-[4/3] w-full overflow-hidden relative">
                                                 <OptimizedImage src={product.imageUrl} alt={product.title} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" />
@@ -233,11 +233,11 @@ export default function DealConfigurationModal({
                             // Dynamic Flavor only for a fixed product
                             <div className="flex flex-col items-center justify-center h-full gap-8 max-w-lg mx-auto py-8">
                                 <div className="flex flex-col items-center gap-4 text-center">
-                                    <div className="size-32 rounded-[2rem] overflow-hidden border border-white/10 shadow-2xl">
+                                    <div className="size-32 rounded-[2rem] overflow-hidden border border-main/10 shadow-2xl">
                                         <OptimizedImage src={menuItems.find(p => p.id === currentStep.productId)?.imageUrl || ''} alt="" className="w-full h-full object-cover" />
                                     </div>
                                     <div>
-                                        <h3 className="text-xl font-black text-white uppercase tracking-tight italic">{currentStep.productTitle}</h3>
+                                        <h3 className="text-xl font-black text-main uppercase tracking-tight italic">{currentStep.productTitle}</h3>
                                         <p className="text-[10px] text-muted font-black uppercase tracking-widest mt-2 italic">Select your preferred flavor</p>
                                     </div>
                                 </div>
@@ -250,7 +250,7 @@ export default function DealConfigurationModal({
                                                 key={flavor.id}
                                                 disabled={!flavor.isAvailable}
                                                 onClick={() => handleSelect(menuItems.find(p => p.id === currentStep.productId)!, undefined, flavor)}
-                                                className={`py-4 px-6 rounded-2xl font-black uppercase text-[10px] tracking-widest transition-all cursor-pointer border ${!flavor.isAvailable ? 'opacity-40 border-white/5 cursor-not-allowed bg-dark/50' : isSelected ? 'border-primary bg-primary/10 text-primary shadow-[0_0_20px_rgba(212,175,55,0.1)]' : 'border-white/5 text-muted hover:border-primary/50 hover:text-white bg-darker'}`}
+                                                className={`py-4 px-6 rounded-2xl font-black uppercase text-[10px] tracking-widest transition-all cursor-pointer border ${!flavor.isAvailable ? 'opacity-40 border-main/5 cursor-not-allowed bg-surface-light/50' : isSelected ? 'border-primary bg-primary/10 text-primary shadow-[0_0_20px_rgba(212,175,55,0.1)]' : 'border-main/10 text-muted hover:border-primary/50 hover:text-main bg-surface-light'}`}
                                             >
                                                 {flavor.label}
                                                 {isSelected && <Check size={14} className="absolute top-1/2 -translate-y-1/2 right-4" strokeWidth={3} />}
@@ -264,11 +264,11 @@ export default function DealConfigurationModal({
                 </div>
 
                 {/* Footer */}
-                <div className="px-6 py-5 border-t border-white/5 bg-darker flex items-center justify-between">
+                <div className="px-6 py-5 border-t border-main/10 bg-surface-light flex items-center justify-between">
                     <button
                         onClick={handleBack}
                         disabled={currentStepIndex === 0}
-                        className={`flex items-center gap-2 px-6 py-3 rounded-full font-black uppercase text-[10px] tracking-widest transition-all ${currentStepIndex === 0 ? 'opacity-0 pointer-events-none' : 'text-muted hover:text-white hover:bg-white/5 border border-transparent hover:border-white/10 cursor-pointer italic'}`}
+                        className={`flex items-center gap-2 px-6 py-3 rounded-full font-black uppercase text-[10px] tracking-widest transition-all ${currentStepIndex === 0 ? 'opacity-0 pointer-events-none' : 'text-muted hover:text-main hover:bg-surface border border-transparent hover:border-main/10 cursor-pointer italic'}`}
                     >
                         <ChevronLeft size={16} />
                         Back
@@ -279,7 +279,7 @@ export default function DealConfigurationModal({
                             <button
                                 onClick={handleFinish}
                                 disabled={!canContinue}
-                                className={`flex items-center gap-3 px-8 py-3.5 rounded-full font-black uppercase text-[10px] tracking-[0.2em] transition-all shadow-xl italic ${canContinue ? 'bg-primary text-black hover:bg-primary-light shadow-primary/20 cursor-pointer animate-pulse-light' : 'bg-dark/50 text-muted opacity-50 cursor-not-allowed border border-white/5'}`}
+                                className={`flex items-center gap-3 px-8 py-3.5 rounded-full font-black uppercase text-[10px] tracking-[0.2em] transition-all shadow-xl italic ${canContinue ? 'bg-primary text-black hover:bg-primary-light shadow-primary/20 cursor-pointer animate-pulse-light' : 'bg-surface/50 text-muted opacity-50 cursor-not-allowed border border-main/10'}`}
                             >
                                 ADD BUNDLE
                                 <Check size={16} strokeWidth={4} />
@@ -288,7 +288,7 @@ export default function DealConfigurationModal({
                             <button
                                 onClick={() => setCurrentStepIndex(prev => prev + 1)}
                                 disabled={!canContinue}
-                                className={`flex items-center gap-3 px-8 py-3.5 rounded-full font-black uppercase text-[10px] tracking-[0.2em] transition-all shadow-xl italic ${canContinue ? 'bg-primary text-black hover:bg-primary-light shadow-primary/20 cursor-pointer animate-pulse-light' : 'bg-dark/50 text-muted opacity-50 cursor-not-allowed border border-white/5'}`}
+                                className={`flex items-center gap-3 px-8 py-3.5 rounded-full font-black uppercase text-[10px] tracking-[0.2em] transition-all shadow-xl italic ${canContinue ? 'bg-primary text-black hover:bg-primary-light shadow-primary/20 cursor-pointer animate-pulse-light' : 'bg-surface/50 text-muted opacity-50 cursor-not-allowed border border-main/10'}`}
                             >
                                 NEXT STEP
                                 <ChevronRight size={16} strokeWidth={4} />

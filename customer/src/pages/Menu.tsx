@@ -292,13 +292,14 @@ export default function Menu() {
                                         image={item.imageUrl}
                                         isAvailable={item.isAvailable}
                                         variants={item.variants}
+                                        flavors={item.flavors}
                                         variant={layout}
-                                        onAdd={(variant) => {
+                                        onAdd={(variant, flavor) => {
                                             if (settings && !settings.isOpen) {
                                                 alert("Sorry, we are currently closed.");
                                                 return;
                                             }
-                                            addItem(item, 1, variant);
+                                            addItem(item, 1, variant, undefined, flavor);
                                         }}
                                     />
                                 ))}

@@ -144,7 +144,7 @@ export default function PlanActivation() {
         status: 'active' as 'active' | 'expired' | 'warning',
         allowedPermissions: [] as string[],
         maxBranches: 1,
-        devNumber: '+92 300 0000000',
+        devNumber: '+92 3054288892',
         businessType: 'restaurant',
         features: {
             cloudBackup: false,
@@ -152,8 +152,10 @@ export default function PlanActivation() {
             barcodePrinting: false,
             defaultProtocol: '',
             sqliteProtocolAllowed: true,
+            sqliteServerProtocolAllowed: true,
             mongoProtocolAllowed: true,
             electronBridgeAllowed: true,
+            printBridgeAllowed: true,
             lockProtocolMode: false,
             callerIdDetection: false
         }
@@ -284,8 +286,10 @@ export default function PlanActivation() {
                         cloudBackupStorage: false,
                         defaultProtocol: '',
                         sqliteProtocolAllowed: true,
+                        sqliteServerProtocolAllowed: true,
                         mongoProtocolAllowed: true,
                         electronBridgeAllowed: true,
+                        printBridgeAllowed: true,
                         lockProtocolMode: false,
                         callerIdDetection: false,
                         ...planData.features
@@ -310,8 +314,10 @@ export default function PlanActivation() {
                         barcodePrinting: false,
                         defaultProtocol: '',
                         sqliteProtocolAllowed: true,
+                        sqliteServerProtocolAllowed: true,
                         mongoProtocolAllowed: true,
                         electronBridgeAllowed: true,
+                        printBridgeAllowed: true,
                         lockProtocolMode: false,
                         callerIdDetection: false
                     }
@@ -1524,17 +1530,37 @@ export default function PlanActivation() {
                                         ...prev,
                                         features: {
                                             ...prev.features,
-                                            sqliteProtocolAllowed: !prev.features?.sqliteProtocolAllowed
+                                            sqliteProtocolAllowed: prev.features?.sqliteProtocolAllowed === false ? true : false
                                         }
                                     }))}
-                                    className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${planForm.features?.sqliteProtocolAllowed ? 'bg-primary/10 border-primary/30 text-primary shadow-[inset_0_0_15px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
+                                    className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${planForm.features?.sqliteProtocolAllowed !== false ? 'bg-primary/10 border-primary/30 text-primary shadow-[inset_0_0_15px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
                                 >
                                     <div className="max-w-[85%]">
-                                        <p className="text-[9px] font-black uppercase tracking-tight">Allow SQLite Protocol</p>
-                                        <p className="text-[7px] font-medium opacity-50 truncate">Enable local SQL database mode</p>
+                                        <p className="text-[9px] font-black uppercase tracking-tight">Allow Embedded SQLite</p>
+                                        <p className="text-[7px] font-medium opacity-50 truncate">Enable local in-browser SQL database</p>
                                     </div>
-                                    <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.sqliteProtocolAllowed ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
-                                        {planForm.features?.sqliteProtocolAllowed && <Check size={8} strokeWidth={4} />}
+                                    <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.sqliteProtocolAllowed !== false ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
+                                        {planForm.features?.sqliteProtocolAllowed !== false && <Check size={8} strokeWidth={4} />}
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setPlanForm(prev => ({
+                                        ...prev,
+                                        features: {
+                                            ...prev.features,
+                                            sqliteServerProtocolAllowed: prev.features?.sqliteServerProtocolAllowed === false ? true : false
+                                        }
+                                    }))}
+                                    className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${planForm.features?.sqliteServerProtocolAllowed !== false ? 'bg-primary/10 border-primary/30 text-primary shadow-[inset_0_0_15px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
+                                >
+                                    <div className="max-w-[85%]">
+                                        <p className="text-[9px] font-black uppercase tracking-tight">Allow SQLite Local Server</p>
+                                        <p className="text-[7px] font-medium opacity-50 truncate">Enable local desktop/LAN SQL server mode</p>
+                                    </div>
+                                    <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.sqliteServerProtocolAllowed !== false ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
+                                        {planForm.features?.sqliteServerProtocolAllowed !== false && <Check size={8} strokeWidth={4} />}
                                     </div>
                                 </button>
 
@@ -1575,6 +1601,26 @@ export default function PlanActivation() {
                                     </div>
                                     <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.electronBridgeAllowed ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
                                         {planForm.features?.electronBridgeAllowed && <Check size={8} strokeWidth={4} />}
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setPlanForm(prev => ({
+                                        ...prev,
+                                        features: {
+                                            ...prev.features,
+                                            printBridgeAllowed: prev.features?.printBridgeAllowed === false ? true : false
+                                        }
+                                    }))}
+                                    className={`flex items-center justify-between p-2.5 rounded-lg border text-left transition-all cursor-pointer ${planForm.features?.printBridgeAllowed !== false ? 'bg-primary/10 border-primary/30 text-primary shadow-[inset_0_0_15px_rgba(var(--primary),0.02)]' : 'bg-transparent border-transparent text-text-muted hover:bg-text-main/[0.02]'}`}
+                                >
+                                    <div className="max-w-[85%]">
+                                        <p className="text-[9px] font-black uppercase tracking-tight">Allow Print Bridge</p>
+                                        <p className="text-[7px] font-medium opacity-50 truncate">Enable TechDine print server protocol</p>
+                                    </div>
+                                    <div className={`size-3.5 rounded border transition-all flex items-center justify-center shrink-0 ${planForm.features?.printBridgeAllowed !== false ? 'bg-primary border-primary text-black' : 'border-text-main/10'}`}>
+                                        {planForm.features?.printBridgeAllowed !== false && <Check size={8} strokeWidth={4} />}
                                     </div>
                                 </button>
 

@@ -37,6 +37,7 @@ export interface Features {
     defaultPrintBridge?: boolean;
     defaultCloud?: boolean;
     sqliteProtocolAllowed?: boolean;
+    sqliteServerProtocolAllowed?: boolean;
     mongoProtocolAllowed?: boolean;
     electronBridgeAllowed?: boolean;
     printBridgeAllowed?: boolean;
@@ -132,6 +133,7 @@ const DEFAULT_FEATURES: Features = {
     barcodePrinting: false,
     dealPriceAdjustments: true,
     sqliteProtocolAllowed: true,
+    sqliteServerProtocolAllowed: true,
     mongoProtocolAllowed: true,
     electronBridgeAllowed: true,
     printBridgeAllowed: true,
