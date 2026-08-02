@@ -1680,6 +1680,7 @@ export default function PlanActivation() {
                                         <option value="">No Default Protocol (Inherit/Manual)</option>
                                         <option value="cloud">Cloud-Direct (Prefer Firebase Connection)</option>
                                         <option value="sqlite">SQLite Protocol (Local Embedded SQL DB)</option>
+                                        <option value="sqlite_server">SQLite Local Server (Local Server SQLite Database Integration)</option>
                                         <option value="mongoose">Mongoose Protocol (Direct MongoDB Integration)</option>
                                         <option value="electron">Electron Bridge (Local Server & Cloud Sync)</option>
                                         <option value="print_bridge">Print Bridge (TechDine Print Server Only)</option>
@@ -2326,6 +2327,7 @@ export default function PlanActivation() {
                                 <option value="">No Default Protocol (Inherit/Manual)</option>
                                 <option value="cloud">Cloud-Direct (Prefer Firebase Connection)</option>
                                 <option value="sqlite">SQLite Protocol (Local Embedded SQL DB)</option>
+                                <option value="sqlite_server">SQLite Local Server (Local Server SQLite Database Integration)</option>
                                 <option value="mongoose">Mongoose Protocol (Direct MongoDB Integration)</option>
                                 <option value="electron">Electron Bridge (Local Server & Cloud Sync)</option>
                                 <option value="print_bridge">Print Bridge (TechDine Print Server Only)</option>

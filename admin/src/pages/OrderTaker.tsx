@@ -1796,12 +1796,15 @@ export default function OrderTaker() {
                 const matchTitle = item.title.toLowerCase().includes(queryLower);
                 const matchBarcode = (item.barcode && String(item.barcode).toLowerCase().includes(queryLower)) ||
                     (item.barcodes && Array.isArray(item.barcodes) && item.barcodes.some((bc: string) => String(bc).toLowerCase().includes(queryLower)));
-                const matchQrcode = item.qrcode && String(item.qrcode).toLowerCase().includes(queryLower);
+                const matchQrcode = (item.qrcode && String(item.qrcode).toLowerCase().includes(queryLower)) ||
+                    (item.qrcodes && Array.isArray(item.qrcodes) && item.qrcodes.some((qr: string) => String(qr).toLowerCase().includes(queryLower)));
+                const matchOrder = (item.order !== undefined && item.order !== null && String(item.order).toLowerCase().trim() === queryLower) ||
+                    (item.order !== undefined && item.order !== null && String(item.order).toLowerCase().includes(queryLower));
                 const matchModel = (item.models && Array.isArray(item.models) && item.models.some((m: string) => String(m).toLowerCase().includes(queryLower))) ||
                     (typeof (item as any).model === 'string' && (item as any).model.toLowerCase().includes(queryLower));
                 const matchFormula = (item.formulas && Array.isArray(item.formulas) && item.formulas.some((f: string) => String(f).toLowerCase().includes(queryLower))) ||
                     (typeof (item as any).formula === 'string' && (item as any).formula.toLowerCase().includes(queryLower));
-                return !!(matchTitle || matchBarcode || matchQrcode || matchModel || matchFormula);
+                return !!(matchTitle || matchBarcode || matchQrcode || matchOrder || matchModel || matchFormula);
             })
             .sort((a, b) => {
                 // Always put deals at the end
@@ -2659,7 +2662,9 @@ export default function OrderTaker() {
             item => item.id === cleanedBarcode ||
             (item.barcode && String(item.barcode).toLowerCase().trim() === cleanedBarcode.toLowerCase()) ||
             (item.barcodes && Array.isArray(item.barcodes) && item.barcodes.some((bc: string) => String(bc).toLowerCase().trim() === cleanedBarcode.toLowerCase())) ||
-            (item.qrcode && String(item.qrcode).toLowerCase().trim() === cleanedBarcode.toLowerCase())
+            (item.qrcode && String(item.qrcode).toLowerCase().trim() === cleanedBarcode.toLowerCase()) ||
+            (item.qrcodes && Array.isArray(item.qrcodes) && item.qrcodes.some((qr: string) => String(qr).toLowerCase().trim() === cleanedBarcode.toLowerCase())) ||
+            (item.order !== undefined && item.order !== null && String(item.order).toLowerCase().trim() === cleanedBarcode.toLowerCase())
         );
 
         if (foundItem) {

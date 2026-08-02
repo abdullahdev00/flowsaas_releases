@@ -93,15 +93,26 @@ export default function LocalServerWatcher() {
         if (lockMode || configuredProtocol !== defaultProtocol) {
             console.log(`[Plan Default Protocol] Enforcing default protocol '${defaultProtocol}' (Locked: ${lockMode}) for business: ${businessId}`);
             
-            const targetSqlite = defaultProtocol === 'sqlite';
+            const targetSqliteEmbedded = defaultProtocol === 'sqlite';
+            const targetSqliteServer = defaultProtocol === 'sqlite_server' || defaultProtocol === 'sqlite_local';
             const targetMongo = defaultProtocol === 'mongoose';
             const targetElectron = defaultProtocol === 'electron';
             const targetPrintBridge = defaultProtocol === 'print_bridge';
             const targetLocalFirst = defaultProtocol !== 'cloud';
 
             // Set states on store
-            useLocalServerStore.getState().setSqliteLocalEnabled(targetSqlite);
-            useLocalServerStore.getState().setMongoLocalEnabled(targetMongo);
+            useLocalServerStore.getState().setSqliteLocalEnabled(targetSqliteEmbedded);
+            
+            if (targetSqliteServer) {
+                useLocalServerStore.getState().setMongoLocalEnabled(true);
+                useLocalServerStore.getState().setDatabaseType('sqlite');
+            } else if (targetMongo) {
+                useLocalServerStore.getState().setMongoLocalEnabled(true);
+                useLocalServerStore.getState().setDatabaseType('mongodb');
+            } else {
+                useLocalServerStore.getState().setMongoLocalEnabled(false);
+            }
+
             useLocalServerStore.getState().setLocalServerEnabled(targetElectron);
             useLocalServerStore.getState().setPrintBridgeEnabled(targetPrintBridge);
             useLocalServerStore.getState().setLocalFirst(targetLocalFirst);

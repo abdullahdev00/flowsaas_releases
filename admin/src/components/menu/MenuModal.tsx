@@ -3,7 +3,6 @@ import { db } from '../../firebase';
 import { collection, addDoc, updateDoc, doc, serverTimestamp, query, getDocs, orderBy, onSnapshot, where, setDoc } from 'firebase/firestore';
 import { X, Image, List, Plus, CheckCircle2, XCircle, Trash2, ShieldCheck, Zap, ScrollText, ChevronDown } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useConfig } from '../../context/ConfigContext';
 import { useMenuStore } from '../../store/useMenuStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import axios from 'axios';
@@ -47,6 +46,36 @@ interface Flavor {
     isAvailable: boolean;
 }
 
+const extractBarcodes = (item: any): string[] => {
+    const list: string[] = [];
+    if (item?.barcodes && Array.isArray(item.barcodes)) {
+        item.barcodes.forEach((b: any) => {
+            const trimmed = String(b || '').trim();
+            if (trimmed && !list.includes(trimmed)) list.push(trimmed);
+        });
+    }
+    if (item?.barcode) {
+        const trimmed = String(item.barcode).trim();
+        if (trimmed && !list.includes(trimmed)) list.push(trimmed);
+    }
+    return list;
+};
+
+const extractQrcodes = (item: any): string[] => {
+    const list: string[] = [];
+    if (item?.qrcodes && Array.isArray(item.qrcodes)) {
+        item.qrcodes.forEach((q: any) => {
+            const trimmed = String(q || '').trim();
+            if (trimmed && !list.includes(trimmed)) list.push(trimmed);
+        });
+    }
+    if (item?.qrcode) {
+        const trimmed = String(item.qrcode).trim();
+        if (trimmed && !list.includes(trimmed)) list.push(trimmed);
+    }
+    return list;
+};
+
 interface MenuModalProps {
     onClose: () => void;
     editingItem: any;
@@ -57,7 +86,6 @@ interface MenuModalProps {
 
 export default function MenuModal({ onClose, editingItem, categories, menuItems, onEditItem }: MenuModalProps) {
     const { activeBranchId, role, branchAccess, businessId } = useAuth();
-    const { features } = useConfig();
     const isSuperAdmin = role === 'superadmin';
 
     const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -118,8 +146,9 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         branchOverrides: (editingItem?.branchOverrides || {}) as Record<string, { price?: number, costPrice?: number, isAvailable?: boolean }>,
         platformPrices: (editingItem?.platformPrices || {}) as Record<string, number>,
         barcode: editingItem?.barcode || '',
-        barcodes: (editingItem?.barcodes || []) as string[],
+        barcodes: extractBarcodes(editingItem),
         qrcode: editingItem?.qrcode || '',
+        qrcodes: extractQrcodes(editingItem),
         models: (editingItem?.models || []) as string[],
         formulas: (editingItem?.formulas || []) as string[],
         batches: (editingItem?.batches || []) as string[],
@@ -138,7 +167,9 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
     const [qrcodeDuplicateItem, setQrcodeDuplicateItem] = useState<any | null>(null);
     const [inventoryItems, setInventoryItems] = useState<any[]>([]);
     const [newBarcodeVal, setNewBarcodeVal] = useState('');
+    const [newQrcodeVal, setNewQrcodeVal] = useState('');
     const [isBarcodeDropdownOpen, setIsBarcodeDropdownOpen] = useState(false);
+    const [isQrcodeDropdownOpen, setIsQrcodeDropdownOpen] = useState(false);
     const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
     const [isFormulaDropdownOpen, setIsFormulaDropdownOpen] = useState(false);
     const [isBatchDropdownOpen, setIsBatchDropdownOpen] = useState(false);
@@ -148,6 +179,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
     const [isStockAdjustModalOpen, setIsStockAdjustModalOpen] = useState(false);
     const [isItemHistoryOpen, setIsItemHistoryOpen] = useState(false);
     const barcodeDropdownRef = useRef<HTMLDivElement>(null);
+    const qrcodeDropdownRef = useRef<HTMLDivElement>(null);
     const modelDropdownRef = useRef<HTMLDivElement>(null);
     const formulaDropdownRef = useRef<HTMLDivElement>(null);
     const batchDropdownRef = useRef<HTMLDivElement>(null);
@@ -156,6 +188,9 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         const handleClickOutside = (event: MouseEvent) => {
             if (barcodeDropdownRef.current && !barcodeDropdownRef.current.contains(event.target as Node)) {
                 setIsBarcodeDropdownOpen(false);
+            }
+            if (qrcodeDropdownRef.current && !qrcodeDropdownRef.current.contains(event.target as Node)) {
+                setIsQrcodeDropdownOpen(false);
             }
             if (modelDropdownRef.current && !modelDropdownRef.current.contains(event.target as Node)) {
                 setIsModelDropdownOpen(false);
@@ -171,13 +206,11 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, []);
 
-    const handleAddAdditionalBarcode = () => {
-        const cleaned = newBarcodeVal.trim();
+    const handleAddBarcode = (valToAdd?: string) => {
+        const cleaned = (valToAdd !== undefined ? valToAdd : newBarcodeVal).trim();
         if (!cleaned) return;
         
-        // Prevent adding duplicate in the current form
-        if ((formData.barcode || '').trim().toLowerCase() === cleaned.toLowerCase() || 
-            (formData.barcodes && formData.barcodes.some(bc => bc.toLowerCase() === cleaned.toLowerCase()))) {
+        if ((formData.barcodes || []).some(bc => bc.toLowerCase() === cleaned.toLowerCase())) {
             useNotificationStore.getState().addNotification({
                 title: 'Duplicate Barcode',
                 message: `Barcode "${cleaned}" is already added to this item.`,
@@ -191,12 +224,43 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             barcodes: [...(prev.barcodes || []), cleaned]
         }));
         setNewBarcodeVal('');
+        if (barcodeError) setBarcodeError('');
+        if (barcodeDuplicateItem) setBarcodeDuplicateItem(null);
     };
 
-    const handleRemoveAdditionalBarcode = (bcToRemove: string) => {
+    const handleRemoveBarcode = (bcToRemove: string) => {
         setFormData(prev => ({
             ...prev,
             barcodes: (prev.barcodes || []).filter(bc => bc !== bcToRemove)
+        }));
+    };
+
+    const handleAddQrcode = () => {
+        const cleaned = newQrcodeVal.trim();
+        if (!cleaned) return;
+        
+        if ((formData.qrcodes || []).some(qr => qr.toLowerCase() === cleaned.toLowerCase())) {
+            useNotificationStore.getState().addNotification({
+                title: 'Duplicate QR Code',
+                message: `QR Code "${cleaned}" is already added to this item.`,
+                type: 'warning'
+            });
+            return;
+        }
+
+        setFormData(prev => ({
+            ...prev,
+            qrcodes: [...(prev.qrcodes || []), cleaned]
+        }));
+        setNewQrcodeVal('');
+        if (qrcodeError) setQrcodeError('');
+        if (qrcodeDuplicateItem) setQrcodeDuplicateItem(null);
+    };
+
+    const handleRemoveQrcode = (qrToRemove: string) => {
+        setFormData(prev => ({
+            ...prev,
+            qrcodes: (prev.qrcodes || []).filter(qr => qr !== qrToRemove)
         }));
     };
 
@@ -297,8 +361,9 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                 branchOverrides: (editingItem.branchOverrides || {}) as Record<string, { price?: number, costPrice?: number, isAvailable?: boolean }>,
                 platformPrices: (editingItem.platformPrices || {}) as Record<string, number>,
                 barcode: editingItem.barcode || '',
-                barcodes: (editingItem.barcodes || []) as string[],
+                barcodes: extractBarcodes(editingItem),
                 qrcode: editingItem.qrcode || '',
+                qrcodes: extractQrcodes(editingItem),
                 models: (editingItem.models || []) as string[],
                 formulas: (editingItem.formulas || []) as string[],
                 batches: (editingItem.batches || []) as string[],
@@ -317,7 +382,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             setQrcodeDuplicateItem(null);
 
             // Calculate exact max order from database if creating a new item
-            if (!editingItem?.id && !features?.scanCentricMode) {
+            if (!editingItem?.id) {
                 (async () => {
                     try {
                         const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore.getState();
@@ -534,30 +599,28 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         e.preventDefault();
         setLoading(true);
 
-        if (!features?.scanCentricMode) {
-            const duplicateItem = menuItems.find(item => item.id !== editingItem?.id && item.order === formData.order && formData.order > 0);
-            if (duplicateItem) {
-                setOrderError(`Order #${formData.order} is already assigned to `);
-                setOrderDuplicateItem(duplicateItem);
-                setLoading(false);
-                setTimeout(() => {
-                    const el = document.getElementById('order-input');
-                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    el?.focus();
-                }, 50);
-                return;
-            }
+        const duplicateItem = menuItems.find(item => item.id !== editingItem?.id && item.order === formData.order && formData.order > 0);
+        if (duplicateItem) {
+            setOrderError(`Order #${formData.order} is already assigned to `);
+            setOrderDuplicateItem(duplicateItem);
+            setLoading(false);
+            setTimeout(() => {
+                const el = document.getElementById('order-input');
+                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el?.focus();
+            }, 50);
+            return;
+        }
 
-            if (formData.order < 1) {
-                setOrderError(`Order number must be 1 or greater.`);
-                setLoading(false);
-                setTimeout(() => {
-                    const el = document.getElementById('order-input');
-                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    el?.focus();
-                }, 50);
-                return;
-            }
+        if (formData.order < 1) {
+            setOrderError(`Order number must be 1 or greater.`);
+            setLoading(false);
+            setTimeout(() => {
+                const el = document.getElementById('order-input');
+                el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el?.focus();
+            }, 50);
+            return;
         }
 
         // Validate barcode uniqueness (Items and Variants)
@@ -568,32 +631,29 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             if (item.id === editingItem?.id) return; // Skip currently editing product
             
             if (item.barcode) {
-                const bc = item.barcode.trim().toLowerCase();
+                const bc = String(item.barcode).trim().toLowerCase();
                 if (bc) otherProductBarcodes.set(bc, item);
             }
             if (item.barcodes && Array.isArray(item.barcodes)) {
                 item.barcodes.forEach((bcStr: string) => {
-                    const bc = bcStr.trim().toLowerCase();
+                    const bc = String(bcStr || '').trim().toLowerCase();
                     if (bc) otherProductBarcodes.set(bc, item);
                 });
             }
             if (item.variants && Array.isArray(item.variants)) {
                 item.variants.forEach((v: any) => {
                     if (v.barcode) {
-                        const bc = v.barcode.trim().toLowerCase();
+                        const bc = String(v.barcode || '').trim().toLowerCase();
                         if (bc) otherVariantBarcodes.set(bc, { product: item, variant: v });
                     }
                 });
             }
         });
 
-        // Collect all candidates for this product (primary and additional)
-        const mainBarcode = formData.barcode?.trim().toLowerCase() || '';
-        const additionalBarcodes = formData.barcodes?.map(bc => bc.trim().toLowerCase()).filter(Boolean) || [];
-        const allProductBarcodes = [
-            ...(mainBarcode ? [mainBarcode] : []),
-            ...additionalBarcodes
-        ];
+        // Collect all barcodes for this product
+        const allProductBarcodes = (formData.barcodes || [])
+            .map(bc => String(bc || '').trim().toLowerCase())
+            .filter(Boolean);
 
         // Check self-collision in this product's barcodes
         const selfDupBarcode = allProductBarcodes.find((bc, idx) => allProductBarcodes.indexOf(bc) !== idx);
@@ -636,10 +696,10 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
         const currentVariantBarcodes = new Set<string>();
         if (formData.variants && Array.isArray(formData.variants)) {
             for (const v of formData.variants) {
-                const vBarcode = v.barcode?.trim().toLowerCase() || '';
+                const vBarcode = String(v.barcode || '').trim().toLowerCase();
                 if (!vBarcode) continue;
 
-                // Check self-collision with main or additional barcodes
+                // Check self-collision with product barcodes
                 if (allProductBarcodes.includes(vBarcode)) {
                     useNotificationStore.getState().addNotification({
                         title: 'Barcode Collision',
@@ -688,17 +748,38 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
             }
         }
 
-        // Validate qrcode uniqueness
-        const qrcodeVal = formData.qrcode?.trim() || '';
-        if (qrcodeVal) {
-            const duplicateQrcodeItem = menuItems.find(item => 
-                item.id !== editingItem?.id && 
-                item.qrcode && 
-                item.qrcode.trim().toLowerCase() === qrcodeVal.toLowerCase()
-            );
-            if (duplicateQrcodeItem) {
-                setQrcodeError(`QR Code is already assigned to `);
-                setQrcodeDuplicateItem(duplicateQrcodeItem);
+        // Validate qrcode uniqueness (Items)
+        const otherProductQrcodes = new Map<string, any>(); // qrcode -> product
+        menuItems.forEach(item => {
+            if (item.id === editingItem?.id) return;
+            if (item.qrcode) {
+                const qr = String(item.qrcode).trim().toLowerCase();
+                if (qr) otherProductQrcodes.set(qr, item);
+            }
+            if (item.qrcodes && Array.isArray(item.qrcodes)) {
+                item.qrcodes.forEach((qrStr: string) => {
+                    const qr = String(qrStr || '').trim().toLowerCase();
+                    if (qr) otherProductQrcodes.set(qr, item);
+                });
+            }
+        });
+
+        const allProductQrcodes = (formData.qrcodes || [])
+            .map(qr => String(qr || '').trim().toLowerCase())
+            .filter(Boolean);
+
+        const selfDupQrcode = allProductQrcodes.find((qr, idx) => allProductQrcodes.indexOf(qr) !== idx);
+        if (selfDupQrcode) {
+            setQrcodeError(`The QR Code "${selfDupQrcode}" is duplicated in this product's inputs.`);
+            setLoading(false);
+            return;
+        }
+
+        for (const qr of allProductQrcodes) {
+            const dupProduct = otherProductQrcodes.get(qr);
+            if (dupProduct) {
+                setQrcodeError(`QR Code "${qr}" is already assigned to item "${dupProduct.title}"`);
+                setQrcodeDuplicateItem(dupProduct);
                 setLoading(false);
                 setTimeout(() => {
                     const el = document.getElementById('qrcode-input');
@@ -732,7 +813,13 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                 return Object.keys(clean).length > 0 ? clean : undefined;
             };
 
-            const dataToSave = { ...formData };
+            const dataToSave = {
+                ...formData,
+                barcodes: formData.barcodes || [],
+                barcode: formData.barcodes?.[0] || '',
+                qrcodes: formData.qrcodes || [],
+                qrcode: formData.qrcodes?.[0] || '',
+            };
 
             // Handle global visibility first to satisfy validation
             if (formData.showOnAllBranches) {
@@ -1084,135 +1171,51 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                 </div>
                             </div>
 
-                            {!features?.scanCentricMode && (
-                                <div className="space-y-2">
-                                    <div className="flex justify-between items-center">
-                                        <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1 text-primary">Display Order (No.)</label>
-                                        {orderError && (
-                                            <span className="text-[8px] font-black text-red-500 uppercase animate-pulse">
-                                                {orderError}
-                                                {orderDuplicateItem && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            if (onEditItem) {
-                                                                onEditItem(orderDuplicateItem);
-                                                            }
-                                                        }}
-                                                        className="underline hover:text-white cursor-pointer ml-1 font-black transition-colors"
-                                                    >
-                                                        &ldquo;{orderDuplicateItem.title}&rdquo;
-                                                    </button>
-                                                )}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <input
-                                        id="order-input"
-                                        type="number"
-                                        min="1"
-                                        className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono transition-colors ${orderError ? 'border-red-500' : 'border-border-subtle'} `}
-                                        value={formData.order}
-                                        onChange={e => {
-                                            const val = parseInt(e.target.value) || 0;
-                                            setFormData({ ...formData, order: val });
-                                            if (orderError) setOrderError('');
-                                            if (orderDuplicateItem) setOrderDuplicateItem(null);
-                                        }}
-                                        placeholder="e.g. 1"
-                                    />
-                                    <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest ml-1 opacity-60 italic">Items will be sorted by this number in Order Taker.</p>
-                                </div>
-                            )}
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-                                <div className="space-y-2">
-                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">Barcode</label>
-                                    <div className="relative flex items-center">
-                                        <input
-                                            id="barcode-input"
-                                            className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 pl-4 pr-10 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono transition-colors ${barcodeError ? 'border-red-500' : 'border-border-subtle'}`}
-                                            value={formData.barcode || ''}
-                                            onChange={e => {
-                                                setFormData({ ...formData, barcode: e.target.value });
-                                                if (barcodeError) setBarcodeError('');
-                                                if (barcodeDuplicateItem) setBarcodeDuplicateItem(null);
-                                            }}
-                                            placeholder="Scan/Enter Barcode"
-                                            onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                const unique = generateUniqueBarcode(menuItems);
-                                                setFormData({ ...formData, barcode: unique });
-                                                if (barcodeError) setBarcodeError('');
-                                                if (barcodeDuplicateItem) setBarcodeDuplicateItem(null);
-                                            }}
-                                            className="absolute right-3 p-1.5 rounded-lg text-primary hover:text-primary-light hover:bg-surface-light transition-all cursor-pointer flex items-center justify-center"
-                                            title="Auto-generate barcode"
-                                        >
-                                            <Zap className="size-4" />
-                                        </button>
-                                    </div>
-                                    {barcodeError && (
-                                        <p className="text-[9px] font-extrabold text-red-500 uppercase tracking-wide ml-1 mt-1 animate-pulse">
-                                            {barcodeError}
-                                            {barcodeDuplicateItem && (
+                            <div className="space-y-2">
+                                <div className="flex justify-between items-center">
+                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1 text-primary">Display Order / Serial No / Item Code (No.)</label>
+                                    {orderError && (
+                                        <span className="text-[8px] font-black text-red-500 uppercase animate-pulse">
+                                            {orderError}
+                                            {orderDuplicateItem && (
                                                 <button
                                                     type="button"
                                                     onClick={() => {
                                                         if (onEditItem) {
-                                                            onEditItem(barcodeDuplicateItem);
+                                                            onEditItem(orderDuplicateItem);
                                                         }
                                                     }}
                                                     className="underline hover:text-white cursor-pointer ml-1 font-black transition-colors"
                                                 >
-                                                    &ldquo;{barcodeDuplicateItem.title}&rdquo;
+                                                    &ldquo;{orderDuplicateItem.title}&rdquo;
                                                 </button>
                                             )}
-                                        </p>
+                                        </span>
                                     )}
                                 </div>
-                                <div className="space-y-2">
-                                    <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest ml-1">QR Code</label>
-                                    <input
-                                        id="qrcode-input"
-                                        className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono transition-colors ${qrcodeError ? 'border-red-500' : 'border-border-subtle'}`}
-                                        value={formData.qrcode || ''}
-                                        onChange={e => {
-                                            setFormData({ ...formData, qrcode: e.target.value });
-                                            if (qrcodeError) setQrcodeError('');
-                                            if (qrcodeDuplicateItem) setQrcodeDuplicateItem(null);
-                                        }}
-                                        placeholder="Scan/Enter QR Code"
-                                        onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }}
-                                    />
-                                    {qrcodeError && (
-                                        <p className="text-[9px] font-extrabold text-red-500 uppercase tracking-wide ml-1 mt-1 animate-pulse">
-                                            {qrcodeError}
-                                            {qrcodeDuplicateItem && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        if (onEditItem) {
-                                                            onEditItem(qrcodeDuplicateItem);
-                                                        }
-                                                    }}
-                                                    className="underline hover:text-white cursor-pointer ml-1 font-black transition-colors"
-                                                >
-                                                    &ldquo;{qrcodeDuplicateItem.title}&rdquo;
-                                                </button>
-                                            )}
-                                        </p>
-                                    )}
-                                </div>
+                                <input
+                                    id="order-input"
+                                    type="number"
+                                    min="1"
+                                    className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/50 font-mono transition-colors ${orderError ? 'border-red-500' : 'border-border-subtle'} `}
+                                    value={formData.order}
+                                    onChange={e => {
+                                        const val = parseInt(e.target.value) || 0;
+                                        setFormData({ ...formData, order: val });
+                                        if (orderError) setOrderError('');
+                                        if (orderDuplicateItem) setOrderDuplicateItem(null);
+                                    }}
+                                    placeholder="e.g. 1533"
+                                />
+                                <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest ml-1 opacity-60 italic">Items can be searched by this number/code in Order Taker & POS.</p>
                             </div>
 
-                            {/* Additional Barcodes Section */}
+                            {/* Barcodes Array Section */}
                             <div ref={barcodeDropdownRef} className="space-y-2 relative">
                                 <div className="flex justify-between items-center px-1">
-                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest">Additional Barcodes</label>
+                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest flex items-center gap-1">
+                                        <span>Barcodes</span>
+                                    </label>
                                     {formData.barcodes && formData.barcodes.length > 0 && (
                                         <button
                                             type="button"
@@ -1225,35 +1228,67 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                     )}
                                 </div>
                                 <div className="flex gap-2">
-                                    <input
-                                        id="new-additional-barcode"
-                                        type="text"
-                                        value={newBarcodeVal}
-                                        onChange={e => {
-                                            setNewBarcodeVal(e.target.value);
-                                            setIsBarcodeDropdownOpen(true);
-                                        }}
-                                        onFocus={() => setIsBarcodeDropdownOpen(true)}
-                                        placeholder="Scan or type additional barcode..."
-                                        className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/30 font-mono transition-colors"
-                                        onKeyDown={e => {
-                                            if (e.key === 'Enter') {
-                                                e.preventDefault();
-                                                handleAddAdditionalBarcode();
-                                            }
-                                        }}
-                                    />
+                                    <div className="relative flex-1">
+                                        <input
+                                            id="barcode-input"
+                                            type="text"
+                                            value={newBarcodeVal}
+                                            onChange={e => {
+                                                setNewBarcodeVal(e.target.value);
+                                                setIsBarcodeDropdownOpen(true);
+                                                if (barcodeError) setBarcodeError('');
+                                                if (barcodeDuplicateItem) setBarcodeDuplicateItem(null);
+                                            }}
+                                            onFocus={() => setIsBarcodeDropdownOpen(true)}
+                                            placeholder="Scan or type barcode..."
+                                            className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 pl-4 pr-10 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/30 font-mono transition-colors ${barcodeError ? 'border-red-500' : 'border-border-subtle'}`}
+                                            onKeyDown={e => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    handleAddBarcode();
+                                                }
+                                            }}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const unique = generateUniqueBarcode(menuItems);
+                                                handleAddBarcode(unique);
+                                            }}
+                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-primary hover:text-primary-light hover:bg-surface-light transition-all cursor-pointer flex items-center justify-center"
+                                            title="Auto-generate unique barcode and add"
+                                        >
+                                            <Zap className="size-4" />
+                                        </button>
+                                    </div>
                                     <button
                                         type="button"
-                                        onClick={handleAddAdditionalBarcode}
+                                        onClick={() => handleAddBarcode()}
                                         className="px-6 py-2.5 sm:py-3 rounded-xl bg-primary text-black text-sm font-black hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-1 shrink-0"
                                     >
                                         <Plus className="size-4" />
                                         Add
                                     </button>
                                 </div>
+                                {barcodeError && (
+                                    <p className="text-[9px] font-extrabold text-red-500 uppercase tracking-wide ml-1 mt-1 animate-pulse">
+                                        {barcodeError}
+                                        {barcodeDuplicateItem && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (onEditItem) {
+                                                        onEditItem(barcodeDuplicateItem);
+                                                    }
+                                                }}
+                                                className="underline hover:text-white cursor-pointer ml-1 font-black transition-colors"
+                                            >
+                                                &ldquo;{barcodeDuplicateItem.title}&rdquo;
+                                            </button>
+                                        )}
+                                    </p>
+                                )}
 
-                                {/* Dropdown list of barcodes - styled like searchable select options list */}
                                 {isBarcodeDropdownOpen && formData.barcodes && formData.barcodes.length > 0 && (
                                     <div className="absolute z-[110] left-0 right-0 top-full mt-1.5 bg-surface border border-border-subtle rounded-xl shadow-2xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
                                         {formData.barcodes.map((bc, idx) => (
@@ -1266,9 +1301,99 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                                 </span>
                                                 <button
                                                     type="button"
-                                                    onClick={() => handleRemoveAdditionalBarcode(bc)}
+                                                    onClick={() => handleRemoveBarcode(bc)}
                                                     className="p-1.5 text-text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
                                                     title="Delete Barcode"
+                                                >
+                                                    <X className="size-3.5" />
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* QR Codes Array Section */}
+                            <div ref={qrcodeDropdownRef} className="space-y-2 relative">
+                                <div className="flex justify-between items-center px-1">
+                                    <label className="text-[9px] font-black text-text-muted uppercase tracking-widest flex items-center gap-1">
+                                        <span>QR Codes</span>
+                                    </label>
+                                    {formData.qrcodes && formData.qrcodes.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsQrcodeDropdownOpen(!isQrcodeDropdownOpen)}
+                                            className="text-[9px] font-extrabold uppercase text-primary hover:underline cursor-pointer flex items-center gap-0.5"
+                                        >
+                                            View List ({formData.qrcodes.length})
+                                            <ChevronDown className={`size-3 transition-transform ${isQrcodeDropdownOpen ? 'rotate-180' : ''}`} />
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="flex gap-2">
+                                    <input
+                                        id="qrcode-input"
+                                        type="text"
+                                        value={newQrcodeVal}
+                                        onChange={e => {
+                                            setNewQrcodeVal(e.target.value);
+                                            setIsQrcodeDropdownOpen(true);
+                                            if (qrcodeError) setQrcodeError('');
+                                            if (qrcodeDuplicateItem) setQrcodeDuplicateItem(null);
+                                        }}
+                                        onFocus={() => setIsQrcodeDropdownOpen(true)}
+                                        placeholder="Scan or type QR code..."
+                                        className={`w-full bg-surface-lighter border rounded-xl py-2.5 sm:py-3 px-4 text-text-main text-sm focus:ring-1 focus:ring-primary outline-none placeholder:text-text-muted/30 font-mono transition-colors ${qrcodeError ? 'border-red-500' : 'border-border-subtle'}`}
+                                        onKeyDown={e => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                handleAddQrcode();
+                                            }
+                                        }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleAddQrcode}
+                                        className="px-6 py-2.5 sm:py-3 rounded-xl bg-primary text-black text-sm font-black hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-1 shrink-0"
+                                    >
+                                        <Plus className="size-4" />
+                                        Add
+                                    </button>
+                                </div>
+                                {qrcodeError && (
+                                    <p className="text-[9px] font-extrabold text-red-500 uppercase tracking-wide ml-1 mt-1 animate-pulse">
+                                        {qrcodeError}
+                                        {qrcodeDuplicateItem && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (onEditItem) {
+                                                        onEditItem(qrcodeDuplicateItem);
+                                                    }
+                                                }}
+                                                className="underline hover:text-white cursor-pointer ml-1 font-black transition-colors"
+                                            >
+                                                &ldquo;{qrcodeDuplicateItem.title}&rdquo;
+                                            </button>
+                                        )}
+                                    </p>
+                                )}
+
+                                {isQrcodeDropdownOpen && formData.qrcodes && formData.qrcodes.length > 0 && (
+                                    <div className="absolute z-[110] left-0 right-0 top-full mt-1.5 bg-surface border border-border-subtle rounded-xl shadow-2xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
+                                        {formData.qrcodes.map((qr, idx) => (
+                                            <div
+                                                key={idx}
+                                                className="flex items-center justify-between p-2.5 bg-surface-lighter hover:bg-surface-light border border-border-subtle/50 rounded-lg transition-all group"
+                                            >
+                                                <span className="text-xs font-mono text-text-main tracking-wider truncate mr-2">
+                                                    {qr}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRemoveQrcode(qr)}
+                                                    className="p-1.5 text-text-muted hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                                                    title="Delete QR Code"
                                                 >
                                                     <X className="size-3.5" />
                                                 </button>

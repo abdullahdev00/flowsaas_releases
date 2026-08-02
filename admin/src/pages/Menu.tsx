@@ -274,6 +274,7 @@ export default function Menu() {
                 description.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 (item.barcode && String(item.barcode).toLowerCase().includes(searchQuery.toLowerCase())) ||
                 (item.barcodes && Array.isArray(item.barcodes) && item.barcodes.some((bc: string) => String(bc).toLowerCase().includes(searchQuery.toLowerCase()))) ||
+                (item.order !== undefined && item.order !== null && String(item.order).toLowerCase().includes(searchQuery.toLowerCase())) ||
                 (item.models && Array.isArray(item.models) && item.models.some((m: string) => String(m).toLowerCase().includes(searchQuery.toLowerCase()))) ||
                 (item.formulas && Array.isArray(item.formulas) && item.formulas.some((f: string) => String(f).toLowerCase().includes(searchQuery.toLowerCase()))) ||
                 (item.batches && Array.isArray(item.batches) && item.batches.some((b: string) => String(b).toLowerCase().includes(searchQuery.toLowerCase())));

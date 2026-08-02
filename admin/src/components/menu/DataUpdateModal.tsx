@@ -59,10 +59,11 @@ const UPDATEABLE_ITEM_FIELDS: UpdateableFieldDefinition[] = [
     { key: 'titleUrdu', label: 'Urdu Name', type: 'string', aliases: ['urdu name', 'title urdu', 'name urdu', 'urdu', 'نام'] },
     { key: 'category', label: 'Category', type: 'string', aliases: ['category', 'cat', 'group', 'dept', 'department'] },
     { key: 'company', label: 'Company / Brand', type: 'string', aliases: ['company', 'brand', 'make', 'manufacturer', 'vendor'] },
-    { key: 'barcode', label: 'Barcode', type: 'string', aliases: ['barcode', 'bar code', 'sku', 'upc', 'ean'] },
+    { key: 'barcode', label: 'Barcodes', type: 'array', aliases: ['barcode', 'bar code', 'barcodes', 'sku', 'upc', 'ean', 'b.code', 'part no', 'item code', 'product code'] },
+    { key: 'qrcode', label: 'QR Codes', type: 'array', aliases: ['qrcode', 'qr code', 'qrcodes', 'qr'] },
     { key: 'models', label: 'Models / Spare Parts', type: 'array', aliases: ['models', 'model', 'vehicle model'] },
     { key: 'formulas', label: 'Formulas / Active Ingredients', type: 'array', aliases: ['formulas', 'formula', 'composition', 'salt'] },
-    { key: 'batches', label: 'Batches / Lot Nos', type: 'array', aliases: ['batches', 'batch', 'batch no', 'lot no'] },
+    { key: 'order', label: 'Display Number / Serial No / Item Code', type: 'number', aliases: ['order', 'display order', 'display number', 'displayno', 'display_order', 'display_number', 'seq', 'serial', 's#', 'sr#', 'item code', 'order no', 'code no'] },
 ];
 
 const UPDATEABLE_CATEGORY_FIELDS: UpdateableFieldDefinition[] = [
@@ -414,7 +415,15 @@ export default function DataUpdateModal({ isOpen, onClose, targetEntity = 'items
 
                     // Get current value from matched item
                     let currentVal: any = matchedDbItem[dbFieldKey];
-                    if (dbFieldKey === 'stock') {
+                    if (dbFieldKey === 'barcode' || dbFieldKey === 'barcodes') {
+                        currentVal = (matchedDbItem.barcodes && Array.isArray(matchedDbItem.barcodes) && matchedDbItem.barcodes.length > 0)
+                            ? matchedDbItem.barcodes
+                            : (matchedDbItem.barcode ? [matchedDbItem.barcode] : []);
+                    } else if (dbFieldKey === 'qrcode' || dbFieldKey === 'qrcodes') {
+                        currentVal = (matchedDbItem.qrcodes && Array.isArray(matchedDbItem.qrcodes) && matchedDbItem.qrcodes.length > 0)
+                            ? matchedDbItem.qrcodes
+                            : (matchedDbItem.qrcode ? [matchedDbItem.qrcode] : []);
+                    } else if (dbFieldKey === 'stock') {
                         currentVal = matchedDbItem.inventoryConfig?.currentStock ?? 0;
                     }
 
@@ -597,15 +606,33 @@ export default function DataUpdateModal({ isOpen, onClose, targetEntity = 'items
 
                     Object.entries(item.proposedUpdates).forEach(([fieldKey, diff]) => {
                         if (fieldKey === 'barcode' || fieldKey === 'barcodes') {
-                            const rawVal = String(diff.newValue || '').trim();
-                            const splitBcs = rawVal.split(/[,;]/).map(s => s.trim()).filter(Boolean);
-                            if (splitBcs.length > 0) {
-                                const nonZero = splitBcs.find(bc => !/^0+$/.test(bc));
-                                updatesPayload.barcode = nonZero || splitBcs[0];
-                                updatesPayload.barcodes = splitBcs;
-                            } else {
-                                updatesPayload.barcode = rawVal;
+                            const rawVal = diff.newValue;
+                            let splitBcs: string[] = [];
+                            if (Array.isArray(rawVal)) {
+                                splitBcs = rawVal.map(s => String(s).trim()).filter(Boolean);
+                            } else if (rawVal) {
+                                splitBcs = String(rawVal).split(/[,;]/).map(s => s.trim()).filter(Boolean);
                             }
+                            const uniqueBcs = Array.from(new Set(splitBcs));
+                            if (uniqueBcs.length > 0) {
+                                const nonZero = uniqueBcs.find(bc => !/^0+$/.test(bc));
+                                updatesPayload.barcode = nonZero || uniqueBcs[0];
+                                updatesPayload.barcodes = uniqueBcs;
+                            } else {
+                                updatesPayload.barcode = '';
+                                updatesPayload.barcodes = [];
+                            }
+                        } else if (fieldKey === 'qrcode' || fieldKey === 'qrcodes') {
+                            const rawVal = diff.newValue;
+                            let splitQrs: string[] = [];
+                            if (Array.isArray(rawVal)) {
+                                splitQrs = rawVal.map(s => String(s).trim()).filter(Boolean);
+                            } else if (rawVal) {
+                                splitQrs = String(rawVal).split(/[,;]/).map(s => s.trim()).filter(Boolean);
+                            }
+                            const uniqueQrs = Array.from(new Set(splitQrs));
+                            updatesPayload.qrcode = uniqueQrs[0] || '';
+                            updatesPayload.qrcodes = uniqueQrs;
                         } else if (fieldKey === 'stock') {
                             const newStockVal = Number(diff.newValue) || 0;
                             updatesPayload.inventoryConfig = {

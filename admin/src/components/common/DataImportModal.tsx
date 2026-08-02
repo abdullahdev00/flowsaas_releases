@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo } from 'react';
-import { X, Upload, FileSpreadsheet, CheckCircle2, AlertTriangle, ArrowRight, Loader2, Search, RotateCcw, Sparkles, Layers, Store, Check, Building, Plus } from 'lucide-react';
+import { X, Upload, FileSpreadsheet, CheckCircle2, AlertTriangle, ArrowRight, Loader2, Search, RotateCcw, Sparkles, Layers, Store, Check, Building, Plus, Download, RefreshCw } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import Papa from 'papaparse';
 import * as pdfjsLib from 'pdfjs-dist';
@@ -38,9 +38,10 @@ const ITEM_FIELDS: TargetFieldDefinition[] = [
     { key: 'wholesalePrice', label: 'Wholesale Price / Thok Price (WholesalePrice)', required: false, aliases: ['wholesale price', 'wholesaleprice', 'thok price', 'thok rate', 'wholesale rate', 'w.price', 'w_price', 'ws price', 'w.rate', 'ws rate'] },
     { key: 'companyPrice', label: 'Company Price / Rate (CompanyPrice)', required: false, aliases: ['company price', 'companyprice', 'company rate', 'cp price', 'cp rate', 'c.price', 'c_price', 'cp'] },
     { key: 'costPrice', label: 'Cost Price / Purchase Price (CostPrice)', required: false, aliases: ['cost price', 'costprice', 'cost', 'purchase price', 'buying price', 'p.price', 'cost rate', 'purchase rate', 'c.price', 'c_price', 'trade price', 'tp'] },
-    { key: 'barcode', label: 'Barcode / Code', required: false, aliases: ['bar code', 'barcode', 'code', 'sku', 'item code', 'product code', 'b.code', 'upc', 'ean', 'part no'] },
-    { key: 'barcodes', label: 'Additional Barcodes (Multi-Barcode)', required: false, aliases: ['additional barcodes', 'other barcodes', 'barcodes', 'alt barcode'] },
-    { key: 'qrcode', label: 'QR Code', required: false, aliases: ['qr code', 'qrcode', 'qr'] },
+    { key: 'barcode', label: 'Barcodes (Multi-Barcode)', required: false, aliases: ['bar code', 'barcode', 'code', 'sku', 'item code', 'product code', 'b.code', 'upc', 'ean', 'part no', 'barcodes', 'additional barcodes', 'other barcodes', 'alt barcode'] },
+    { key: 'barcodes', label: 'Additional Barcodes', required: false, aliases: ['additional barcodes', 'other barcodes', 'barcodes', 'alt barcode'] },
+    { key: 'qrcode', label: 'QR Codes (Multi-QR)', required: false, aliases: ['qr code', 'qrcode', 'qr', 'qrcodes', 'alt qrcode', 'other qrcodes'] },
+    { key: 'qrcodes', label: 'Additional QR Codes', required: false, aliases: ['additional qrcodes', 'other qrcodes', 'qrcodes', 'alt qrcode'] },
     { key: 'category', label: 'Category', required: false, aliases: ['category', 'group', 'dept', 'department', 'cat'] },
     { key: 'company', label: 'Company / Brand / Manufacturer', required: false, aliases: ['company', 'brand', 'make', 'manufacturer', 'vendor', 'supplier'] },
     { key: 'description', label: 'Detailed Description', required: false, aliases: ['detailed description', 'full description', 'item details', 'specs', 'specification'] },
@@ -51,7 +52,7 @@ const ITEM_FIELDS: TargetFieldDefinition[] = [
     { key: 'lowStockThreshold', label: 'Low Stock Alert Threshold', required: false, aliases: ['low stock limit', 'min stock', 'alert qty', 'reorder level'] },
     { key: 'expiryDate', label: 'Expiry Date', required: false, aliases: ['expiry date', 'exp date', 'expiry', 'exp', 'expiration'] },
     { key: 'tags', label: 'Marketing Badges / Tags', required: false, aliases: ['tags', 'badges', 'labels', 'keywords'] },
-    { key: 'order', label: 'Serial No / Item Order (S#)', required: false, aliases: ['s#', 's.no', 'sr#', 'sr no', 'serial no', 'order', 'seq'] },
+    { key: 'order', label: 'Display Number / Serial No / Item Code (Order)', required: false, aliases: ['s#', 's.no', 'sr#', 'sr no', 'serial no', 'order', 'seq', 'display order', 'display number', 'display_order', 'display_number', 'displayno', 'item code', 'item order', 'code no', 'order no'] },
     { key: 'discountValue', label: 'Discount Value / Amount', required: false, aliases: ['discount', 'discount value', 'disc', 'discount amount', 'off'] },
     { key: 'discountType', label: 'Discount Type (% or Fixed)', required: false, aliases: ['discount type', 'disc type'] },
     { key: 'isOpenPrice', label: 'Open Price Flag', required: false, aliases: ['open price', 'is open price'] },
@@ -76,6 +77,12 @@ const COMPANY_FIELDS: TargetFieldDefinition[] = [
     { key: 'phone', label: 'Phone / Contact Number', required: false, aliases: ['phone', 'mobile', 'contact', 'phone number', 'cell'] },
     { key: 'address', label: 'Address / Location', required: false, aliases: ['address', 'location', 'city'] },
 ];
+
+export interface FailedRowDetail {
+    row: Record<string, any>;
+    reason: string;
+    originalIndex: number;
+}
 
 export default function DataImportModal({ isOpen, onClose, targetEntity = 'items', onImportSuccess }: DataImportModalProps) {
     const { activeBranchId, role, branchAccess, businessId, isFirebaseLegacy } = useAuth();
@@ -136,6 +143,8 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
     const [importProgress, setImportProgress] = useState<number>(0);
     const [importResult, setImportResult] = useState<{ success: number; failed: number } | null>(null);
     const [parsingError, setParsingError] = useState<string | null>(null);
+    const [failedRowsDetails, setFailedRowsDetails] = useState<FailedRowDetail[]>([]);
+    const [showFailedModal, setShowFailedModal] = useState<boolean>(false);
 
     const availableTargetFields = useMemo(() => {
         if (activeTargetEntity === 'items') return ITEM_FIELDS;
@@ -250,6 +259,8 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
         setStatusFilterStep3('all');
         setManualOverrides({});
         setSimilarPrompt(null);
+        setFailedRowsDetails([]);
+        setShowFailedModal(false);
         if (fileInputRef.current) fileInputRef.current.value = '';
     };
 
@@ -623,6 +634,9 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
                 mappedObj.companyPrice = parseFloat(String(mappedObj.companyPrice || '0').replace(/[^0-9.]/g, '')) || 0;
                 mappedObj.costPrice = parseFloat(String(mappedObj.costPrice || '0').replace(/[^0-9.]/g, '')) || 0;
                 mappedObj.stock = parseInt(String(mappedObj.stock || '0').replace(/[^0-9]/g, '')) || 0;
+                if (mappedObj.order !== undefined && mappedObj.order !== '') {
+                    mappedObj.order = parseInt(String(mappedObj.order).replace(/[^0-9]/g, '')) || 0;
+                }
                 if (companySelectionMode === 'override' && selectedCompanyId) {
                     mappedObj.company = selectedCompanyId;
                 }
@@ -796,7 +810,7 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
     });
 
     // --- EXECUTE BULK IMPORT ---
-    const handleExecuteImport = async () => {
+    const handleExecuteImport = async (targetRowsToImport?: Record<string, any>[]) => {
         setStep(5);
         setIsImporting(true);
         setImportProgress(0);
@@ -815,14 +829,15 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
 
         const targetServerIp = mongoIp || localServerIp || 'localhost';
 
-        const validRows = mappedRows.filter(r => r._isValid);
-        let successCount = 0;
-        let failedCount = 0;
+        const isRetry = !!targetRowsToImport;
+        const rowsToProcess = targetRowsToImport || mappedRows.filter(r => r._isValid);
+        let successCount = isRetry ? (importResult?.success || 0) : 0;
+        let newFailedList: FailedRowDetail[] = [];
         const autoCreatedCompaniesCache = new Map<string, string>();
         const autoCreatedCategoriesCache = new Map<string, string>();
 
-        for (let i = 0; i < validRows.length; i++) {
-            const row = validRows[i];
+        for (let i = 0; i < rowsToProcess.length; i++) {
+            const row = rowsToProcess[i];
             try {
                 if (activeTargetEntity === 'items') {
                     const itemTitle = String(row.title || '').trim();
@@ -857,16 +872,28 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
                     }
 
                     // Extract & Parse Multi-Barcodes
-                    const rawBcString = row.barcode ? String(row.barcode).trim() : (row.barcodes ? String(row.barcodes).trim() : '');
+                    const rawBc1 = row.barcode ? String(row.barcode).trim() : '';
+                    const rawBc2 = row.barcodes ? String(row.barcodes).trim() : '';
+                    const combinedBcStr = [rawBc1, rawBc2].filter(Boolean).join(',');
                     let parsedBarcodes: string[] = [];
-                    if (rawBcString) {
-                        parsedBarcodes = rawBcString.split(/[,;]/).map(s => s.trim()).filter(Boolean);
+                    if (combinedBcStr) {
+                        parsedBarcodes = Array.from(new Set(combinedBcStr.split(/[,;]/).map(s => s.trim()).filter(Boolean)));
                     }
                     let primaryBc = '';
                     if (parsedBarcodes.length > 0) {
                         const nonZero = parsedBarcodes.find(bc => !/^0+$/.test(bc));
                         primaryBc = nonZero || parsedBarcodes[0];
                     }
+
+                    // Extract & Parse Multi-QR Codes
+                    const rawQr1 = row.qrcode ? String(row.qrcode).trim() : '';
+                    const rawQr2 = row.qrcodes ? String(row.qrcodes).trim() : '';
+                    const combinedQrStr = [rawQr1, rawQr2].filter(Boolean).join(',');
+                    let parsedQrcodes: string[] = [];
+                    if (combinedQrStr) {
+                        parsedQrcodes = Array.from(new Set(combinedQrStr.split(/[,;]/).map(s => s.trim()).filter(Boolean)));
+                    }
+                    let primaryQr = parsedQrcodes[0] || '';
 
                     const itemData: Record<string, any> = {
                         title: itemTitle,
@@ -878,10 +905,12 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
                         companyPrice: row.companyPrice || 0,
                         costPrice: row.costPrice || 0,
                         barcode: primaryBc,
+                        barcodes: parsedBarcodes,
                         category: assignedCategory,
                         company: assignedCompany,
                         description: row.description ? String(row.description).trim() : itemTitle,
-                        qrcode: row.qrcode ? String(row.qrcode).trim() : '',
+                        qrcode: primaryQr,
+                        qrcodes: parsedQrcodes,
                         isAvailable: true,
                         isCustomizable: false,
                         isOpenPrice: row.isOpenPrice ? true : false,
@@ -905,9 +934,6 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
                         }
                     };
 
-                    if (parsedBarcodes.length > 0) {
-                        itemData.barcodes = parsedBarcodes;
-                    }
                     if (row.models) {
                         const arr = String(row.models).split(/[,;]/).map(s => s.trim()).filter(Boolean);
                         if (arr.length > 0) itemData.models = arr;
@@ -1032,16 +1058,22 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
                     }
                 }
                 successCount++;
-            } catch (err) {
+            } catch (err: any) {
                 console.error(`Import failed for row ${i}:`, err);
-                failedCount++;
+                const reason = err?.message || err?.response?.data?.message || 'Database / Network write error';
+                newFailedList.push({
+                    row,
+                    reason,
+                    originalIndex: row._originalRowIndex !== undefined ? row._originalRowIndex : i
+                });
             }
 
-            setImportProgress(Math.round(((i + 1) / validRows.length) * 100));
+            setImportProgress(Math.round(((i + 1) / rowsToProcess.length) * 100));
         }
 
         setIsImporting(false);
-        setImportResult({ success: successCount, failed: failedCount });
+        setFailedRowsDetails(newFailedList);
+        setImportResult({ success: successCount, failed: newFailedList.length });
 
         if (['items', 'categories', 'companies'].includes(activeTargetEntity)) {
             useMenuStore.getState().sync('import-complete', null, businessId, isFirebaseLegacy, true);
@@ -1050,6 +1082,22 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
         }
 
         if (onImportSuccess) onImportSuccess();
+    };
+
+    const handleExportFailedToCsv = () => {
+        if (failedRowsDetails.length === 0) return;
+        const exportData = failedRowsDetails.map((f, idx) => ({
+            '#' : idx + 1,
+            'Item Title / Name': f.row.title || f.row.displayName || f.row.label || f.row.name || 'Unnamed Record',
+            'Code / Barcode': f.row.barcode || f.row.code || f.row.phoneNumber || '',
+            'Price': f.row.price !== undefined ? f.row.price : '',
+            'Category': f.row.category || '',
+            'Failure Reason': f.reason
+        }));
+        const worksheet = XLSX.utils.json_to_sheet(exportData);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'Failed_Records');
+        XLSX.writeFile(workbook, `failed_import_records_${Date.now()}.xlsx`);
     };
 
     if (!isOpen) return null;
@@ -1983,7 +2031,7 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={handleExecuteImport}
+                                    onClick={() => handleExecuteImport()}
                                     disabled={validRowsCount === 0}
                                     className="px-6 py-2.5 rounded-xl bg-primary text-black text-xs font-black uppercase tracking-wider hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-40 shadow-xl shadow-primary/20 w-full sm:w-auto"
                                 >
@@ -2021,7 +2069,19 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
                                         <h3 className="text-xl font-black uppercase text-text-main tracking-wider">Import Successful!</h3>
                                         <p className="text-xs text-text-muted max-w-md mx-auto leading-relaxed">
                                             Successfully imported <span className="font-bold text-green-500 text-sm">{importResult?.success}</span> records into your database.
-                                            {importResult?.failed ? <span className="block text-red-400 mt-1 font-bold">{importResult.failed} records failed.</span> : null}
+                                            {importResult?.failed ? (
+                                                <div className="mt-3">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setShowFailedModal(true)}
+                                                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-bold hover:bg-red-500/20 hover:border-red-500/50 transition-all cursor-pointer shadow-sm animate-pulse"
+                                                    >
+                                                        <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+                                                        <span>{importResult.failed} records failed — Click to View & Retry</span>
+                                                        <ArrowRight className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </div>
+                                            ) : null}
                                         </p>
                                     </div>
                                     <div className="flex flex-col sm:flex-row items-center gap-3 pt-4">
@@ -2047,6 +2107,113 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
                     )}
                 </div>
             </div>
+
+            {/* Failed Records Details Modal Overlay */}
+            {showFailedModal && (
+                <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+                    <div className="bg-surface border border-border-subtle rounded-3xl w-full max-w-3xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden text-text-main">
+                        {/* Modal Header */}
+                        <div className="px-6 py-4 bg-surface-light border-b border-border-subtle flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                                <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500">
+                                    <AlertTriangle className="w-5 h-5" />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-black uppercase text-text-main flex items-center gap-2">
+                                        Failed Import Records
+                                        <span className="text-xs px-2.5 py-0.5 rounded-full bg-red-500/20 text-red-400 font-bold">
+                                            {failedRowsDetails.length} Failed
+                                        </span>
+                                    </h3>
+                                    <p className="text-xs text-text-muted">Review the failure reason for each record and retry importing</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowFailedModal(false)}
+                                className="p-2 rounded-xl text-text-muted hover:text-text-main hover:bg-surface-lighter transition-all cursor-pointer"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        {/* Modal Body List */}
+                        <div className="p-6 overflow-y-auto flex-1 space-y-4 custom-scrollbar">
+                            <div className="border border-border-subtle rounded-2xl overflow-hidden">
+                                <table className="w-full text-left text-xs">
+                                    <thead className="bg-surface-light border-b border-border-subtle text-[10px] uppercase font-black tracking-wider text-text-muted">
+                                        <tr>
+                                            <th className="px-4 py-3">#</th>
+                                            <th className="px-4 py-3">Record Title / Identifier</th>
+                                            <th className="px-4 py-3">Failure Reason</th>
+                                            <th className="px-4 py-3 text-right">Details</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y border-border-subtle">
+                                        {failedRowsDetails.map((fItem, idx) => {
+                                            const titleStr = String(fItem.row.title || fItem.row.displayName || fItem.row.label || fItem.row.name || `Row #${fItem.originalIndex + 1}`).trim();
+                                            const codeStr = fItem.row.barcode || fItem.row.code || fItem.row.phoneNumber || '';
+                                            return (
+                                                <tr key={idx} className="hover:bg-surface-light/50 transition-colors">
+                                                    <td className="px-4 py-3 font-mono text-text-muted text-[11px] font-bold">
+                                                        {idx + 1}
+                                                    </td>
+                                                    <td className="px-4 py-3 font-bold text-text-main">
+                                                        <div>{titleStr}</div>
+                                                        {codeStr && <span className="text-[10px] font-mono text-text-muted font-normal block mt-0.5">Code: {codeStr}</span>}
+                                                    </td>
+                                                    <td className="px-4 py-3 text-red-400 font-semibold">
+                                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-500/10 border border-red-500/20 text-[11px]">
+                                                            <AlertTriangle className="w-3 h-3 text-red-400 shrink-0" />
+                                                            {fItem.reason}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3 text-right text-text-muted font-mono text-[11px]">
+                                                        {fItem.row.price !== undefined && fItem.row.price !== null ? `Rs. ${fItem.row.price}` : fItem.row.category ? fItem.row.category : '-'}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        {/* Modal Footer */}
+                        <div className="px-6 py-4 bg-surface-light border-t border-border-subtle flex flex-col sm:flex-row items-center justify-between gap-3">
+                            <button
+                                type="button"
+                                onClick={handleExportFailedToCsv}
+                                className="px-4 py-2.5 rounded-xl border border-border-subtle text-xs font-bold text-text-muted hover:text-text-main hover:bg-surface-lighter transition-all flex items-center gap-2 cursor-pointer w-full sm:w-auto justify-center"
+                            >
+                                <Download className="w-4 h-4 text-primary" />
+                                Download Failed Records (Excel)
+                            </button>
+
+                            <div className="flex items-center gap-2 w-full sm:w-auto">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowFailedModal(false)}
+                                    className="px-4 py-2.5 rounded-xl border border-border-subtle text-xs font-bold text-text-muted hover:text-text-main hover:bg-surface-lighter transition-all cursor-pointer flex-1 sm:flex-none justify-center"
+                                >
+                                    Close
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowFailedModal(false);
+                                        handleExecuteImport(failedRowsDetails.map(f => f.row));
+                                    }}
+                                    className="px-6 py-2.5 rounded-xl bg-primary text-black text-xs font-black uppercase tracking-wider hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer flex items-center gap-2 shadow-xl shadow-primary/20 flex-1 sm:flex-none justify-center"
+                                >
+                                    <RefreshCw className="w-4 h-4" />
+                                    Retry {failedRowsDetails.length} Failed Records
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
