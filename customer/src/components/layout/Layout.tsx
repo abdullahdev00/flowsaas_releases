@@ -108,7 +108,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                         "@context": "https://schema.org",
                         "@type": "Restaurant",
                         "name": settings.restaurantName || branding?.restaurantName || "Pizza Route 88",
-                        "image": branding?.logoUrl || "/pwa-512x512.webp",
+                        "image": branding?.logoUrl || "/logo.jpeg",
                         "@id": window.location.origin,
                         "url": window.location.origin,
                         "telephone": settings.phone || "",

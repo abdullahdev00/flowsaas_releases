@@ -12,7 +12,10 @@ import { useNavigate } from 'react-router-dom';
 import { useBranchStore } from '../../store/useBranchStore';
 import BranchModal from '../modules/branch/BranchModal';
 
+import { useConfig } from '../../context/ConfigContext';
+
 export default function Navbar() {
+    const { branding } = useConfig();
     const [isScrolled, setIsScrolled] = useState(false);
     const [isVisible, setIsVisible] = useState(true);
     const lastScrollY = useRef(0);
@@ -109,10 +112,10 @@ export default function Navbar() {
                         <Link to="/" className={`flex items-center shrink-0 ${showSolidNav ? 'text-main' : 'text-white'}`}>
                             {/* Optimized for 600x200 Horizontal WebP Logo */}
                             <img
-                                src="/logo.webp"
+                                src={branding?.logoUrl || "/logo.jpeg"}
                                 alt="Restaurant Logo"
                                 className="h-10 md:h-12 w-auto object-contain shrink-0 border-0 ring-0 shadow-none outline-none p-0 m-0"
-                                onError={(e) => (e.currentTarget.src = "/pwa-192x192.webp")}
+                                onError={(e) => (e.currentTarget.src = "/logo.jpeg")}
                             />
                         </Link>
 

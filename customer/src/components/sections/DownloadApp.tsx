@@ -1,7 +1,9 @@
 import { usePWAStore } from '../../store/usePWAStore';
 import { Smartphone, Download, Share, Laptop, CheckCircle, Star } from 'lucide-react';
+import { useConfig } from '../../context/ConfigContext';
 
 export default function DownloadApp() {
+    const { branding } = useConfig();
     const isInstallable = usePWAStore(state => state.isInstallable);
     const deferredPrompt = usePWAStore(state => state.deferredPrompt);
     const clearPrompt = usePWAStore(state => state.clearPrompt);
@@ -118,9 +120,10 @@ export default function DownloadApp() {
                                     </div>
 
                                     <img
-                                        src="/pwa-512x512.webp"
+                                        src={branding?.logoUrl || "/logo.jpeg"}
                                         alt="App Icon"
                                         className="w-32 md:w-40 h-auto object-contain relative z-10 mb-8 drop-shadow-[0_20px_50px_rgba(212,175,55,0.4)]"
+                                        onError={(e) => (e.currentTarget.src = "/logo.jpeg")}
                                     />
 
                                     <div className="relative z-10 flex flex-col gap-2">

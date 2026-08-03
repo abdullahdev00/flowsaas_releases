@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
       react(),
       VitePWA({
         registerType: 'prompt',
-        includeAssets: ['pwa-192x192.webp', 'pwa-512x512.webp'],
+        includeAssets: ['logo.jpeg'],
         manifest: {
           name: env.VITE_APP_TITLE || 'Restaurant App',
           short_name: env.VITE_APP_NAME || 'Restaurant',
@@ -23,19 +23,19 @@ export default defineConfig(({ mode }) => {
           scope: '/',
           icons: [
             {
-              src: 'pwa-192x192.webp',
+              src: 'logo.jpeg',
               sizes: '192x192',
-              type: 'image/webp'
+              type: 'image/jpeg'
             },
             {
-              src: 'pwa-512x512.webp',
+              src: 'logo.jpeg',
               sizes: '512x512',
-              type: 'image/webp'
+              type: 'image/jpeg'
             },
             {
-              src: 'pwa-512x512.webp',
+              src: 'logo.jpeg',
               sizes: '512x512',
-              type: 'image/webp',
+              type: 'image/jpeg',
               purpose: 'any maskable'
             }
           ]
