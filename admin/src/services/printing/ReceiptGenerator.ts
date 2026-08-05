@@ -1,4 +1,5 @@
 import { useMenuStore } from '../../store/useMenuStore';
+import { hasUrduText, UrduCanvasRenderer } from './UrduCanvasRenderer';
 
 export interface ReceiptOptions {
   width: 58 | 80;
@@ -93,6 +94,29 @@ export class ReceiptGenerator {
    * Generates a professional Customer Receipt aligned with browser print layout
    */
   public static generateOrderReceipt(order: any, settings: any, branding: any, options: ReceiptOptions = { width: 80, showQR: true }): string {
+    // Auto-detect Urdu text: If order contains Urdu, switch to high-clarity canvas raster engine
+    const orderHasUrdu = hasUrduText(settings?.restaurantName) ||
+      hasUrduText(branding?.restaurantName) ||
+      order.items?.some((item: any) => 
+        hasUrduText(item.titleUrdu) || 
+        hasUrduText(item.nameUrdu) || 
+        hasUrduText(item.title) || 
+        hasUrduText(item.name) || 
+        hasUrduText(item.notes) || 
+        hasUrduText(item.instructions)
+      );
+
+    if (orderHasUrdu && typeof document !== 'undefined') {
+      const rasterBytes = UrduCanvasRenderer.renderOrderReceiptToRaster(order, settings, branding, options);
+      if (rasterBytes && rasterBytes.length > 0) {
+        let binaryStr = '';
+        for (let i = 0; i < rasterBytes.length; i++) {
+          binaryStr += String.fromCharCode(rasterBytes[i]);
+        }
+        return binaryStr;
+      }
+    }
+
     const chars = this.getWidthChars(options.width);
     let res = this.CMD.RESET;
     
@@ -503,6 +527,25 @@ export class ReceiptGenerator {
     targetRole: string = 'kitchen',
     categoryMappings: Record<string, string> = {}
   ): string {
+    const kotHasUrdu = order.items?.some((item: any) => 
+      hasUrduText(item.titleUrdu) || 
+      hasUrduText(item.nameUrdu) || 
+      hasUrduText(item.title) || 
+      hasUrduText(item.name) || 
+      hasUrduText(item.instructions)
+    ) || hasUrduText(order.kitchenInstructions);
+
+    if (kotHasUrdu && typeof document !== 'undefined') {
+      const rasterBytes = UrduCanvasRenderer.renderKOTToRaster(order, targetRole, options);
+      if (rasterBytes && rasterBytes.length > 0) {
+        let binaryStr = '';
+        for (let i = 0; i < rasterBytes.length; i++) {
+          binaryStr += String.fromCharCode(rasterBytes[i]);
+        }
+        return binaryStr;
+      }
+    }
+
     const kotPrintMode = options.receiptSettings?.kotPrintMode || 'consolidated';
     
     // Helper to generate item keys consistently

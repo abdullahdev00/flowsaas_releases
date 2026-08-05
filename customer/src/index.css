@@ -7,17 +7,17 @@
   --primary-light: #edc967;    /* Lighter Golden for Hover */
   --accent: #D4AF37;           /* Secondary Accents */
 
-  /* 2. Text Colors (High Contrast for Light Theme) */
-  --text-main: #0f172a;        /* Deep Slate Headings */
-  --text-body: #334155;        /* Charcoal Content Text */
-  --text-muted: #64748b;       /* Muted Secondary Text */
-  --text-on-primary: #000000;  /* High contrast text on Golden buttons */
+  /* 2. Text Colors (High Contrast for Dark Theme) */
+  --text-main: #FFFFFF;        /* Pure White Headings */
+  --text-body: #d4d4d4;        /* Light Gray Content Text */
+  --text-muted: #a3a3a3;       /* Muted Secondary Text */
+  --text-on-primary: #000000;  /* Black text on Golden buttons */
 
-  /* 3. Backgrounds & Surfaces (Clean Light Mode) */
-  --dark: #f8fafc;             /* Light Page Background */
-  --darker: #f1f5f9;           /* Subtle Light Surface */
-  --surface: #ffffff;          /* Pure White Cards */
-  --surface-light: #f1f5f9;    /* Interaction & Secondary Button Fill */
+  /* 3. Backgrounds & Surfaces (Premium Dark Mode) */
+  --dark: #0A0A0A;             /* Deep Black Background */
+  --darker: #050505;           /* Even Darker Surface */
+  --surface: #121212;          /* Slate-Black Cards */
+  --surface-light: #1a1a1a;    /* Interaction Highlights */
   
   /* 4. Functional Colors */
   --success: #10b981;        
@@ -30,8 +30,8 @@
   --font-display: "Plus Jakarta Sans", sans-serif;
 
   /* 6. Skeleton Loading Colors */
-  --skeleton: #e2e8f0;
-  --skeleton-highlight: #f1f5f9;
+  --skeleton: #2a2a2a;
+  --skeleton-highlight: #353535;
 }
 
 @theme {
@@ -47,9 +47,6 @@
   --color-warning: var(--warning);
   
   /* Text Mappings */
-  --color-main: var(--text-main);
-  --color-body: var(--text-body);
-  --color-muted: var(--text-muted);
   --color-text-main: var(--text-main);
   --color-text-body: var(--text-body);
   --color-text-muted: var(--text-muted);
