@@ -251,8 +251,9 @@ export default function MenuSheetView({
         setTimeout(() => {
             if (inputRef.current) {
                 inputRef.current.focus();
-                if ('select' in inputRef.current && typeof inputRef.current.select === 'function') {
-                    inputRef.current.select();
+                if ('setSelectionRange' in inputRef.current && typeof (inputRef.current as HTMLInputElement).setSelectionRange === 'function') {
+                    const len = (inputRef.current as HTMLInputElement).value.length;
+                    (inputRef.current as HTMLInputElement).setSelectionRange(len, len);
                 }
             }
         }, 10);
@@ -644,7 +645,7 @@ export default function MenuSheetView({
                                     borderBg = 'bg-amber-500/10 text-amber-300 ring-1 ring-amber-500/40 ring-inset border-r border-amber-500/30';
                                 }
 
-                                return `p-0 relative font-normal overflow-hidden transition-colors cursor-cell ${borderBg} ${extraClasses}`;
+                                return `p-0 relative font-normal overflow-hidden transition-colors cursor-cell select-none ${borderBg} ${extraClasses}`;
                             };
 
                             return (
