@@ -4,7 +4,7 @@ import { auth, db, dynamicEnv } from '../firebase';
 import { doc, getDoc, getDocFromServer } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import { localVault } from '../utils/encryption';
-import { ShieldCheck, AlertCircle, CheckCircle, Mail, Lock, Eye, EyeOff, XCircle } from 'lucide-react';
+import { ShieldCheck, AlertCircle, CheckCircle, Mail, Lock, Eye, EyeOff } from 'lucide-react';
 
 export default function Login() {
     const [email, setEmail] = useState('');
@@ -58,7 +58,6 @@ export default function Login() {
             case 'auth/user-disabled':
                 return { field: 'email', message: 'This account has been disabled. Please contact support.' };
             case 'auth/invalid-credential':
-                // Keeping it general for security but in English
                 return { field: 'form', message: 'Invalid email or password. Please check your credentials.' };
             case 'auth/internal-error':
                 return { field: 'form', message: 'Server error. Please try again later.' };
@@ -105,7 +104,6 @@ export default function Login() {
             const userCredential = await signInWithEmailAndPassword(auth, email, password);
             const user = userCredential.user;
 
-            // Force refresh token to get latest claims
             const idTokenResult = await user.getIdTokenResult(true);
 
             let adminDoc;
@@ -132,7 +130,6 @@ export default function Login() {
                 return;
             }
 
-            // Determine redirect path based on permissions
             let redirectPath = '/';
 
             if (adminDoc.exists()) {
@@ -178,17 +175,6 @@ export default function Login() {
             else setFormError(message);
         } finally {
             setLoading(false);
-        }
-    };
-
-    const handleDeactivate = async () => {
-        if (window.confirm('Are you sure you want to DEACTIVATE this device? This will remove all restaurant settings and require new activation.')) {
-            const success = await (window as any).electronAPI.clearClientConfig();
-            if (success) {
-                window.location.reload();
-            } else {
-                alert('Failed to clear device configuration.');
-            }
         }
     };
 
@@ -308,17 +294,6 @@ export default function Login() {
                                 </div>
                             ) : 'Sign In'}
                         </button>
-
-                        {(window as any).isElectron && (
-                            <button
-                                type="button"
-                                onClick={handleDeactivate}
-                                className="w-full mt-2 py-3 text-[9px] font-black text-red-500/50 hover:text-red-500 uppercase tracking-[0.2em] transition-all flex items-center justify-center gap-2 group cursor-pointer border border-transparent hover:border-red-500/10 rounded-xl"
-                            >
-                                <XCircle size={12} className="opacity-50 group-hover:opacity-100" />
-                                Deactivate This Device
-                            </button>
-                        )}
                     </form>
 
                     <div className="mt-8 pt-8 border-t border-border-subtle text-center">

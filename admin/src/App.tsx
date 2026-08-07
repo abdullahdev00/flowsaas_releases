@@ -1,8 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, HashRouter, Routes, Route, Navigate } from 'react-router-dom';
-
-const isElectron = typeof window !== 'undefined' && (window as any).isElectron;
-const Router = isElectron ? HashRouter : BrowserRouter;
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import AdminLayout from './components/layout/AdminLayout';
 import Dashboard from './pages/Dashboard';
 import Orders from './pages/Orders';
@@ -194,7 +191,7 @@ function App() {
   }, [setDeferredPrompt, clearPrompt]);
 
   return (
-    <Router>
+    <BrowserRouter>
       <AuthProvider>
         <PlanProvider>
           <ConfigProvider>
@@ -261,7 +258,7 @@ function App() {
           </ConfigProvider>
         </PlanProvider>
       </AuthProvider>
-    </Router>
+    </BrowserRouter>
   );
 }
 

@@ -177,8 +177,8 @@ export default function OrderTaker() {
                 } else {
                     console.warn('Staff member not found in SQLite:', emailKey);
                 }
-            } catch (err) {
-                console.error('Failed to update SQLite staff wallet:', err);
+            } catch (_err) {
+                console.error('Failed to update SQLite staff wallet:', _err);
             }
             return;
         }
@@ -212,8 +212,8 @@ export default function OrderTaker() {
                     performedBy: { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] }
                 })
             });
-        } catch (err) {
-            console.error('Local wallet update failed:', err);
+        } catch (_err) {
+            console.error('Local wallet update failed:', _err);
         }
     }, [isSqliteLocalEnabled, isSqliteCloudSyncEnabled, isOnline, db, isMongoLocalEnabled, mongoIp, user, name]);
 
@@ -311,8 +311,8 @@ export default function OrderTaker() {
                         setLocalBusinessDate(currentBranch.businessDate);
                     }
                 }
-            } catch (err) {
-                console.error('Failed to fetch local branch settings:', err);
+            } catch (_err) {
+                console.error('Failed to fetch local branch settings:', _err);
             }
         };
 
@@ -650,8 +650,8 @@ export default function OrderTaker() {
 
                         setFinanceAccounts(filtered);
                     }
-                } catch (err) {
-                    console.error('Local accounts fetch failed:', err);
+                } catch (_err) {
+                    console.error('Local accounts fetch failed:', _err);
                 }
             };
 
@@ -918,8 +918,8 @@ export default function OrderTaker() {
                     if (data.success) {
                         setDeliveryPartners(data.data);
                     }
-                } catch (err) {
-                    console.error('Local partners fetch failed:', err);
+                } catch (_err) {
+                    console.error('Local partners fetch failed:', _err);
                 }
             };
             fetchLocalPartners();
@@ -3147,7 +3147,7 @@ export default function OrderTaker() {
                 return;
             }
         }
-        // const startTime = performance.now();
+        // // const startTime = performance.now();
 
         if (orderType === 'dine_in' && stationConfig.requireTableForDineIn && tables.length > 0 && !tableNumber) { setAlertModal({ isOpen: true, title: 'Table Required', message: "Enter Table Number" }); return; }
         if (orderType === 'delivery' && !formData.address) { setAlertModal({ isOpen: true, title: 'Address Required', message: "Enter Address" }); return; }
@@ -3304,8 +3304,8 @@ export default function OrderTaker() {
                         );
                         
                         return nextNum.toString();
-                    } catch (err) {
-                        console.error('Failed to get/increment SQLite counter:', err);
+                    } catch (_err) {
+                        console.error('Failed to get/increment SQLite counter:', _err);
                         return null;
                     }
                 };
@@ -3663,8 +3663,8 @@ export default function OrderTaker() {
                                 [localOrderData.id, dataStr, now, 'pending']
                             );
                             return 'sqlite';
-                        } catch (err) {
-                            console.error('[SQLite Mode] Save Failed:', err);
+                        } catch (_err) {
+                            console.error('[SQLite Mode] Save Failed:', _err);
                         }
                     }
                     return null;
@@ -3922,8 +3922,8 @@ export default function OrderTaker() {
                                     await revertOrderInventory(originalOrder, true);
                                 }
                                 await processOrderInventory(localOrderData);
-                            } catch (err) {
-                                console.error('SQLite inventory processing failed:', err);
+                            } catch (_err) {
+                                console.error('SQLite inventory processing failed:', _err);
                             }
                         };
                         runSqliteInventory();
@@ -4130,8 +4130,8 @@ export default function OrderTaker() {
                         } else {
                             console.warn('Customer not found in local SQLite database:', customerId);
                         }
-                    } catch (err) {
-                        console.error('Failed to update local customer stats in SQLite:', err);
+                    } catch (_err) {
+                        console.error('Failed to update local customer stats in SQLite:', _err);
                     }
                     return;
                 }
@@ -4166,8 +4166,8 @@ export default function OrderTaker() {
                             console.log(`Successfully updated local MongoDB customer balance/count for ${customerId}`);
                         }
                     }
-                } catch (err) {
-                    console.error('Failed to update local customer stats in MongoDB:', err);
+                } catch (_err) {
+                    console.error('Failed to update local customer stats in MongoDB:', _err);
                 }
             };
 
@@ -4371,8 +4371,8 @@ export default function OrderTaker() {
                         }
                     }
                     await BrowserDataService.saveOrder(backupOrderData);
-                } catch (err) {
-                    console.warn('Cloud mode local PouchDB backup failed:', err);
+                } catch (_err) {
+                    console.warn('Cloud mode local PouchDB backup failed:', _err);
                 }
             }
 

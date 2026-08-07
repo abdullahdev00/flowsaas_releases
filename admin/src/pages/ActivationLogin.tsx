@@ -70,12 +70,8 @@ const ActivationLogin = () => {
                 ...(clientData.appConfig || {})
             };
 
-            const success = await (window as any).electronAPI.setClientConfig(fullConfig);
-            if (success) {
-                window.location.reload();
-            } else {
-                throw new Error("Failed to save configuration.");
-            }
+            localStorage.setItem('client_config', JSON.stringify(fullConfig));
+            window.location.reload();
         } catch (err: any) {
             setError(err.message);
         } finally {

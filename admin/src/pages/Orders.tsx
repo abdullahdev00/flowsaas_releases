@@ -21,7 +21,7 @@ import {
     writeBatch,
     serverTimestamp
 } from 'firebase/firestore';
-import { ClipboardList, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical, ChevronUp, HandCoins, Check, Server } from 'lucide-react';
+import { ClipboardList, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical, ChevronUp, HandCoins, Check } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../context/PlanContext';
@@ -171,7 +171,6 @@ export default function Orders() {
     const isLocalFirst = useLocalServerStore(state => state.isLocalFirst);
     const isServerOnline = useLocalServerStore(state => state.isServerOnline);
     const localServerIp = useLocalServerStore(state => state.localServerIp);
-    const detectedInterface = useLocalServerStore(state => state.detectedInterface);
     const isMongoLocalEnabled = useLocalServerStore(state => state.isMongoLocalEnabled);
     const isMongoOnline = useLocalServerStore(state => state.isMongoOnline);
     const mongoIp = useLocalServerStore(state => state.mongoIp);
@@ -387,14 +386,7 @@ export default function Orders() {
         }
     }, [effectiveOrders, isPageMounted, soundEnabled, printOrder]);
 
-    // --- Dynamic Source Stats for Hybrid View ---
-    const sourceStats = useMemo(() => {
-        return effectiveOrders.reduce((acc, order) => {
-            const src = order._source || 'cloud';
-            acc[src] = (acc[src] || 0) + 1;
-            return acc;
-        }, { local: 0, cloud: 0, both: 0 } as Record<string, number>);
-    }, [effectiveOrders]);
+
 
     useEffect(() => {
         if (isWithinPulseRange || !isPageMounted) return; // Managed by Global Store or Waiting for mount
@@ -1466,55 +1458,7 @@ export default function Orders() {
                 </div>
             </div>
 
-            {/* Hybrid Mode / Local First Indicator */}
-            {isLocalFirst && showStats && (
-                <div className="px-1 animate-in slide-in-from-top-4 duration-500">
-                    <div className="bg-surface/40 backdrop-blur-xl border border-border-subtle rounded-3xl p-4 md:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-[0_8px_32px_rgba(0,0,0,0.12)] border-t-primary/20">
-                        <div className="flex items-center gap-4 sm:gap-5 min-w-0">
-                            <div className={`size-11 sm:size-14 rounded-[18px] sm:rounded-[22px] flex items-center justify-center shadow-2xl transition-all duration-500 transform hover:scale-105 shrink-0 ${isServerOnline ? 'bg-amber-500/20 text-amber-500 shadow-amber-500/20 ring-1 ring-amber-500/30' : 'bg-red-500/20 text-red-500 shadow-red-500/20 ring-1 ring-red-500/30'}`}>
-                                <Server className={`w-5 h-5 sm:w-7 sm:h-7 ${isServerOnline && 'animate-[pulse_2s_infinite]'}`} />
-                            </div>
-                            <div className="flex flex-col gap-1 min-w-0 overflow-hidden">
-                                <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-                                    <h2 className="text-text-main font-black text-lg sm:text-xl tracking-tight uppercase leading-none truncate">Hybrid POS Mode</h2>
-                                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                                        <div className={`px-2 py-0.5 rounded-md text-[7px] sm:text-[8px] font-black uppercase tracking-wider flex items-center gap-1 whitespace-nowrap ${isServerOnline ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' : 'bg-red-500/10 text-red-500 border border-red-500/20'}`}>
-                                            <div className={`size-1 sm:size-1.5 rounded-full ${isServerOnline ? 'bg-amber-500 animate-pulse' : 'bg-red-500'}`}></div>
-                                            Local: {isServerOnline ? 'Online' : 'Off'}
-                                        </div>
-                                        <div className={`px-2 py-0.5 rounded-md text-[7px] sm:text-[8px] font-black uppercase tracking-wider flex items-center gap-1 whitespace-nowrap ${isOnline ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' : 'bg-slate-500/10 text-slate-500 border border-slate-500/20'}`}>
-                                            <div className={`size-1 sm:size-1.5 rounded-full ${isOnline ? 'bg-blue-500 animate-pulse' : 'bg-slate-500'}`}></div>
-                                            Cloud: {isOnline ? 'Live' : 'Off'}
-                                        </div>
-                                    </div>
-                                </div>
-                                <p className="text-text-muted text-[10px] sm:text-[11px] font-medium tracking-tight opacity-70 flex flex-wrap items-center gap-2 pr-2">
-                                    <span className="shrink-0">Terminal IP:</span> 
-                                    <span className="text-amber-500 font-bold bg-amber-500/5 px-1.5 rounded border border-amber-500/10 truncate max-w-[120px] sm:max-w-none">
-                                        {localServerIp || 'Discovering...'}
-                                    </span>
-                                    {detectedInterface && <span className="text-[8px] sm:text-[9px] opacity-40 italic shrink-0 hidden md:inline ml-auto">({detectedInterface})</span>}
-                                </p>
-                            </div>
-                        </div>
 
-                        <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-3 w-full lg:w-auto shrink-0">
-                            <div className="flex flex-col items-center px-1.5 sm:px-5 py-2 sm:py-3 bg-surface-light/50 border border-border-subtle rounded-[15px] sm:rounded-[20px] backdrop-blur-sm group hover:border-amber-500/30 transition-all">
-                                <span className="text-[6px] sm:text-[9px] text-text-muted font-black uppercase tracking-widest mb-1 opacity-60 text-center">Local</span>
-                                <span className="text-lg sm:text-2xl font-black text-amber-500 leading-none tracking-tighter">{sourceStats.local}</span>
-                            </div>
-                            <div className="flex flex-col items-center px-1.5 sm:px-5 py-2 sm:py-3 bg-surface-light/50 border border-border-subtle rounded-[15px] sm:rounded-[20px] backdrop-blur-sm group hover:border-blue-500/30 transition-all">
-                                <span className="text-[6px] sm:text-[9px] text-text-muted font-black uppercase tracking-widest mb-1 opacity-60 text-center">Cloud</span>
-                                <span className="text-lg sm:text-2xl font-black text-blue-500 leading-none tracking-tighter">{sourceStats.cloud}</span>
-                            </div>
-                            <div className="flex flex-col items-center px-1.5 sm:px-5 py-2 sm:py-3 bg-surface-light/50 border border-border-subtle rounded-[15px] sm:rounded-[20px] backdrop-blur-sm group hover:border-primary/30 transition-all">
-                                <span className="text-[6px] sm:text-[9px] text-text-muted font-black uppercase tracking-widest mb-1 opacity-60 text-center">Synced</span>
-                                <span className="text-lg sm:text-2xl font-black text-primary leading-none tracking-tighter">{sourceStats.both}</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
 
             {/* Stats Header */}
             {showStats ? (

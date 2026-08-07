@@ -53,13 +53,13 @@ export const PrinterConnectionModal: React.FC<PrinterConnectionModalProps> = ({
                 }
             } catch (e) { }
 
-            // Fetch USB printers from Electron
+            // Fetch USB printers from Local Server
             fetch('http://localhost:3001/printers/usb')
                 .then(res => res.json())
                 .then(data => {
                     if (data.success) setAvailableUsbPrinters(data.printers);
                 })
-                .catch(() => console.warn('Could not fetch USB printers (Ensure Electron is running)'));
+                .catch(() => console.warn('Could not fetch USB printers (Ensure Local Server is running)'));
         }
     }, [isOpen]);
 
@@ -164,7 +164,7 @@ export const PrinterConnectionModal: React.FC<PrinterConnectionModalProps> = ({
                         </div>
                     )}
 
-                    {/* Terminal Printers Configuration (Electron only) */}
+                    {/* Terminal Printers Configuration (Local Server) */}
                     {features.directPrinting && (
                         <div className="pt-4 border-t border-border-subtle space-y-6">
                             <div className="flex items-center justify-between mb-4">

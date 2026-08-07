@@ -1290,7 +1290,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                 )}
 
                                 {isBarcodeDropdownOpen && formData.barcodes && formData.barcodes.length > 0 && (
-                                    <div className="absolute z-[110] left-0 right-0 top-full mt-1.5 bg-surface border border-border-subtle rounded-xl shadow-2xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
+                                    <div className="mt-2 bg-surface-lighter/80 border border-border-subtle rounded-xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
                                         {formData.barcodes.map((bc, idx) => (
                                             <div
                                                 key={idx}
@@ -1380,7 +1380,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                 )}
 
                                 {isQrcodeDropdownOpen && formData.qrcodes && formData.qrcodes.length > 0 && (
-                                    <div className="absolute z-[110] left-0 right-0 top-full mt-1.5 bg-surface border border-border-subtle rounded-xl shadow-2xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
+                                    <div className="mt-2 bg-surface-lighter/80 border border-border-subtle rounded-xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
                                         {formData.qrcodes.map((qr, idx) => (
                                             <div
                                                 key={idx}
@@ -1449,7 +1449,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                 </div>
 
                                 {isModelDropdownOpen && formData.models && formData.models.length > 0 && (
-                                    <div className="absolute z-[110] left-0 right-0 top-full mt-1.5 bg-surface border border-border-subtle rounded-xl shadow-2xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
+                                    <div className="mt-2 bg-surface-lighter/80 border border-border-subtle rounded-xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
                                         {formData.models.map((m, idx) => (
                                             <div
                                                 key={idx}
@@ -1518,7 +1518,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                 </div>
 
                                 {isFormulaDropdownOpen && formData.formulas && formData.formulas.length > 0 && (
-                                    <div className="absolute z-[110] left-0 right-0 top-full mt-1.5 bg-surface border border-border-subtle rounded-xl shadow-2xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
+                                    <div className="mt-2 bg-surface-lighter/80 border border-border-subtle rounded-xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
                                         {formData.formulas.map((f, idx) => (
                                             <div
                                                 key={idx}
@@ -1587,7 +1587,7 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                                 </div>
 
                                 {isBatchDropdownOpen && formData.batches && formData.batches.length > 0 && (
-                                    <div className="absolute z-[110] left-0 right-0 top-full mt-1.5 bg-surface border border-border-subtle rounded-xl shadow-2xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
+                                    <div className="mt-2 bg-surface-lighter/80 border border-border-subtle rounded-xl p-2 space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200 max-h-48 overflow-y-auto thin-scrollbar">
                                         {formData.batches.map((b, idx) => (
                                             <div
                                                 key={idx}

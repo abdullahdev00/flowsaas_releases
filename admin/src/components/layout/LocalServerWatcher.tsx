@@ -23,18 +23,6 @@ import { useConfig } from '../../context/ConfigContext';
 import { usePlan } from '../../context/PlanContext';
 
 
-declare global {
-    interface Window {
-        electronAPI?: {
-            getLocalIP: () => Promise<any[]>;
-            isMainHost: () => boolean;
-        };
-        isElectron?: boolean;
-    }
-}
-
-const isElectron = !!window.isElectron;
-
 /**
  * 📡 LocalServerWatcher 
  * Automatically seeds the local PouchDB NoSQL instance from Firebase whenever the menu updates.
@@ -137,41 +125,40 @@ export default function LocalServerWatcher() {
     useEffect(() => {
         const { deviceRole } = useLocalServerStore.getState();
         
-        // A. If we are the MAIN HOST (Server), discover our local IP for UI purposes
-        if (deviceRole === 'server' && isElectron && window.electronAPI?.isMainHost()) {
+        if (deviceRole === 'server') {
             const discoverLocalIp = async () => {
-                const rawInterfaces = await window.electronAPI!.getLocalIP() as any;
-                const interfacesArray = Array.isArray(rawInterfaces) ? rawInterfaces : typeof rawInterfaces === 'string' ? [{ address: rawInterfaces, name: 'Local' }] : [];
-                
-                const processedInterfaces = interfacesArray.map((i: any) => {
-                    const addr = i?.address || '';
-                    let name = i?.name || 'Local';
-                    
-                    if (name.toLowerCase().includes('wi-fi') || name.toLowerCase().includes('wlan')) name = 'Wi-Fi';
-                    else if (name.toLowerCase().includes('ethernet')) name = 'Ethernet';
-                    else if (name.toLowerCase().includes('local')) name = 'Local';
-                    
-                    return { address: addr, name };
-                }).filter(i => i.address && i.address !== '127.0.0.1' && i.address !== 'localhost');
+                try {
+                    const res = await fetch(`${LOCAL_API}/system/info`);
+                    if (res.ok) {
+                        const data = await res.json();
+                        const rawInterfaces = data.interfaces || [];
+                        const interfacesArray = Array.isArray(rawInterfaces) ? rawInterfaces : [];
+                        const processedInterfaces = interfacesArray.map((i: any) => {
+                            const addr = i?.address || '';
+                            let name = i?.name || 'Local';
+                            if (name.toLowerCase().includes('wi-fi') || name.toLowerCase().includes('wlan')) name = 'Wi-Fi';
+                            else if (name.toLowerCase().includes('ethernet')) name = 'Ethernet';
+                            else if (name.toLowerCase().includes('local')) name = 'Local';
+                            return { address: addr, name };
+                        }).filter(i => i.address && i.address !== '127.0.0.1' && i.address !== 'localhost');
 
-                setDetectedIps(processedInterfaces);
-                
-                if (processedInterfaces.length > 0) {
-                    const bestIface = processedInterfaces[0];
-                    const myIp = bestIface.address;
-                    
-                    setDetectedInterface(bestIface.name);
-                    setBroadcastedIp(myIp);
-                    setLastBroadcastTime(new Date().toLocaleTimeString());
-                }
+                        setDetectedIps(processedInterfaces);
+                        if (processedInterfaces.length > 0) {
+                            const bestIface = processedInterfaces[0];
+                            setDetectedInterface(bestIface.name);
+                            setBroadcastedIp(bestIface.address);
+                            setLastBroadcastTime(new Date().toLocaleTimeString());
+                        }
+                    }
+                } catch (_e) {}
             };
             discoverLocalIp();
-            const interval = setInterval(discoverLocalIp, 300000); // Check every 5 mins
+            const interval = setInterval(discoverLocalIp, 300000);
             return () => clearInterval(interval);
         }
 
         return () => {};
-    }, []);
+    }, [LOCAL_API]);
     
     // 1.2 📋 Fetch Configured Branches from Local Server
     useEffect(() => {
@@ -189,8 +176,8 @@ export default function LocalServerWatcher() {
                         setConfiguredBranches(['all']);
                     }
                 }
-            } catch (err) {
-                console.error("Failed to fetch local server config:", err);
+            } catch (_err) {
+                console.error("Failed to fetch local server config:", _err);
             }
         };
         fetchConfig();
@@ -433,7 +420,7 @@ export default function LocalServerWatcher() {
                         console.log('[SSE] Database updated, dispatching sync-needed event');
                         window.dispatchEvent(new CustomEvent('mongo-sync-needed'));
                     }
-                } catch (e) {
+                } catch (_e) {
                     // Ignore parse errors
                 }
             });
@@ -501,8 +488,8 @@ export default function LocalServerWatcher() {
                         console.log('[CallerID SSE] Matching incoming-call event! Dispatching custom window event...');
                         window.dispatchEvent(new CustomEvent('incoming-call-detected', { detail: data }));
                     }
-                } catch (e) {
-                    console.error('[CallerID SSE] Failed to parse SSE data:', e);
+                } catch (_e) {
+                    console.error('[CallerID SSE] Failed to parse SSE data:', _e);
                 }
             };
 
@@ -785,8 +772,8 @@ export default function LocalServerWatcher() {
                         }, { merge: true });
 
                         await BrowserDataService.markAsSyncedToCloud(order.id);
-                    } catch (err) {
-                        console.error("Browser-to-Cloud sync failed for order:", order.id, err);
+                    } catch (_err) {
+                        console.error("Browser-to-Cloud sync failed for order:", order.id, _err);
                     }
 
                     // 2. Also try to push to Local Server if it's back up
@@ -801,13 +788,13 @@ export default function LocalServerWatcher() {
                             if (res.ok) {
                                 await BrowserDataService.markAsSyncedToLocal(order.id);
                             }
-                        } catch (err) {
-                            console.error("Browser-to-Local sync failed for order:", order.id, err);
+                        } catch (_err) {
+                            console.error("Browser-to-Local sync failed for order:", order.id, _err);
                         }
                     }
                 }
-            } catch (err) {
-                console.error("Error in processBrowserSync:", err);
+            } catch (_err) {
+                console.error("Error in processBrowserSync:", _err);
             }
         };
 
@@ -904,7 +891,7 @@ export default function LocalServerWatcher() {
             const countersCol = collection(db, 'branch_counters');
             const unsub = onSnapshot(countersCol, { includeMetadataChanges: true }, async (snapshot) => {
                 const currentRole = useLocalServerStore.getState().deviceRole;
-                const isServer = isElectron || currentRole === 'server';
+                const isServer = currentRole === 'server';
                 if (!isServer) return;
 
                 for (const change of snapshot.docChanges()) {
@@ -922,7 +909,7 @@ export default function LocalServerWatcher() {
                 const counterRef = doc(db, 'branch_counters', bId);
                 const unsub = onSnapshot(counterRef, { includeMetadataChanges: true }, async (snap) => {
                     const currentRole = useLocalServerStore.getState().deviceRole;
-                    const isServer = isElectron || currentRole === 'server';
+                    const isServer = currentRole === 'server';
                     if (!isServer) return;
 
                     if (snap.exists()) {
@@ -941,7 +928,7 @@ export default function LocalServerWatcher() {
     }, [deviceRole, status, LOCAL_API, autoSync, activeBranchId, configuredBranches, features]);
 
     // 7. Render a small indicator/toggle for Force Local Mode
-    if (!isElectron && !isLocalFirst && !isDev) return null;
+    if (!isLocalFirst && !isDev) return null;
 
     return null;
 }

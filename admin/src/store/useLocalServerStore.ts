@@ -59,9 +59,7 @@ interface LocalServerState {
 export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     isLocalFirst: localStorage.getItem('local_first_mode') === 'true',
     isForceLocal: localStorage.getItem('local_force_mode') === 'true',
-    isLocalServerEnabled: localStorage.getItem('local_server_enabled') !== null
-        ? localStorage.getItem('local_server_enabled') === 'true'
-        : (typeof window !== 'undefined' && !!(window as any).isElectron),
+    isLocalServerEnabled: localStorage.getItem('local_server_enabled') === 'true',
     isMongoLocalEnabled: localStorage.getItem('mongo_local_enabled') === 'true',
     isMongoOnline: false,
     mongoIp: localStorage.getItem('mongo_ip') || 'localhost',
@@ -80,14 +78,12 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     isServerOnline: false,
     autoSync: localStorage.getItem('local_auto_sync') !== 'false',
     autoDiscover: localStorage.getItem('local_auto_discover') !== 'false',
-    deviceRole: (localStorage.getItem('local_device_role') as 'server' | 'client') || (!!window.isElectron ? 'server' : 'client'),
+    deviceRole: (localStorage.getItem('local_device_role') as 'server' | 'client') || 'client',
     // Print Bridge state
     isPrintBridgeEnabled: localStorage.getItem('print_bridge_enabled') === 'true',
     printBridgeIp: localStorage.getItem('print_bridge_ip') || 'localhost',
     isPrintBridgeOnline: false,
-    isSqliteLocalEnabled: localStorage.getItem('sqlite_local_enabled') !== null
-        ? localStorage.getItem('sqlite_local_enabled') === 'true'
-        : (typeof window !== 'undefined' && !!(window as any).isElectron),
+    isSqliteLocalEnabled: localStorage.getItem('sqlite_local_enabled') === 'true',
     isSqliteCloudSyncEnabled: localStorage.getItem('sqlite_cloud_sync_enabled') !== 'false',
     connectionMode: (localStorage.getItem('techdine_connection_mode') as 'direct' | 'tunnel') || 'direct',
     databaseType: (localStorage.getItem('local_database_type') as 'mongodb' | 'sqlite') || 'mongodb',

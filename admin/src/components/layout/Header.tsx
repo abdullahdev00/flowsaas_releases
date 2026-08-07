@@ -8,7 +8,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import ConfirmationModal from '../ui/ConfirmationModal';
-import { doc, setDoc, serverTimestamp, onSnapshot, getDoc, runTransaction } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp, onSnapshot, getDoc } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { useConfig } from '../../context/ConfigContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -17,7 +17,6 @@ import PlanModal from './PlanModal';
 import QRScannerModal from '../common/QRScannerModal';
 import BranchSelectorModal from './BranchSelectorModal';
 import BackgroundScanner from '../common/BackgroundScanner';
-import DataModeSyncModal from './DataModeSyncModal';
 import LocalServerConfigModal from './LocalServerConfigModal';
 import { PrinterConfigModal } from './PrinterConfigModal';
 import { QRCodeCanvas } from 'qrcode.react';
@@ -63,8 +62,6 @@ import { useMenuStore } from '../../store/useMenuStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 
-
-const isElectron = !!(window as any).isElectron;
 
 interface HeaderProps {
     onMenuClick: () => void;
@@ -178,12 +175,12 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
 
         const isDev = import.meta.env.MODE === 'development';
         // Safety: If we are on web and somehow set to localhost, force Remote Node (unless in Dev mode)
-        if (!isElectron && !isDev && localServerIp === 'localhost') {
+        if (!isDev && localServerIp === 'localhost') {
             setAutoDiscover(true);
             setTempIp('');
             setLocalServerIp('');
         }
-    }, [localServerIp, isElectron]);
+    }, [localServerIp]);
 
     const [isBranchSwitcherOpen, setIsBranchSwitcherOpen] = useState(false);
     const { theme, toggleTheme } = useTheme();
@@ -199,13 +196,6 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const [isNotificationOpen, setIsNotificationOpen] = useState(false);
     const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
     const [showNotificationSettings, setShowNotificationSettings] = useState(false);
-    const [isModeSyncModalOpen, setIsModeSyncModalOpen] = useState(false);
-    const [pendingLocalFirst, setPendingLocalFirst] = useState(false);
-    const [isSyncInProgress, setIsSyncInProgress] = useState(false);
-    const [shouldSyncOnSwitch, setShouldSyncOnSwitch] = useState(true);
-    const [cloudCounter, setCloudCounter] = useState<number | null>(null);
-    const [localCounter, setLocalCounter] = useState<number | null>(null);
-    const [isLoadingCounters, setIsLoadingCounters] = useState(false);
     const [isPrinterConfigOpen, setIsPrinterConfigOpen] = useState(false);
     const {
         notifications,
@@ -218,8 +208,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         isMuted,
         toggleMute,
         settings: notificationSettings,
-        updateSettings,
-        addNotification
+        updateSettings
     } = useNotificationStore();
     const count = unreadCount();
 
@@ -691,100 +680,9 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         setIsProfileOpen(false);
     };
 
-    // Mode Sync Logic Handlers
+    // Mode Toggle Handler (Direct toggle without sync numbers modal)
     const handleModeToggle = async (val: boolean) => {
-        // Reset states
-        setCloudCounter(null);
-        setLocalCounter(null);
-        setIsLoadingCounters(false);
-
-        setPendingLocalFirst(val);
-        setShouldSyncOnSwitch(true); // Default to sync
-        setIsModeSyncModalOpen(true);
-
-        // Fetch counters for display
-        if (activeBranchId && localServerIp) {
-            setIsLoadingCounters(true);
-            try {
-                // Fetch Cloud Counter
-                const counterRef = doc(db, 'branch_counters', activeBranchId);
-                const snap = await getDoc(counterRef);
-                const cloudVal = snap.exists() ? (snap.data().lastOrderNumber || 0) : 0;
-                setCloudCounter(cloudVal);
-
-                // Fetch Local Counter
-                const res = await fetch(`http://${localServerIp}:3001/api/orders/counter/current?branchId=${activeBranchId}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data.success) {
-                        setLocalCounter(data.orderNumber);
-                    }
-                }
-            } catch (err) {
-                console.error("Failed to fetch counter preview:", err);
-            } finally {
-                setIsLoadingCounters(false);
-            }
-        }
-    };
-
-    const executeModeSwitch = async () => {
-        if (shouldSyncOnSwitch && activeBranchId && localServerIp) {
-            setIsSyncInProgress(true);
-            try {
-                if (pendingLocalFirst) {
-                    // Pull from Firebase to Local: "ka local mode sync krna ha?"
-                    const counterRef = doc(db, 'branch_counters', activeBranchId);
-                    const snap = await getDoc(counterRef);
-                    if (snap.exists()) {
-                        const cloudVal = snap.data().lastOrderNumber || 0;
-                        await fetch(`http://${localServerIp}:3001/api/orders/counter/sync`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ branchId: activeBranchId, lastOrderNumber: cloudVal })
-                        });
-                    }
-                } else {
-                    // Push from Local to Firebase: "local counter ko firebase sy sync"
-                    const res = await fetch(`http://${localServerIp}:3001/api/orders/counter/current?branchId=${activeBranchId}`);
-                    if (res.ok) {
-                        const data = await res.json();
-                        if (data.success) {
-                            const localVal = data.orderNumber;
-                            const counterRef = doc(db, 'branch_counters', activeBranchId);
-                            await runTransaction(db, async (transaction) => {
-                                const snap = await transaction.get(counterRef);
-                                const currentCloud = snap.exists() ? (snap.data().lastOrderNumber || 0) : 0;
-                                if (localVal > currentCloud) {
-                                    transaction.set(counterRef, {
-                                        lastOrderNumber: localVal,
-                                        updatedAt: serverTimestamp()
-                                    }, { merge: true });
-                                }
-                            });
-                        }
-                    }
-                }
-
-                addNotification({
-                    title: "Sync Completed",
-                    message: `Mode switched and counters aligned successfully.`,
-                    type: 'success'
-                });
-            } catch (err) {
-                console.error("Mode switch sync fail:", err);
-                addNotification({
-                    title: "Sync Failed",
-                    message: "Switched mode, but could not align counters.",
-                    type: 'warning'
-                });
-            } finally {
-                setIsSyncInProgress(false);
-            }
-        }
-
-        setLocalFirst(pendingLocalFirst);
-        setIsModeSyncModalOpen(false);
+        setLocalFirst(val);
     };
 
     // Determine placeholder based on current page
@@ -1581,7 +1479,6 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                             setLocalServerEnabled={setLocalServerEnabled}
                             isLocalFirst={isLocalFirst}
                             handleModeToggle={handleModeToggle}
-                            isElectron={isElectron}
                             tempIp={tempIp}
                             setTempIp={setTempIp}
                             setLocalServerIp={setLocalServerIp}
@@ -1619,19 +1516,6 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                             }}
                         />
 
-                        {/* Mode Sync Confirmation Modal */}
-                        <DataModeSyncModal
-                            isOpen={isModeSyncModalOpen}
-                            onClose={() => !isSyncInProgress && setIsModeSyncModalOpen(false)}
-                            onConfirm={executeModeSwitch}
-                            pendingLocalFirst={pendingLocalFirst}
-                            isSyncInProgress={isSyncInProgress}
-                            cloudCounter={cloudCounter}
-                            localCounter={localCounter}
-                            isLoadingCounters={isLoadingCounters}
-                            shouldSyncOnSwitch={shouldSyncOnSwitch}
-                            setShouldSyncOnSwitch={setShouldSyncOnSwitch}
-                        />
 
                         {/* Caller ID Pairing Modal */}
                         {isPairingModalOpen && (

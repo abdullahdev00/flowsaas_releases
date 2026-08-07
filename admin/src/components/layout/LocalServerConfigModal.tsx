@@ -35,7 +35,6 @@ interface LocalServerConfigModalProps {
     setLocalServerEnabled: (val: boolean) => void;
     isLocalFirst: boolean;
     handleModeToggle: (val: boolean) => void;
-    isElectron: boolean;
     tempIp: string;
     setTempIp: (val: string) => void;
     setLocalServerIp: (val: string) => void;
@@ -63,7 +62,6 @@ export default function LocalServerConfigModal({
     setLocalServerEnabled,
     isLocalFirst,
     handleModeToggle,
-    isElectron,
     tempIp,
     setTempIp,
     setLocalServerIp,
@@ -2016,8 +2014,8 @@ export default function LocalServerConfigModal({
                         </div>
                     </div>
 
-                    {/* Broadcast Tools (Only for Main Host) */}
-                    {isElectron && (window as any).electronAPI?.isMainHost() && tempIp === 'localhost' && storeDetectedIps.length > 0 && (
+                    {/* Broadcast Tools */}
+                    {tempIp === 'localhost' && storeDetectedIps.length > 0 && (
                         <div className="pt-2 border-t border-border-subtle space-y-3">
                             <div className="px-2">
                                 <span className="text-[9px] font-black text-text-muted uppercase tracking-widest">Local Server IP (Local Only)</span>
