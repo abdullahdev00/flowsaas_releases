@@ -59,8 +59,8 @@ export const useBranchStore = create<BranchState>((set, get) => ({
         newPages.add(pageId);
         set({ _activePages: newPages });
 
-        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore.getState();
-        const newSyncKey = `${businessId}-${isFirebaseLegacy}-${isMongoLocalEnabled}-${isSqliteLocalEnabled}`;
+        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isTauriSqliteEnabled } = useLocalServerStore.getState();
+        const newSyncKey = `${businessId}-${isFirebaseLegacy}-${isMongoLocalEnabled}-${isSqliteLocalEnabled}-${isTauriSqliteEnabled}`;
 
         if (state.isSynced && state._syncKey === newSyncKey) {
             return;
@@ -76,7 +76,7 @@ export const useBranchStore = create<BranchState>((set, get) => ({
             set({ _pollingInterval: null });
         }
 
-        if (isSqliteLocalEnabled) {
+        if (isSqliteLocalEnabled || isTauriSqliteEnabled) {
             // --- SQLite MODE: Poll local SQLite, NO Firebase fallback ---
             const fetchFromSqlite = async () => {
                 try {
@@ -189,8 +189,8 @@ export const useBranchStore = create<BranchState>((set, get) => ({
     },
 
     refresh: async (businessId = null, isFirebaseLegacy = false) => {
-        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore.getState();
-        if (isSqliteLocalEnabled) {
+        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isTauriSqliteEnabled } = useLocalServerStore.getState();
+        if (isSqliteLocalEnabled || isTauriSqliteEnabled) {
             try {
                 const { sqliteService } = await import('../services/sqliteService');
                 await sqliteService.initialize();

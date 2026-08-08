@@ -21,6 +21,7 @@ import { useNotificationStore } from '../../store/useNotificationStore';
 import { BrowserDataService } from '../../services/browserDb';
 import { useConfig } from '../../context/ConfigContext';
 import { usePlan } from '../../context/PlanContext';
+import { isTauriEnvironment } from '../../utils/tauriUtils';
 
 
 /**
@@ -54,6 +55,17 @@ export default function LocalServerWatcher() {
     const { activeBranchId, businessId, role, permissions } = useAuth();
     const { features, loading: configLoading } = useConfig();
     const { plan } = usePlan();
+    const hasCloudBackupPermission = !!plan?.features?.cloudBackup;
+
+    // 0.5 🚀 Tauri Desktop Environment Auto-Init
+    useEffect(() => {
+        if (!isTauriEnvironment()) return;
+        const configuredProtocol = localStorage.getItem(`protocol_mode_configured_${businessId || 'default'}`);
+        if (!configuredProtocol && !localStorage.getItem('tauri_sqlite_enabled')) {
+            console.log('[Tauri Auto-Init] Auto-enabling Tauri SQLite Mode on desktop environment.');
+            useLocalServerStore.getState().setTauriSqliteEnabled(true);
+        }
+    }, [businessId]);
 
     // 0. 🎯 Plan-based Default Protocol Initialization and Migration
     useEffect(() => {
@@ -189,7 +201,7 @@ export default function LocalServerWatcher() {
     useEffect(() => {
         const { deviceRole } = useLocalServerStore.getState();
         // Allow sync if status is checking OR synced (don't block during initial check)
-        if (!features?.cloudBackup || deviceRole !== 'server' || status === 'offline' || !autoSync) return;
+        if (!hasCloudBackupPermission || deviceRole !== 'server' || status === 'offline' || !autoSync) return;
 
         const targetBranches = configuredBranches.length > 0
             ? configuredBranches
@@ -355,7 +367,7 @@ export default function LocalServerWatcher() {
         if (deviceRole !== 'server') return;
 
         // Stop if auto-sync is OFF or server is unavailable
-        if (!features?.cloudBackup || !autoSync || !isSynced || status === 'offline' || status === 'checking') return;
+        if (!hasCloudBackupPermission || !autoSync || !isSynced || status === 'offline' || status === 'checking') return;
 
         const currentHash = `${products.length}-${categories.length}-${deals.length}-${tables.length}`;
         if (currentHash === '0-0-0-0' || lastSyncHash.current === currentHash) return;
@@ -395,8 +407,8 @@ export default function LocalServerWatcher() {
     useEffect(() => {
         const { isMongoLocalEnabled, isLocalServerEnabled, isPrintBridgeEnabled } = useLocalServerStore.getState();
         const hasLocalServer = isMongoLocalEnabled || isLocalServerEnabled || isPrintBridgeEnabled;
-        console.warn('[SSE-GUARD] cloudBackup:', features?.cloudBackup, '| hasLocalServer:', hasLocalServer, '| status:', status, '| autoSync:', autoSync);
-        if (!features?.cloudBackup || !hasLocalServer || status === 'offline' || !autoSync) {
+        console.warn('[SSE-GUARD] cloudBackup:', hasCloudBackupPermission, '| hasLocalServer:', hasLocalServer, '| status:', status, '| autoSync:', autoSync);
+        if (!hasCloudBackupPermission || !hasLocalServer || status === 'offline' || !autoSync) {
             console.warn('[SSE-GUARD] ❌ BLOCKED — one of the conditions failed');
             return;
         }
@@ -522,8 +534,8 @@ export default function LocalServerWatcher() {
         const processSyncQueue = async () => {
             const { isMongoLocalEnabled, isLocalServerEnabled, isPrintBridgeEnabled } = useLocalServerStore.getState();
             const hasLocalServer = isMongoLocalEnabled || isLocalServerEnabled || isPrintBridgeEnabled;
-            console.warn('[SYNC-QUEUE-GUARD] cloudBackup:', features?.cloudBackup, '| hasLocalServer:', hasLocalServer, '| status:', status, '| online:', navigator.onLine, '| autoSync:', autoSync);
-            if (!features?.cloudBackup || !hasLocalServer || status === 'offline' || !navigator.onLine || !autoSync) {
+            console.warn('[SYNC-QUEUE-GUARD] cloudBackup:', hasCloudBackupPermission, '| hasLocalServer:', hasLocalServer, '| status:', status, '| online:', navigator.onLine, '| autoSync:', autoSync);
+            if (!hasCloudBackupPermission || !hasLocalServer || status === 'offline' || !navigator.onLine || !autoSync) {
                 console.warn('[SYNC-QUEUE-GUARD] ❌ BLOCKED');
                 return;
             }
@@ -679,7 +691,7 @@ export default function LocalServerWatcher() {
     // 5. ☁️ Cloud -> Local Sync (Incoming Cloud Orders)
     // ONLY the server (Boss PC) pulls from Firestore and pushes to Local MongoDB.
     useEffect(() => {
-        if (!features?.cloudBackup || deviceRole !== 'server' || status === 'offline' || !autoSync) return;
+        if (!hasCloudBackupPermission || deviceRole !== 'server' || status === 'offline' || !autoSync) return;
 
         const targetBranches = configuredBranches.length > 0
             ? configuredBranches

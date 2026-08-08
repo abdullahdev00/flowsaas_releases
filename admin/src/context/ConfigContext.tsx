@@ -469,6 +469,8 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                             return {};
                         });
                     }
+                } else {
+                    setSettings(null);
                 }
 
                 // 3. Process Receipt Settings
@@ -595,6 +597,8 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                             return {};
                         });
                     }
+                } else {
+                    setSettings(null);
                 }
 
                 // 3. Process Receipt Settings

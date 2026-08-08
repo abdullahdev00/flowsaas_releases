@@ -29,6 +29,7 @@ interface LocalServerState {
     printBridgeIp: string;
     isPrintBridgeOnline: boolean;
     isSqliteLocalEnabled: boolean;
+    isTauriSqliteEnabled: boolean;
     isSqliteCloudSyncEnabled: boolean;
     connectionMode: 'direct' | 'tunnel';
     databaseType: 'mongodb' | 'sqlite';
@@ -53,6 +54,7 @@ interface LocalServerState {
     setPrintBridgeIp: (ip: string) => void;
     setPrintBridgeOnline: (online: boolean) => void;
     setSqliteLocalEnabled: (enabled: boolean) => void;
+    setTauriSqliteEnabled: (enabled: boolean) => void;
     setSqliteCloudSyncEnabled: (enabled: boolean) => void;
 }
 
@@ -84,6 +86,7 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     printBridgeIp: localStorage.getItem('print_bridge_ip') || 'localhost',
     isPrintBridgeOnline: false,
     isSqliteLocalEnabled: localStorage.getItem('sqlite_local_enabled') === 'true',
+    isTauriSqliteEnabled: localStorage.getItem('tauri_sqlite_enabled') === 'true',
     isSqliteCloudSyncEnabled: localStorage.getItem('sqlite_cloud_sync_enabled') !== 'false',
     connectionMode: (localStorage.getItem('techdine_connection_mode') as 'direct' | 'tunnel') || 'direct',
     databaseType: (localStorage.getItem('local_database_type') as 'mongodb' | 'sqlite') || 'mongodb',
@@ -218,6 +221,24 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
         if (get().isSqliteLocalEnabled === enabled) return;
         localStorage.setItem('sqlite_local_enabled', String(enabled));
         set({ isSqliteLocalEnabled: enabled });
+    },
+
+    setTauriSqliteEnabled: (enabled) => {
+        localStorage.setItem('tauri_sqlite_enabled', String(enabled));
+        localStorage.setItem('sqlite_local_enabled', String(enabled));
+        if (enabled) {
+            localStorage.setItem('local_database_type', 'sqlite');
+            set({ 
+                isTauriSqliteEnabled: true,
+                isSqliteLocalEnabled: true,
+                databaseType: 'sqlite',
+                isMongoLocalEnabled: false,
+                isLocalServerEnabled: false,
+                isPrintBridgeEnabled: false
+            });
+        } else {
+            set({ isTauriSqliteEnabled: false });
+        }
     },
 
     setSqliteCloudSyncEnabled: (enabled) => {

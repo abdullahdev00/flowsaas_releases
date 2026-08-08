@@ -12,8 +12,9 @@ import axios from 'axios';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { useTheme } from '../context/ThemeContext';
 import { listCloudBackups, restoreFromCloudBackup, type BackupRecord } from '../services/cloudBackupService';
+import { isTauriEnvironment } from '../utils/tauriUtils';
 
-export type DbMode = 'cloud' | 'sqlite' | 'sqlite_local' | 'mongo';
+export type DbMode = 'cloud' | 'tauri_sqlite' | 'sqlite' | 'sqlite_local' | 'mongo';
 
 export default function Onboarding() {
     const { businessId, isDeveloper } = useAuth();
@@ -21,10 +22,12 @@ export default function Onboarding() {
     const { 
         isMongoLocalEnabled, 
         isSqliteLocalEnabled, 
+        isTauriSqliteEnabled,
         databaseType, 
         mongoIp,
         setMongoLocalEnabled,
         setSqliteLocalEnabled,
+        setTauriSqliteEnabled,
         setDatabaseType,
         setLocalFirst,
         setLocalServerEnabled,
@@ -35,6 +38,7 @@ export default function Onboarding() {
     const { features } = useConfig();
 
     const getInitialMode = (): DbMode => {
+        if (isTauriSqliteEnabled || isTauriEnvironment()) return 'tauri_sqlite';
         if (isSqliteLocalEnabled) return 'sqlite';
         if (isMongoLocalEnabled && databaseType === 'sqlite') return 'sqlite_local';
         if (isMongoLocalEnabled && databaseType === 'mongodb') return 'mongo';
@@ -59,16 +63,23 @@ export default function Onboarding() {
         setError(null);
 
         if (mode === 'cloud') {
+            setTauriSqliteEnabled(false);
             setSqliteLocalEnabled(false);
             setMongoLocalEnabled(false);
             setLocalFirst(false);
             setLocalServerEnabled(false);
+        } else if (mode === 'tauri_sqlite') {
+            setTauriSqliteEnabled(true);
+            setLocalFirst(true);
+            setLocalServerEnabled(false);
         } else if (mode === 'sqlite') {
+            setTauriSqliteEnabled(false);
             setSqliteLocalEnabled(true);
             setMongoLocalEnabled(false);
             setLocalFirst(true);
             setLocalServerEnabled(true);
         } else if (mode === 'sqlite_local') {
+            setTauriSqliteEnabled(false);
             setSqliteLocalEnabled(false);
             setMongoLocalEnabled(true);
             setDatabaseType('sqlite');
@@ -76,6 +87,7 @@ export default function Onboarding() {
             setLocalServerEnabled(true);
             if (localMongoIp) setMongoIp(localMongoIp);
         } else if (mode === 'mongo') {
+            setTauriSqliteEnabled(false);
             setSqliteLocalEnabled(false);
             setMongoLocalEnabled(true);
             setDatabaseType('mongodb');
@@ -101,16 +113,16 @@ export default function Onboarding() {
                     branchCount = cloudBranches.length;
                 }
                 detailsText = `Direct Cloud Mode (Firestore) verified. Found ${branchCount} branch profile(s) online.`;
-            } else if (selectedDbMode === 'sqlite') {
+            } else if (selectedDbMode === 'sqlite' || selectedDbMode === 'tauri_sqlite') {
                 const { sqliteService } = await import('../services/sqliteService');
                 await sqliteService.initialize();
                 try {
                     const rows = await sqliteService.query('SELECT id, data FROM branches');
                     branchCount = rows.length;
-                    detailsText = `Local Embedded SQLite verified. Found ${branchCount} branch record(s) in local DB file.`;
+                    detailsText = `${selectedDbMode === 'tauri_sqlite' ? 'Tauri Desktop SQLite' : 'Local Embedded SQLite'} verified. Found ${branchCount} branch record(s) in local DB file.`;
                 } catch (_e) {
                     branchCount = 0;
-                    detailsText = 'Local Embedded SQLite DB initialized (no local branch records stored yet).';
+                    detailsText = `${selectedDbMode === 'tauri_sqlite' ? 'Tauri Desktop SQLite' : 'Local Embedded SQLite'} DB initialized (no local branch records stored yet).`;
                 }
             } else if (selectedDbMode === 'sqlite_local' || selectedDbMode === 'mongo') {
                 const targetIp = localMongoIp || mongoIp || 'localhost';
@@ -507,8 +519,8 @@ export default function Onboarding() {
             // Update local server store state to persist choices
             handleSelectDbMode(selectedDbMode);
 
-            if (selectedDbMode === 'sqlite') {
-                // --- Embedded SQLite Onboarding ---
+            if (selectedDbMode === 'sqlite' || selectedDbMode === 'tauri_sqlite') {
+                // --- Embedded / Tauri SQLite Onboarding ---
                 await runProgressSim(1);
                 const { sqliteService } = await import('../services/sqliteService');
                 await sqliteService.initialize();
@@ -743,7 +755,7 @@ export default function Onboarding() {
                                 <div className="h-4 bg-slate-50 dark:bg-neutral-800/40 rounded flex items-center px-2 justify-between">
                                     <span>System Database</span>
                                      <span className="text-slate-900 dark:text-white uppercase font-bold text-[8px]" style={{ color: selectedColor }}>
-                                         {selectedDbMode === 'sqlite' ? 'SQLite (Embedded)' : (databaseType === 'sqlite' ? 'SQLite (Local Server)' : 'MongoDB')}
+                                         {selectedDbMode === 'tauri_sqlite' ? 'Tauri SQLite (Desktop)' : (selectedDbMode === 'sqlite' ? 'SQLite (Embedded)' : (databaseType === 'sqlite' ? 'SQLite (Local Server)' : 'MongoDB'))}
                                      </span>
                                 </div>
                             </div>
@@ -813,7 +825,30 @@ export default function Onboarding() {
                                                 Active: <span className="text-primary font-black">{selectedDbMode.toUpperCase()}</span>
                                             </span>
                                         </div>
-                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                                            {/* 0. Tauri Desktop SQLite */}
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSelectDbMode('tauri_sqlite')}
+                                                className={`p-3.5 rounded-2xl border transition-all flex flex-col items-center justify-center gap-2 cursor-pointer active:scale-95 select-none text-center relative ${
+                                                    selectedDbMode === 'tauri_sqlite'
+                                                        ? 'bg-slate-50 dark:bg-neutral-900/80 text-slate-900 dark:text-white font-black'
+                                                        : 'border-slate-200 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700 bg-white dark:bg-neutral-900/40 text-slate-600 dark:text-neutral-400 font-bold'
+                                                }`}
+                                                style={selectedDbMode === 'tauri_sqlite' ? { borderColor: selectedColor, backgroundColor: `${selectedColor}15` } : { borderColor: 'transparent' }}
+                                            >
+                                                {isTauriEnvironment() && (
+                                                    <span className="absolute -top-2 right-1 text-[7px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-500 text-black shadow-sm">
+                                                        Desktop
+                                                    </span>
+                                                )}
+                                                <HardDrive 
+                                                    size={18} 
+                                                    style={{ color: selectedDbMode === 'tauri_sqlite' ? selectedColor : undefined }} 
+                                                />
+                                                <span className="text-[9px] uppercase tracking-wider leading-tight">Tauri SQLite</span>
+                                            </button>
+
                                             {/* 1. Cloud / Online Direct */}
                                             <button
                                                 type="button"
@@ -829,7 +864,7 @@ export default function Onboarding() {
                                                     size={18} 
                                                     style={{ color: selectedDbMode === 'cloud' ? selectedColor : undefined }} 
                                                 />
-                                                <span className="text-[10px] uppercase tracking-wider leading-tight">Cloud Direct</span>
+                                                <span className="text-[9px] uppercase tracking-wider leading-tight">Cloud Direct</span>
                                             </button>
 
                                             {/* 2. SQLite Embedded */}

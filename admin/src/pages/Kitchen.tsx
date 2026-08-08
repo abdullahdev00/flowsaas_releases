@@ -398,7 +398,7 @@ export default function Kitchen() {
 
 
             if (isReadyNow) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
-        } catch (_err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Status Update Failed', message: err.message, type: 'error' }); }
+        } catch (_err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Status Update Failed', message: _err.message, type: 'error' }); }
     };
 
     const toggleItemReady = async (orderId: string, itemIdx: number) => {
@@ -657,7 +657,7 @@ export default function Kitchen() {
 
 
             if (allReady) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
-        } catch (_err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Finish Action Failed', message: err.message, type: 'error' }); }
+        } catch (_err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Finish Action Failed', message: _err.message, type: 'error' }); }
     };
 
     const visibleOrders = useMemo(() => {

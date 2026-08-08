@@ -2,12 +2,12 @@ import React, { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useBranchStore } from '../../store/useBranchStore';
-import { useLocalServerStore } from '../../store/useLocalServerStore';
+import { useConfig } from '../../context/ConfigContext';
 
 export default function OnboardingGuard({ children }: { children: React.ReactNode }) {
     const { user, role, loading: authLoading, businessId, isFirebaseLegacy, isDeveloper } = useAuth();
     const { branches, loading: branchesLoading, isSynced, sync, unsync } = useBranchStore();
-    const { isMongoLocalEnabled, databaseType } = useLocalServerStore();
+    const { settings, loading: configLoading } = useConfig();
     const location = useLocation();
 
     useEffect(() => {
@@ -19,13 +19,10 @@ export default function OnboardingGuard({ children }: { children: React.ReactNod
         }
     }, [authLoading, user, businessId, isFirebaseLegacy, sync, unsync]);
 
-    // Wait until auth is fully resolved (user + role) AND branches have completed their first sync.
-    // On first login, role may still be null even after authLoading is false because the
-    // Firestore onSnapshot for the admin doc hasn't fired yet. Without this check, the guard
-    // would fall through to rendering the dashboard since isSuperAdmin would be false.
+    // Wait until auth is fully resolved (user + role), config is loaded AND branches have completed their first sync.
     const isRoleResolved = !user || role !== null;
     const isBranchDataReady = !user || isSynced || !branchesLoading;
-    const isGlobalLoading = authLoading || !isRoleResolved || (user && !isBranchDataReady);
+    const isGlobalLoading = authLoading || configLoading || !isRoleResolved || (user && !isBranchDataReady);
 
     if (isGlobalLoading) {
         return (
@@ -41,18 +38,28 @@ export default function OnboardingGuard({ children }: { children: React.ReactNod
     }
 
     const isSuperAdmin = role?.toLowerCase() === 'superadmin';
-    const hasNoBranches = branches.length === 0;
+    const isConfigMissing = branches.length === 0 || !settings || !settings.restaurantName;
+
+    console.warn('[OnboardingGuard]', {
+        user: user?.email,
+        role,
+        isSuperAdmin,
+        isConfigMissing,
+        branchesCount: branches.length,
+        hasSettings: !!settings,
+        restaurantName: settings?.restaurantName,
+        isDeveloper,
+        pathname: location.pathname
+    });
 
     const isLocalhost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
-    const isMongoDirect = isMongoLocalEnabled && databaseType === 'mongodb';
-
-    if (user && isSuperAdmin && hasNoBranches && !isDeveloper && !isMongoDirect && location.pathname !== '/onboarding') {
+    if (user && isSuperAdmin && isConfigMissing && location.pathname !== '/onboarding') {
         return <Navigate to="/onboarding" replace />;
     }
 
     // On localhost, allow superadmins to manually navigate to onboarding (for dev/testing)
-    if (user && (!isSuperAdmin || !hasNoBranches || isDeveloper || isMongoDirect) && location.pathname === '/onboarding' && !isLocalhost) {
+    if (user && (!isSuperAdmin || !isConfigMissing) && location.pathname === '/onboarding' && !isLocalhost) {
         return <Navigate to="/" replace />;
     }
 

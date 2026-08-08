@@ -5,12 +5,16 @@ import { db } from '../../firebase';
 import { collection, getDocs, doc, setDoc } from 'firebase/firestore';
 import sqliteService from '../../services/sqliteService';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
+import { usePlan } from '../../context/PlanContext';
 
 export const useOfflineSync = () => {
     const [isOnline, setIsOnline] = useState(true);
     const [syncing, setSyncing] = useState(false);
     const [pendingCount, setPendingCount] = useState(0);
     const isSqliteCloudSyncEnabled = useLocalServerStore(state => state.isSqliteCloudSyncEnabled);
+    const { plan } = usePlan();
+    const hasCloudBackupPermission = !!plan?.features?.cloudBackup;
+    const canSync = isOnline && isSqliteCloudSyncEnabled && hasCloudBackupPermission;
 
     // Track online/offline status
     useEffect(() => {
@@ -68,7 +72,7 @@ export const useOfflineSync = () => {
 
     // Pull catalog from Firebase and save to SQLite
     const pullCatalog = useCallback(async () => {
-        if (!isOnline || !isSqliteCloudSyncEnabled) return;
+        if (!canSync) return;
         
         const catalogMappings = [
             { col: 'products', table: 'products' },
@@ -114,11 +118,11 @@ export const useOfflineSync = () => {
                 console.error(`Failed to pull catalog for ${map.col}:`, error);
             }
         }
-    }, [isOnline, isSqliteCloudSyncEnabled]);
+    }, [canSync]);
 
     // Push local pending transactions to Firebase
     const pushTransactions = useCallback(async () => {
-        if (!isOnline || !isSqliteCloudSyncEnabled) return;
+        if (!canSync) return;
 
         const transactionalMappings = [
             { table: 'orders', col: 'orders' },
@@ -169,11 +173,11 @@ export const useOfflineSync = () => {
             }
         }
         await updatePendingCount();
-    }, [isOnline, isSqliteCloudSyncEnabled, updatePendingCount]);
+    }, [canSync, updatePendingCount]);
 
     // Synchronize all data
     const syncAll = useCallback(async () => {
-        if (!isOnline || syncing || !isSqliteCloudSyncEnabled) return;
+        if (!canSync || syncing) return;
         setSyncing(true);
         try {
             console.log('Starting SQLite synchronization...');
@@ -185,21 +189,21 @@ export const useOfflineSync = () => {
         } finally {
             setSyncing(false);
         }
-    }, [isOnline, syncing, isSqliteCloudSyncEnabled, pullCatalog, pushTransactions]);
+    }, [canSync, syncing, pullCatalog, pushTransactions]);
 
     // Automatically sync when back online
     useEffect(() => {
-        if (isOnline && isSqliteCloudSyncEnabled) {
+        if (canSync) {
             syncAll();
         }
-    }, [isOnline, isSqliteCloudSyncEnabled]);
+    }, [canSync, syncAll]);
 
     // Background interval to check and push pending changes automatically
     useEffect(() => {
         updatePendingCount();
         const interval = setInterval(async () => {
             await updatePendingCount();
-            if (isOnline && isSqliteCloudSyncEnabled && !syncing) {
+            if (canSync && !syncing) {
                 try {
                     await pushTransactions();
                 } catch (err) {
@@ -208,7 +212,7 @@ export const useOfflineSync = () => {
             }
         }, 15000);
         return () => clearInterval(interval);
-    }, [updatePendingCount, isOnline, isSqliteCloudSyncEnabled, syncing, pushTransactions]);
+    }, [updatePendingCount, canSync, syncing, pushTransactions]);
 
     return {
         isOnline,

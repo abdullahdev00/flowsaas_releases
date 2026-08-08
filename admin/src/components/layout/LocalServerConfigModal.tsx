@@ -8,6 +8,8 @@ import { useNotificationStore } from '../../store/useNotificationStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { useConfig } from '../../context/ConfigContext';
 import { useAuth } from '../../context/AuthContext';
+import { usePlan } from '../../context/PlanContext';
+import { isTauriEnvironment } from '../../utils/tauriUtils';
 import LocalServerSyncModal from './LocalServerSyncModal';
 import DatabaseBackupModal from './DatabaseBackupModal';
 import ConfirmationModal from '../ui/ConfirmationModal';
@@ -86,6 +88,8 @@ export default function LocalServerConfigModal({
         setPrintBridgeOnline,
         isSqliteLocalEnabled,
         setSqliteLocalEnabled,
+        isTauriSqliteEnabled,
+        setTauriSqliteEnabled,
         isSqliteCloudSyncEnabled,
         setSqliteCloudSyncEnabled,
         connectionMode,
@@ -94,6 +98,9 @@ export default function LocalServerConfigModal({
         setDatabaseType
     } = useLocalServerStore();
     const { features } = useConfig();
+    const { plan } = usePlan();
+    const hasCloudBackupPermission = !!plan?.features?.cloudBackup;
+    const isTauri = isTauriEnvironment();
     const [showSyncViewer, setShowSyncViewer] = useState(false);
     const [isSyncingIp, setIsSyncingIp] = useState(false);
     const [isPerformingFullSync, setIsPerformingFullSync] = useState(false);
@@ -162,12 +169,12 @@ export default function LocalServerConfigModal({
     const isLocalhost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
     useEffect(() => {
-        if (isOpen && features && !features.cloudBackup) {
+        if (isOpen && !hasCloudBackupPermission) {
             if (isSqliteCloudSyncEnabled) {
                 setSqliteCloudSyncEnabled(false);
             }
         }
-    }, [isOpen, features?.cloudBackup, isSqliteCloudSyncEnabled]);
+    }, [isOpen, hasCloudBackupPermission, isSqliteCloudSyncEnabled]);
 
     const handleRestoreFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files.length > 0) {
@@ -1705,10 +1712,10 @@ export default function LocalServerConfigModal({
 
                             {/* 1.5 Dedicated SQLite Embedded Mode */}
                             {!features.lockProtocolMode && features.sqliteProtocolAllowed !== false && (
-                                <div className={`p-3 rounded-2xl border transition-all ${isSqliteLocalEnabled ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
+                                <div className={`p-3 rounded-2xl border transition-all ${isSqliteLocalEnabled && !isTauriSqliteEnabled ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-3">
-                                            <div className={`size-8 rounded-xl flex items-center justify-center ${isSqliteLocalEnabled ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'}`}>
+                                            <div className={`size-8 rounded-xl flex items-center justify-center ${isSqliteLocalEnabled && !isTauriSqliteEnabled ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'}`}>
                                                 <Database size={16} />
                                             </div>
                                             <div>
@@ -1719,16 +1726,19 @@ export default function LocalServerConfigModal({
                                             </div>
                                         </div>
                                         <button
-                                            onClick={() => setSqliteLocalEnabled(!isSqliteLocalEnabled)}
-                                            className={`relative w-8 h-4 rounded-full transition-all cursor-pointer active:scale-95 ${isSqliteLocalEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                            onClick={() => {
+                                                setTauriSqliteEnabled(false);
+                                                setSqliteLocalEnabled(!isSqliteLocalEnabled);
+                                            }}
+                                            className={`relative w-8 h-4 rounded-full transition-all cursor-pointer active:scale-95 ${isSqliteLocalEnabled && !isTauriSqliteEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
                                         >
-                                            <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isSqliteLocalEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
+                                            <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isSqliteLocalEnabled && !isTauriSqliteEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
                                         </button>
                                     </div>
 
-                                    {isSqliteLocalEnabled && (
+                                    {isSqliteLocalEnabled && !isTauriSqliteEnabled && (
                                         <div className="mt-3 space-y-3 border-t border-border-subtle/50 pt-3 w-full">
-                                            {features?.cloudBackup && (
+                                            {hasCloudBackupPermission ? (
                                                 <div className="flex items-center justify-between">
                                                     <div>
                                                         <div className="flex items-center gap-1.5">
@@ -1742,6 +1752,13 @@ export default function LocalServerConfigModal({
                                                     >
                                                         <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isSqliteCloudSyncEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
                                                     </button>
+                                                </div>
+                                            ) : (
+                                                <div className="p-2.5 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-between text-[9px]">
+                                                    <span className="font-bold text-text-muted">Cloud Sync</span>
+                                                    <span className="px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 font-bold uppercase tracking-wider text-[8px] flex items-center gap-1">
+                                                        <Lock size={10} /> Disabled (Plan Permission Required)
+                                                    </span>
                                                 </div>
                                             )}
 
@@ -1784,6 +1801,93 @@ export default function LocalServerConfigModal({
                                             </button>
                                         </div>
                                       )}
+                                </div>
+                            )}
+
+                            {/* 1.6 Tauri SQLite Desktop Mode */}
+                            {!features.lockProtocolMode && (
+                                <div className={`p-3 rounded-2xl border transition-all ${isTauriSqliteEnabled ? 'bg-primary/5 border-primary/20' : 'bg-surface border-border-subtle'}`}>
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex items-center gap-3">
+                                            <div className={`size-8 rounded-xl flex items-center justify-center ${isTauriSqliteEnabled ? 'bg-primary text-black' : 'bg-surface-light text-text-muted'}`}>
+                                                <Monitor size={16} />
+                                            </div>
+                                            <div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <h4 className="text-xs font-black uppercase tracking-tight text-text-main">Tauri SQLite Protocol</h4>
+                                                    {isTauri && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-primary/20 text-primary text-[7px] font-black uppercase tracking-widest">
+                                                            Desktop Active
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <p className="text-[9px] font-medium text-text-muted">Desktop Native SQLite Engine (Offline First)</p>
+                                            </div>
+                                        </div>
+                                        <button
+                                            onClick={() => setTauriSqliteEnabled(!isTauriSqliteEnabled)}
+                                            className={`relative w-8 h-4 rounded-full transition-all cursor-pointer active:scale-95 ${isTauriSqliteEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                        >
+                                            <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isTauriSqliteEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
+                                        </button>
+                                    </div>
+
+                                    {isTauriSqliteEnabled && (
+                                        <div className="mt-3 space-y-3 border-t border-border-subtle/50 pt-3 w-full">
+                                            {hasCloudBackupPermission ? (
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span className="text-[10px] font-black uppercase text-text-main">Cloud Sync</span>
+                                                        </div>
+                                                        <p className="text-[8px] text-text-muted">Automatically push local records to Cloud</p>
+                                                    </div>
+                                                    <button
+                                                        onClick={() => setSqliteCloudSyncEnabled(!isSqliteCloudSyncEnabled)}
+                                                        className={`relative w-8 h-4 rounded-full transition-all cursor-pointer active:scale-95 ${isSqliteCloudSyncEnabled ? 'bg-primary' : 'bg-surface-light border border-border-subtle'}`}
+                                                    >
+                                                        <div className={`absolute top-[2px] transition-all size-3 rounded-full ${isSqliteCloudSyncEnabled ? 'left-[1.1rem] bg-black' : 'left-[2px] bg-text-muted'}`} />
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <div className="p-2.5 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-between text-[9px]">
+                                                    <span className="font-bold text-text-muted">Cloud Sync</span>
+                                                    <span className="px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 font-bold uppercase tracking-wider text-[8px] flex items-center gap-1">
+                                                        <Lock size={10} /> Disabled (Plan Permission Required)
+                                                    </span>
+                                                </div>
+                                            )}
+
+                                            <div className="grid grid-cols-2 gap-2 w-full">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowSqliteBackupOptions(true)}
+                                                    className="px-3 py-2 bg-primary/15 hover:bg-primary/25 border border-primary/20 text-primary text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
+                                                >
+                                                    <DatabaseBackup size={12} />
+                                                    Download / Share
+                                                </button>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() => restoreFileInputRef.current?.click()}
+                                                    className="px-3 py-2 bg-primary/15 hover:bg-primary/25 border border-primary/20 text-primary text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
+                                                >
+                                                    <DatabaseBackup size={12} className="rotate-180" />
+                                                    Restore (.db)
+                                                </button>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowClearDbConfirm(true)}
+                                                className="w-full mt-2 px-3 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-500 text-[10px] font-black uppercase rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.01] active:scale-[0.99]"
+                                            >
+                                                <Trash2 size={12} />
+                                                Clear Tauri SQLite DB
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             )}
 

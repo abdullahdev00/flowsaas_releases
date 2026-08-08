@@ -7,7 +7,7 @@ export default function ReloadPrompt() {
         needRefresh: [needRefresh, setNeedRefresh],
         updateServiceWorker,
     } = useRegisterSW({
-        onRegisterError(_error) {
+        onRegisterError(error) {
             console.error('SW registration error:', error);
         },
     });
