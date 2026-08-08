@@ -27,3 +27,9 @@ serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 tauri = { version = "2.11.3", features = [] }
 tauri-plugin-log = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+winapi = { version = "0.3", features = ["winspool", "minwindef", "wingdi"] }

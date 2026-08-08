@@ -99,8 +99,20 @@ export class PrintingService {
     try {
         let success = false;
 
-        // Route to Local Server if type is 'local'
-        if (job.printer.type === 'local') {
+        // Route to Tauri Native Service if running in Tauri desktop environment
+        const isTauri = (await import('../../utils/tauriUtils')).isTauriEnvironment();
+        if (isTauri) {
+            const { TauriPrinterService } = await import('./tauriPrinterService');
+            if (job.printer.type === 'network') {
+                const port = 9100; // Default ESC/POS thermal printer raw port
+                success = await TauriPrinterService.printNetwork(job.printer.address, port, job.data);
+            } else {
+                // USB / Local / Serial Windows spooler printer
+                const targetPrinter = job.printer.address || job.printer.name;
+                success = await TauriPrinterService.printRaw(targetPrinter, job.data);
+            }
+        } else if (job.printer.type === 'local') {
+            // Route to Local Server Node app if type is 'local'
             const { useLocalServerStore } = await import('../../store/useLocalServerStore');
             const localServerUrl = useLocalServerStore.getState().localServerUrl;
             

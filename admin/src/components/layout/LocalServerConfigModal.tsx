@@ -14,6 +14,7 @@ import LocalServerSyncModal from './LocalServerSyncModal';
 import DatabaseBackupModal from './DatabaseBackupModal';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { VideoIconButton } from '../common/VideoIconButton';
+import { UpdateCheckModal } from './UpdateCheckModal';
 
 
 // Global utility: Kill ALL active camera tracks in the browser
@@ -165,6 +166,7 @@ export default function LocalServerConfigModal({
     const [showSqliteBackupOptions, setShowSqliteBackupOptions] = useState(false);
     const [showClearDbConfirm, setShowClearDbConfirm] = useState(false);
     const [isClearingDb, setIsClearingDb] = useState(false);
+    const [showSoftwareUpdateModal, setShowSoftwareUpdateModal] = useState(false);
 
     const isLocalhost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
@@ -2571,6 +2573,12 @@ export default function LocalServerConfigModal({
             <DatabaseBackupModal
                 isOpen={showSqliteBackupOptions}
                 onClose={() => setShowSqliteBackupOptions(false)}
+            />
+
+            {/* Software Auto-Updater Modal */}
+            <UpdateCheckModal
+                isOpen={showSoftwareUpdateModal}
+                onClose={() => setShowSoftwareUpdateModal(false)}
             />
         </div>
     );

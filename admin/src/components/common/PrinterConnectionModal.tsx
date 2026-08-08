@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Smartphone, Usb, CheckCircle2, Volume2, VolumeX, Zap, ZapOff, Plus, Trash2, Wifi } from 'lucide-react';
 import { connectSerial, connectUSB, isPrinterActive } from '../../utils/printer';
 import { useConfig } from '../../context/ConfigContext';
+import { isTauriEnvironment } from '../../utils/tauriUtils';
 
 export interface TerminalPrinter {
     id: string;
@@ -53,13 +54,25 @@ export const PrinterConnectionModal: React.FC<PrinterConnectionModalProps> = ({
                 }
             } catch (e) { }
 
-            // Fetch USB printers from Local Server
-            fetch('http://localhost:3001/printers/usb')
-                .then(res => res.json())
-                .then(data => {
-                    if (data.success) setAvailableUsbPrinters(data.printers);
-                })
-                .catch(() => console.warn('Could not fetch USB printers (Ensure Local Server is running)'));
+            // Fetch USB printers from Local Server or Tauri Native API
+            if (isTauriEnvironment()) {
+                import('../../services/printing/tauriPrinterService').then(({ TauriPrinterService }) => {
+                    TauriPrinterService.getPrinters().then(printers => {
+                        setAvailableUsbPrinters(printers.map(p => ({
+                            name: p.name + (p.is_default ? ' (Default)' : ''),
+                            vid: p.name,
+                            pid: 'spooler'
+                        })));
+                    });
+                });
+            } else {
+                fetch('http://localhost:3001/printers/usb')
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success) setAvailableUsbPrinters(data.printers);
+                    })
+                    .catch(() => console.warn('Could not fetch USB printers (Ensure Local Server is running)'));
+            }
         }
     }, [isOpen]);
 
