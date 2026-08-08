@@ -25,6 +25,12 @@ export const GLOBAL_SHORTCUTS: Record<string, ShortcutConfig[]> = {
         { key: 'm', description: 'Focus Phone Number', category: 'Ordering', alt: true },
         { key: 'd', description: 'Focus Delivery Address', category: 'Ordering', alt: true },
         { key: 'e', description: 'Edit Last Order', category: 'Ordering', alt: true },
+        { key: 'c', description: 'Focus Cart List', category: 'Navigation', alt: true },
+        { key: 'o', description: 'Focus Settlement Options', category: 'Navigation', alt: true },
+        { key: 'p', description: 'Cycle Payment Method', category: 'Ordering', alt: true },
+        { key: 'y', description: 'Toggle Paid Status', category: 'Ordering', alt: true },
+        { key: 'i', description: 'Split Settlement / Modal', category: 'Ordering', alt: true },
+        { key: 'j', description: 'Open Charge Adjustments', category: 'Ordering', alt: true },
     ],
     'Orders': [
         { key: 'ArrowUp', description: 'Navigate Up', category: 'Navigation' },

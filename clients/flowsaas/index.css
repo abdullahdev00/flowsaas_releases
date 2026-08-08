@@ -1,0 +1,187 @@
+@import "tailwindcss";
+
+:root {
+  
+  /* 1. Main Brand Colors (Restaurant Specific) */
+  --primary: #D4AF37;          /* Premium Golden */
+  --primary-light: #edc967;    /* Lighter Golden for Hover */
+  --accent: #D4AF37;           /* Secondary Accents */
+
+  /* 2. Text Colors (High Contrast for Dark Theme) */
+  --text-main: #FFFFFF;        /* Pure White Headings */
+  --text-body: #d4d4d4;        /* Light Gray Content Text */
+  --text-muted: #a3a3a3;       /* Muted Secondary Text */
+  --text-on-primary: #000000;  /* Black text on Golden buttons */
+
+  /* 3. Backgrounds & Surfaces (Premium Dark Mode) */
+  --dark: #0A0A0A;             /* Deep Black Background */
+  --darker: #050505;           /* Even Darker Surface */
+  --surface: #121212;          /* Slate-Black Cards */
+  --surface-light: #1a1a1a;    /* Interaction Highlights */
+  
+  /* 4. Functional Colors */
+  --success: #10b981;        
+  --danger: #ef4444;         
+  --warning: #f59e0b;        
+  
+  /* 5. UI Constants */
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+  --font-display: "Plus Jakarta Sans", sans-serif;
+
+  /* 6. Skeleton Loading Colors */
+  --skeleton: #2a2a2a;
+  --skeleton-highlight: #353535;
+}
+
+@theme {
+  --color-primary: var(--primary);
+  --color-primary-light: var(--primary-light);
+  --color-dark: var(--dark);
+  --color-darker: var(--darker);
+  --color-surface: var(--surface);
+  --color-surface-light: var(--surface-light);
+  --color-accent: var(--accent);
+  --color-success: var(--success);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  
+  /* Text Mappings */
+  --color-main: var(--text-main);
+  --color-body: var(--text-body);
+  --color-muted: var(--text-muted);
+  --color-text-main: var(--text-main);
+  --color-text-body: var(--text-body);
+  --color-text-muted: var(--text-muted);
+  
+  --font-display: var(--font-display);
+  
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+
+  /* Skeleton Mappings */
+  --color-skeleton: var(--skeleton);
+  --color-skeleton-highlight: var(--skeleton-highlight);
+
+  /* Animations */
+  --animate-skeleton-pulse: skeleton-pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-shimmer: skeleton-shimmer 2s linear infinite;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-display);
+    background-color: var(--dark);
+    color: var(--text-body);
+    -webkit-font-smoothing: antialiased;
+  }
+  
+  /* Selection colors need specific handling or utility classes, 
+     but applying via base layer for general usage */
+  ::selection {
+    background-color: var(--primary);
+    color: white;
+  }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+    width: 8px;
+}
+::-webkit-scrollbar-track {
+    background: var(--darker);
+}
+::-webkit-scrollbar-thumb {
+    background: var(--text-muted);
+    border-radius: 4px;
+    border: 2px solid var(--darker);
+}
+::-webkit-scrollbar-thumb:hover {
+    background: var(--primary);
+}
+
+.material-symbols-outlined {
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
+@keyframes pop {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+    100% { transform: scale(1); }
+}
+
+@keyframes success-check {
+    0% { transform: scale(0) rotate(-45deg); opacity: 0; }
+    70% { transform: scale(1.2) rotate(0deg); opacity: 1; }
+    100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes float-up {
+    0% { transform: translateY(0); opacity: 1; }
+    100% { transform: translateY(-20px); opacity: 0; }
+}
+
+.animate-pop {
+    animation: pop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.animate-success-check {
+    animation: success-check 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+.animate-float-up {
+    animation: float-up 0.8s ease-out forwards;
+}
+
+.btn-success-shimmer {
+    position: relative;
+    overflow: hidden;
+}
+
+.btn-success-shimmer::after {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -50%;
+    width: 200%;
+    height: 200%;
+    background: linear-gradient(
+        45deg,
+        transparent,
+        rgba(255, 255, 255, 0.2),
+        transparent
+    );
+    transform: rotate(45deg);
+    transition: 0.5s;
+    animation: shimmer 2s infinite;
+}
+
+@keyframes shimmer {
+    0% { transform: translateX(-100%) rotate(45deg); }
+    100% { transform: translateX(100%) rotate(45deg); }
+}
+
+@keyframes skeleton-pulse {
+    0%, 100% { opacity: 1; background-color: var(--skeleton); }
+    50% { opacity: 0.7; background-color: var(--skeleton-highlight); }
+}
+
+@keyframes skeleton-shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+}
+
+.animate-skeleton {
+    animation: skeleton-pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.shimmer {
+    background: linear-gradient(
+        90deg,
+        var(--skeleton) 25%,
+        var(--skeleton-highlight) 50%,
+        var(--skeleton) 75%
+    );
+    background-size: 200% 100%;
+    animation: skeleton-shimmer 2s infinite linear !important;
+}

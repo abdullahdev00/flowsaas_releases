@@ -65,10 +65,10 @@ export default function Footer() {
                         <div className="flex items-center">
                             {/* Optimized for 600x200 Horizontal WebP Logo */}
                             <img
-                                src="/logo.webp"
+                                src={branding?.logoUrl || "/logo.jpeg"}
                                 alt="Brand Logo"
                                 className="h-16 md:h-20 w-auto object-contain shrink-0 border-0 ring-0 shadow-none outline-none p-0 m-0"
-                                onError={(e) => (e.currentTarget.src = "/pwa-192x192.webp")}
+                                onError={(e) => (e.currentTarget.src = "/logo.jpeg")}
                             />
                         </div>
                         <p className="text-muted text-base leading-relaxed max-w-xs">

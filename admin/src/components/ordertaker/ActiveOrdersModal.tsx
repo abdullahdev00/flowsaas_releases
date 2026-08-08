@@ -20,7 +20,8 @@ import {
 import { useConfig } from '../../context/ConfigContext';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 import { useAuth } from '../../context/AuthContext';
-import OrderPreviewModal from './OrderPreviewModal';
+import OrderDetailsModal from '../orders/OrderDetailsModal';
+import { usePlan } from '../../context/PlanContext';
 
 interface ActiveOrdersModalProps {
     orders: any[];
@@ -38,6 +39,8 @@ interface ActiveOrdersModalProps {
 
 const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit, onPrint, config, onUpdateConfig, canEditOrder }) => {
     const { role, deliveryMethodAccess } = useAuth();
+    const { plan } = usePlan();
+    const isRestaurant = !plan?.businessType || plan?.businessType.toLowerCase() === 'restaurant';
     const { pulseHours, setPulseHours, currentResetTimestamp } = useOrderStore();
     const isSuperAdmin = role === 'superadmin';
 
@@ -51,6 +54,24 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [selectedOrderDetail, setSelectedOrderDetail] = useState<any | null>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
+
+    // Printing Animation and Selection States
+    const [printingState, setPrintingState] = useState<Record<string, 'loading' | 'success' | null>>({});
+    const [openPrintMenuId, setOpenPrintMenuId] = useState<string | null>(null);
+
+    const handlePrintClick = (order: any, type: 'customer' | 'kot' | 'all') => {
+        setOpenPrintMenuId(null);
+        setPrintingState(prev => ({ ...prev, [order.id]: 'loading' }));
+        
+        onPrint(order, type);
+        
+        setTimeout(() => {
+            setPrintingState(prev => ({ ...prev, [order.id]: 'success' }));
+            setTimeout(() => {
+                setPrintingState(prev => ({ ...prev, [order.id]: null }));
+            }, 1200);
+        }, 800);
+    };
 
     const { isListening, isSupported, startListening, stopListening } = useSpeechToText(
         (transcript, isFinal) => {
@@ -172,7 +193,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                 }
             } else if (ctrl && key === 'k') {
                 const selected = filteredOrders[selectedIndex];
-                if (selected) {
+                if (selected && isRestaurant) {
                     e.preventDefault();
                     onPrint(selected, 'kot');
                 }
@@ -189,7 +210,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
             } else if (key === 'escape') {
                 if (searchQuery) {
                     setSearchQuery('');
-                } else {
+                } else if (!selectedOrderDetail) {
                     onClose();
                 }
             }
@@ -197,7 +218,7 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [filteredOrders, selectedIndex, isFilterOpen, searchQuery, onClose, onEdit, onPrint]);
+    }, [filteredOrders, selectedIndex, isFilterOpen, searchQuery, onClose, onEdit, onPrint, selectedOrderDetail]);
 
     const filterTabs = [
         { id: 'all' as const, label: 'All', icon: LayoutGrid },
@@ -549,13 +570,69 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                                         </div>
                                         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                                             {config.showActiveOrdersPrint !== false && (
-                                                <button
-                                                    onClick={(e) => { e.stopPropagation(); onPrint(order, 'customer'); }}
-                                                    className={`size-8 sm:size-10 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center transition-all cursor-pointer ${index === selectedIndex ? 'border-primary/30 text-primary' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'}`}
-                                                    title="Print Receipt (Ctrl+P)"
-                                                >
-                                                    <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                                                </button>
+                                                <div className="relative">
+                                                    <button
+                                                        onClick={(e) => { 
+                                                            e.stopPropagation(); 
+                                                            setOpenPrintMenuId(openPrintMenuId === order.id ? null : order.id); 
+                                                        }}
+                                                        className={`size-8 sm:size-10 rounded-xl bg-surface-light border border-border-subtle flex items-center justify-center transition-all cursor-pointer ${
+                                                            index === selectedIndex ? 'border-primary/30 text-primary' : 'text-text-muted hover:text-text-main hover:bg-surface-lighter'
+                                                        } ${printingState[order.id] ? 'scale-95' : ''}`}
+                                                        title="Print Options"
+                                                        disabled={!!printingState[order.id]}
+                                                    >
+                                                        {printingState[order.id] === 'loading' ? (
+                                                            <div className="animate-spin text-primary">
+                                                                <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                                                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" />
+                                                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                                                                </svg>
+                                                            </div>
+                                                        ) : printingState[order.id] === 'success' ? (
+                                                            <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-500 animate-in zoom-in-50 duration-200" />
+                                                        ) : (
+                                                            <Printer className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                                                        )}
+                                                    </button>
+                                                    
+                                                    {openPrintMenuId === order.id && (
+                                                        <>
+                                                            <div 
+                                                                className="fixed inset-0 z-40" 
+                                                                onClick={(e) => { e.stopPropagation(); setOpenPrintMenuId(null); }}
+                                                            />
+                                                            <div className="absolute right-full mr-2.5 top-1/2 -translate-y-1/2 z-50 bg-surface border border-border-subtle shadow-[0_10px_25px_-5px_rgba(0,0,0,0.5)] rounded-2xl p-1.5 flex flex-col gap-0.5 min-w-[140px] animate-in slide-in-from-right-2 fade-in duration-150">
+                                                                <button
+                                                                    onClick={(e) => { e.stopPropagation(); handlePrintClick(order, 'customer'); }}
+                                                                    className="w-full text-left py-2 px-3 rounded-xl text-[9px] font-black uppercase tracking-wider hover:bg-primary hover:text-black hover:border-transparent transition-all flex items-center gap-2 cursor-pointer text-text-main hover:shadow-[0_2px_8px_rgba(var(--primary-rgb),0.2)]"
+                                                                >
+                                                                    <Printer size={12} />
+                                                                    <span>Receipt</span>
+                                                                </button>
+                                                                {isRestaurant && (
+                                                                    <>
+                                                                        <button
+                                                                            onClick={(e) => { e.stopPropagation(); handlePrintClick(order, 'kot'); }}
+                                                                            className="w-full text-left py-2 px-3 rounded-xl text-[9px] font-black uppercase tracking-wider hover:bg-primary hover:text-black hover:border-transparent transition-all flex items-center gap-2 cursor-pointer text-text-main hover:shadow-[0_2px_8px_rgba(var(--primary-rgb),0.2)]"
+                                                                        >
+                                                                            <Utensils size={12} />
+                                                                            <span>Kitchen KOT</span>
+                                                                        </button>
+                                                                        <div className="h-px bg-border-subtle my-0.5" />
+                                                                        <button
+                                                                            onClick={(e) => { e.stopPropagation(); handlePrintClick(order, 'all'); }}
+                                                                            className="w-full text-left py-2 px-3 rounded-xl text-[9px] font-black uppercase tracking-wider hover:bg-primary hover:text-black hover:border-transparent transition-all flex items-center gap-2 cursor-pointer text-text-main hover:shadow-[0_2px_8px_rgba(var(--primary-rgb),0.2)]"
+                                                                        >
+                                                                            <LayoutGrid size={12} />
+                                                                            <span>Print Both</span>
+                                                                        </button>
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                        </>
+                                                    )}
+                                                </div>
                                             )}
                                             {canEditOrder && (
                                                 <button
@@ -581,9 +658,9 @@ const ActiveOrdersModal: FC<ActiveOrdersModalProps> = ({ orders, onClose, onEdit
                 </div>
             </div>
 
-            {/* Order Preview Overlay */}
+            {/* Order Details Overlay */}
             {selectedOrderDetail && (
-                <OrderPreviewModal
+                <OrderDetailsModal
                     order={selectedOrderDetail}
                     onClose={() => setSelectedOrderDetail(null)}
                 />

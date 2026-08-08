@@ -9,12 +9,14 @@ import { useConfig } from '../context/ConfigContext';
 import { useOrderStore } from '../store/useOrderStore';
 import { useMenuStore } from '../store/useMenuStore';
 import { useAuth } from '../context/AuthContext';
+import { useLocalServerStore } from '../store/useLocalServerStore';
 
 export default function Dashboard() {
     // 🌍 Shared Stores integration
     const { orders: storeOrders, loading: storeOrdersLoading, sync: syncOrders, unsync: unsyncOrders, pulseHours, setPulseHours } = useOrderStore();
     const { products, deals, loading: menuLoading, sync: syncMenu, unsync: syncUnsyncMenu } = useMenuStore();
     const { user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId } = useAuth();
+    const { isMongoLocalEnabled, mongoIp, isMongoOnline, localServerIp } = useLocalServerStore();
 
     // 📊 Local Stats
     const [yesterdayStats, setYesterdayStats] = useState<any>(null);
@@ -44,17 +46,40 @@ export default function Dashboard() {
         const vaultKey = dateToId(startOfYesterday);
         const effectiveVaultId = activeBranchId && activeBranchId !== 'all' ? `${vaultKey}_${activeBranchId}` : vaultKey;
 
-        const unsubscribeVault = onSnapshot(doc(db, 'analytics_vault', effectiveVaultId), (docSnap) => {
-            if (docSnap.exists()) setYesterdayStats(docSnap.data());
-            else setYesterdayStats(null); // Reset if no snapshot for this branch
-        });
+        let unsubscribeVault = () => {};
+
+        if (isMongoLocalEnabled && isMongoOnline) {
+            const fetchLocalVault = async () => {
+                try {
+                    const ip = mongoIp || localServerIp || '127.0.0.1';
+                    const res = await fetch(`http://${ip}:3001/api/analytics_vault/${effectiveVaultId}`);
+                    if (res.ok) {
+                        const result = await res.json();
+                        setYesterdayStats(result.data || null);
+                    } else {
+                        setYesterdayStats(null);
+                    }
+                } catch (e) {
+                    console.error("Local yesterday stats fetch failed:", e);
+                    setYesterdayStats(null);
+                }
+            };
+            fetchLocalVault();
+            const interval = setInterval(fetchLocalVault, 15000);
+            unsubscribeVault = () => clearInterval(interval);
+        } else {
+            unsubscribeVault = onSnapshot(doc(db, 'analytics_vault', effectiveVaultId), (docSnap) => {
+                if (docSnap.exists()) setYesterdayStats(docSnap.data());
+                else setYesterdayStats(null); // Reset if no snapshot for this branch
+            });
+        }
 
         return () => {
             unsyncOrders('dashboard');
             syncUnsyncMenu('dashboard');
             unsubscribeVault();
         };
-    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, pulseHours, activeBranchId, settings?.businessDate]);
+    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, pulseHours, activeBranchId, settings?.businessDate, isMongoLocalEnabled, isMongoOnline, mongoIp, localServerIp]);
 
     // Computed: Recent Orders (No extra query)
     const recentOrders = useMemo(() => storeOrders.slice(0, 5), [storeOrders]);

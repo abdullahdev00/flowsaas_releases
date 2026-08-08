@@ -105,11 +105,17 @@ const OrderPreviewModal: FC<OrderPreviewModalProps> = ({ order, onClose }) => {
                                     {/* Static Deal Items */}
                                     {item.category === 'deals' && item.items && item.items.length > 0 && (
                                         <div className="mt-2 space-y-1 pl-3 border-l-2 border-border-subtle/30">
-                                            {item.items.map((sub: any, sIdx: number) => (
-                                                <p key={sIdx} className="text-[9px] font-bold text-text-muted uppercase tracking-wider italic">
-                                                    + {sub.productTitle} (x{sub.quantity})
-                                                </p>
-                                            ))}
+                                            {item.items
+                                                .filter((sub: any, idx: number) => {
+                                                    if (sub.selectionType === 'category' || sub.isFlavorDynamic) return false;
+                                                    return !item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === idx);
+                                                })
+                                                .map((sub: any, sIdx: number) => (
+                                                    <p key={sIdx} className="text-[9px] font-bold text-text-muted uppercase tracking-wider italic">
+                                                        + {sub.productTitle} (x{sub.quantity})
+                                                    </p>
+                                                ))
+                                            }
                                         </div>
                                     )}
 

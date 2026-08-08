@@ -78,5 +78,22 @@ export interface Branch {
     isLocalFirst?: boolean;
     autoDiscover?: boolean;
     businessDate?: string;
-    deliveryPartners?: string[];
+    businessDateMode?: 'manual' | 'auto';
+    businessDateResetTime?: string;
+    features?: {
+        loyaltyPoints?: boolean;
+        inventoryManagement?: boolean;
+        menuGridMode?: boolean;
+        promoSystems?: boolean;
+        vipProtocol?: boolean;
+        orderCutoff?: boolean;
+        marketplace?: boolean;
+        callerIdDetection?: boolean;
+        lockProtocolMode?: boolean;
+        mongoProtocolAllowed?: boolean;
+        sqliteProtocolAllowed?: boolean;
+        sqliteServerProtocolAllowed?: boolean;
+        electronBridgeAllowed?: boolean;
+        printBridgeAllowed?: boolean;
+    };
 }

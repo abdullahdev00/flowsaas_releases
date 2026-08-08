@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
 import Sidebar from './Sidebar';
 import Header from './Header';
-import Footer from './Footer';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useTheme } from '../../context/ThemeContext';
 import { ShortcutsHelpModal } from '../ordertaker/ShortcutsHelpModal';
 import LocalServerWatcher from './LocalServerWatcher';
+import CallerIdOverlay from './CallerIdOverlay';
+import { usePlan } from '../../context/PlanContext';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const [isCollapsed, setIsCollapsed] = useState(true);
     const [isMobileOpen, setIsMobileOpen] = useState(false);
     const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
     const { toggleTheme } = useTheme();
+    const { plan } = usePlan();
 
     useKeyboardShortcuts({
         'alt+b': () => setIsCollapsed(!isCollapsed),
@@ -41,8 +43,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             )}
 
             {/* Main Content Area */}
-            <div className={`flex-1 flex flex-col min-h-screen transition-all duration-300 print-reset ${isCollapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
-                {/* Header Component */}
+            <div className={`flex-1 min-w-0 flex flex-col min-h-screen transition-all duration-300 print-reset ${isCollapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
                 <div className="no-print sticky top-0 z-50">
                     <Header
                         onMenuClick={() => setIsMobileOpen(true)}
@@ -51,17 +52,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 </div>
 
                 {/* Content */}
-                <main className="flex-1 p-2 sm:p-4 md:p-8 lg:p-10 max-w-full w-full mx-auto overflow-x-hidden box-border">
+                <main className="flex-1 min-w-0 p-2 sm:p-4 md:p-8 lg:p-10 max-w-full w-full mx-auto overflow-x-hidden box-border">
                     {children}
                 </main>
-
-                {/* Footer Component */}
-                <div className="no-print">
-                    <Footer />
-                </div>
             </div>
             <ShortcutsHelpModal isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
             <LocalServerWatcher />
+            {plan?.features?.callerIdDetection && <CallerIdOverlay />}
         </div>
     );
 }

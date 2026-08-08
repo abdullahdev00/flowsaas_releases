@@ -114,7 +114,7 @@ export default function DealCard({ deal, variant = 'list' }: DealCardProps) {
                 
                 <div className="min-w-0 pr-4">
                     <div className="flex items-center gap-2">
-                         <h3 className="text-[10px] md:text-sm font-bold text-white uppercase italic truncate group-hover:text-primary transition-colors">{title}</h3>
+                         <h3 className="text-[10px] md:text-sm font-bold text-main uppercase italic truncate group-hover:text-primary transition-colors">{title}</h3>
                          <span className="text-[6px] font-black bg-primary text-black px-1 rounded uppercase tracking-tighter">DEAL</span>
                     </div>
                     <p className="hidden md:block text-[9px] text-muted italic opacity-40 truncate">{items?.map(i => i.productTitle || i.categoryName).join(', ')}</p>
@@ -135,10 +135,10 @@ export default function DealCard({ deal, variant = 'list' }: DealCardProps) {
                     <button
                         disabled={isAdded || isStoreClosed || isInvalidMethod}
                         onClick={handleAddToCart}
-                        className={`size-8 md:size-10 rounded-lg flex items-center justify-center transition-all ${
+                        className={`size-8 md:size-10 rounded-lg flex items-center justify-center border transition-all ${
                             !isStoreClosed && !isInvalidMethod
-                            ? isAdded ? 'bg-primary text-black' : 'bg-white/5 text-white hover:bg-primary hover:text-black hover:scale-105'
-                            : 'bg-white/5 text-muted/30 cursor-not-allowed'
+                            ? isAdded ? 'bg-primary text-black border-primary' : 'bg-surface-light text-main border-main/10 hover:bg-primary hover:text-black hover:scale-105'
+                            : 'bg-surface-light text-muted/30 border-main/10 cursor-not-allowed'
                         }`}
                     >
                         {isAdded ? <CheckCircle size={14} strokeWidth={3} /> : <Zap size={14} className="fill-current" />}
@@ -217,7 +217,7 @@ export default function DealCard({ deal, variant = 'list' }: DealCardProps) {
                                 SIGNATURE BUNDLE
                             </span>
                         </div>
-                        <h3 className={`${isGrid ? 'text-xs md:text-sm' : 'text-sm md:text-2xl'} font-black text-white group-hover:text-primary transition-colors truncate uppercase tracking-tight italic`}>
+                        <h3 className={`${isGrid ? 'text-xs md:text-sm' : 'text-sm md:text-2xl'} font-black text-main group-hover:text-primary transition-colors truncate uppercase tracking-tight italic`}>
                             {title}
                         </h3>
                         {!isGrid && (
@@ -246,7 +246,7 @@ export default function DealCard({ deal, variant = 'list' }: DealCardProps) {
                         {items?.slice(0, 3).map((item, idx) => (
                             <div key={idx} className="flex items-center gap-2 p-1 px-3 bg-white/[0.03] border border-white/5 rounded-full">
                                 <span className="text-[7px] font-black text-primary italic">x{item.quantity}</span>
-                                <span className="text-[7px] font-black text-white uppercase tracking-wider italic">
+                                <span className="text-[7px] font-black text-main uppercase tracking-wider italic">
                                     {item.productTitle || item.categoryName}
                                 </span>
                             </div>
@@ -260,8 +260,8 @@ export default function DealCard({ deal, variant = 'list' }: DealCardProps) {
                         disabled={isAdded || isStoreClosed || isInvalidMethod}
                         className={`flex-1 font-black uppercase tracking-[0.25em] text-[8px] transition-all duration-300 flex items-center justify-center gap-2 overflow-hidden relative italic ${
                             !isStoreClosed && !isInvalidMethod
-                            ? isAdded ? 'bg-primary text-black' : 'bg-white/5 text-white border border-white/5 hover:bg-primary hover:text-black hover:scale-[1.02]'
-                            : 'bg-white/5 text-muted/30 border border-white/5 cursor-not-allowed'
+                            ? isAdded ? 'bg-primary text-black' : 'bg-surface-light text-main border border-main/10 hover:bg-primary hover:text-black hover:scale-[1.02]'
+                            : 'bg-surface-light text-muted/30 border-main/10 cursor-not-allowed'
                         } ${isGrid ? 'h-9 rounded-xl' : 'h-10 md:h-12 md:max-w-[200px] rounded-xl md:rounded-2xl'}`}
                     >
                         {isStoreClosed ? (

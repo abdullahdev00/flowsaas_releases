@@ -28,7 +28,7 @@ export default function ShiftManagement({ externalShifts, onRefresh }: ShiftMana
     const [editingShift, setEditingShift] = useState<Shift | null>(null);
     const [isSaving, setIsSaving] = useState(false);
 
-    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
+    const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
     const { businessId, isFirebaseLegacy } = useAuth();
 
     const fetchLocalShifts = async () => {
@@ -46,10 +46,35 @@ export default function ShiftManagement({ externalShifts, onRefresh }: ShiftMana
         }
     };
 
+    const fetchSqliteShifts = async () => {
+        try {
+            const { sqliteService } = await import('../../services/sqliteService');
+            await sqliteService.initialize();
+
+            const rows = await sqliteService.query('SELECT data FROM shifts');
+            const data = rows.map(r => JSON.parse(r.data)) as Shift[];
+            const filteredList = data.filter(shift => {
+                if (isFirebaseLegacy) return true;
+                if (!businessId) return true;
+                return !shift.businessId || shift.businessId === businessId;
+            });
+            filteredList.sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+            setInternalShifts(prev => JSON.stringify(prev) === JSON.stringify(filteredList) ? prev : filteredList);
+            setLoading(false);
+        } catch (error) {
+            console.error("Error fetching SQLite shifts:", error);
+        }
+    };
+
     useEffect(() => {
         if (externalShifts) {
             setLoading(false);
             return;
+        }
+        if (isSqliteLocalEnabled) {
+            fetchSqliteShifts();
+            const interval = setInterval(fetchSqliteShifts, 5000);
+            return () => clearInterval(interval);
         }
         if (isMongoLocalEnabled) {
             fetchLocalShifts();
@@ -70,17 +95,31 @@ export default function ShiftManagement({ externalShifts, onRefresh }: ShiftMana
                     return !shift.businessId || shift.businessId === businessId;
                 });
 
-                setInternalShifts(filteredList);
+                setInternalShifts(prev => JSON.stringify(prev) === JSON.stringify(filteredList) ? prev : filteredList);
                 setLoading(false);
             });
             return () => unsubscribe();
         }
-    }, [isMongoLocalEnabled, localServerUrl, businessId, isFirebaseLegacy, externalShifts]);
+    }, [isMongoLocalEnabled, localServerUrl, businessId, isFirebaseLegacy, externalShifts, isSqliteLocalEnabled]);
 
     const handleDelete = async (id: string) => {
         if (confirm("Are you sure you want to delete this shift?")) {
             try {
-                if (isMongoLocalEnabled) {
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+                    await sqliteService.run('DELETE FROM shifts WHERE id = ?', [id]);
+                    
+                    if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                        try {
+                            await deleteDoc(doc(db, 'shifts', id));
+                        } catch (fbErr) {
+                            console.error('[Shift Delete Sync] Firestore delete failed:', fbErr);
+                        }
+                    }
+                    if (onRefresh) onRefresh();
+                    else setInternalShifts(shifts.filter(s => s.id !== id));
+                } else if (isMongoLocalEnabled) {
                     await fetch(`${localServerUrl}/api/shifts/${id}`, { method: 'DELETE' });
                     if (onRefresh) onRefresh();
                     else setInternalShifts(shifts.filter(s => s.id !== id));
@@ -98,9 +137,37 @@ export default function ShiftManagement({ externalShifts, onRefresh }: ShiftMana
         setIsSaving(true);
         try {
             const id = editingShift?.id || `shift_${Date.now()}`;
-            const finalData = { ...shiftData, id };
+            const finalData = { ...shiftData, id, ...(businessId ? { businessId } : {}) };
             
-            if (isMongoLocalEnabled) {
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+                
+                let syncStatus = 'pending';
+                if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                    try {
+                        await setDoc(doc(db, 'shifts', id), finalData);
+                        syncStatus = 'synced';
+                    } catch (fbErr) {
+                        console.error('[Shift Save Sync] Firestore set failed:', fbErr);
+                    }
+                }
+                
+                await sqliteService.run(
+                    'INSERT INTO shifts (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [id, JSON.stringify(finalData), new Date().toISOString(), syncStatus]
+                );
+                
+                if (onRefresh) {
+                    onRefresh();
+                } else {
+                    if (editingShift) {
+                        setInternalShifts(prev => prev.map(s => s.id === id ? finalData : s));
+                    } else {
+                        setInternalShifts(prev => [...prev, finalData].sort((a, b) => a.startTime.localeCompare(b.startTime)));
+                    }
+                }
+            } else if (isMongoLocalEnabled) {
                 const method = editingShift ? 'PUT' : 'POST';
                 const url = editingShift ? `${localServerUrl}/api/shifts/${id}` : `${localServerUrl}/api/shifts`;
                 
@@ -123,10 +190,7 @@ export default function ShiftManagement({ externalShifts, onRefresh }: ShiftMana
                     }
                 }
             } else {
-                await setDoc(doc(db, 'shifts', id), {
-                    ...finalData,
-                    ...(businessId ? { businessId } : {})
-                });
+                await setDoc(doc(db, 'shifts', id), finalData);
             }
             setIsModalOpen(false);
             setEditingShift(null);

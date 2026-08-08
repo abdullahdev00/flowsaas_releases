@@ -1,30 +1,34 @@
 const admin = require('firebase-admin');
-const Order = require('./models/Order');
-const Inventory = require('./models/Inventory');
-const InventoryHistory = require('./models/InventoryHistory');
-const DeletionLog = require('./models/DeletionLog');
-const Product = require('./models/Product');
-const Category = require('./models/Category');
-const Deal = require('./models/Deal');
-const Table = require('./models/Table');
-const Expense = require('./models/Expense');
-const Supplier = require('./models/Supplier');
-const SupplierTransaction = require('./models/SupplierTransaction');
-const Admin = require('./models/Admin');
-const StaffAttendance = require('./models/StaffAttendance');
-const FinanceAccount = require('./models/FinanceAccount');
-const FinanceTransaction = require('./models/FinanceTransaction');
-const Shift = require('./models/Shift');
-const ReceiptSetting = require('./models/ReceiptSetting');
-const Branch = require('./models/Branch');
-const Counter = require('./models/Counter');
-const Coupon = require('./models/Coupon');
-const KitchenSection = require('./models/KitchenSection');
-const ClientConfig = require('./models/ClientConfig');
-const RestaurantSetting = require('./models/RestaurantSetting');
-const SecurityConfig = require('./models/SecurityConfig');
-const LedgerSettlement = require('./models/LedgerSettlement');
-const WalletLog = require('./models/WalletLog');
+const { getModel } = require('./utils/dbAdapter');
+
+const Order = getModel('Order');
+const Inventory = getModel('Inventory');
+const InventoryHistory = getModel('InventoryHistory');
+const DeletionLog = getModel('DeletionLog');
+const Product = getModel('Product');
+const Category = getModel('Category');
+const Deal = getModel('Deal');
+const Table = getModel('Table');
+const Expense = getModel('Expense');
+const Supplier = getModel('Supplier');
+const SupplierTransaction = getModel('SupplierTransaction');
+const Admin = getModel('Admin');
+const StaffAttendance = getModel('StaffAttendance');
+const FinanceAccount = getModel('FinanceAccount');
+const FinanceTransaction = getModel('FinanceTransaction');
+const Shift = getModel('Shift');
+const ReceiptSetting = getModel('ReceiptSetting');
+const Branch = getModel('Branch');
+const Counter = getModel('Counter');
+const Coupon = getModel('Coupon');
+const KitchenSection = getModel('KitchenSection');
+const ClientConfig = getModel('ClientConfig');
+const RestaurantSetting = getModel('RestaurantSetting');
+const SecurityConfig = getModel('SecurityConfig');
+const LedgerSettlement = getModel('LedgerSettlement');
+const WalletLog = getModel('WalletLog');
+const AnalyticsVault = getModel('AnalyticsVault');
+const Company = getModel('Company');
 const fs = require('fs');
 const path = require('path');
 
@@ -194,6 +198,33 @@ const syncCategoriesToCloud = async () => {
     }
   } catch (error) {
     console.error('❌ Category Sync Error:', error.message);
+  }
+};
+
+const syncCompaniesToCloud = async () => {
+  if (!syncEnabled) return;
+
+  try {
+    const unsyncedCompanies = await Company.find({ isSynced: false }).limit(10);
+    for (const company of unsyncedCompanies) {
+      const companyData = company.toObject();
+      const id = companyData.id;
+      
+      delete companyData._id;
+      delete companyData.__v;
+      delete companyData.isSynced;
+
+      await db.collection('companies').doc(id).set({
+        ...companyData,
+        syncedAt: admin.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+
+      company.isSynced = true;
+      await company.save();
+      console.log(`✅ Synced Company: ${companyData.name || id}`);
+    }
+  } catch (error) {
+    console.error('❌ Company Sync Error:', error.message);
   }
 };
 
@@ -573,37 +604,326 @@ const syncWalletLogsToCloud = async () => {
 };
 
 
+const syncAnalyticsVaultToCloud = async () => {
+  if (!syncEnabled) return;
+  try {
+    const unsynced = await AnalyticsVault.find({ isSynced: false }).limit(10);
+    for (const item of unsynced) {
+      const data = item.toObject();
+      const id = data.id;
+      delete data._id; delete data.__v; delete data.isSynced;
+      await db.collection('analytics_vault').doc(id).set({ ...data, syncedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      item.isSynced = true;
+      await item.save();
+      console.log(`✅ Synced Analytics Vault: ${id}`);
+    }
+  } catch (error) { console.error('❌ Analytics Vault Sync Error:', error.message); }
+};
+
+let activeListeners = [];
+
+const startCloudToLocalSync = async () => {
+  if (!syncEnabled || !db) return;
+
+  // Unsubscribe existing listeners
+  activeListeners.forEach(unsub => {
+    try { unsub(); } catch (e) {}
+  });
+  activeListeners = [];
+
+  try {
+    let branchIds = [];
+    const branchIdConfig = process.env.BRANCH_ID || '';
+    
+    if (branchIdConfig && branchIdConfig.toLowerCase() !== 'all') {
+      branchIds = branchIdConfig.split(',').map(id => id.trim()).filter(id => id);
+    } else {
+      // Fetch all branch IDs from Firestore
+      const branchesSnapshot = await db.collection('branches').get();
+      branchIds = branchesSnapshot.docs.map(doc => doc.id);
+    }
+
+    if (branchIds.length === 0) {
+      console.warn('⚠️ No branches found/configured for Cloud-to-Local sync.');
+      return;
+    }
+
+    console.log(`📡 Cloud-to-Local background sync active for branches: ${branchIds.join(', ')}`);
+
+    // 1. Listen to branch_counters in Firestore
+    const countersListener = db.collection('branch_counters')
+      .onSnapshot(async (snapshot) => {
+        for (const change of snapshot.docChanges()) {
+          if (change.type === 'added' || change.type === 'modified') {
+            const data = change.doc.data();
+            const branchId = change.doc.id;
+            
+            if (branchIds.includes(branchId)) {
+              const cloudVal = data.lastOrderNumber || 0;
+              try {
+                const localCounter = await Counter.findOne({ branchId });
+                const localVal = localCounter ? (localCounter.lastOrderNumber || 0) : 0;
+                
+                if (cloudVal > localVal || !localCounter) {
+                  await Counter.findOneAndUpdate(
+                    { branchId },
+                    { 
+                      $set: { 
+                        id: branchId,
+                        branchId: branchId,
+                        lastOrderNumber: cloudVal,
+                        lastResetAt: data.lastResetAt ? (data.lastResetAt.toDate ? data.lastResetAt.toDate() : new Date(data.lastResetAt)) : null,
+                        localSessionStartDate: data.localSessionStartDate || '',
+                        updatedAt: new Date(),
+                        isSynced: true
+                      } 
+                    },
+                    { upsert: true, returnDocument: 'after' }
+                  );
+                  console.log(`📥 [syncEngine] Synced counter for branch ${branchId} = ${cloudVal}`);
+                }
+              } catch (err) {
+                console.error(`❌ [syncEngine] Counter Sync Error for branch ${branchId}:`, err.message);
+              }
+            }
+          }
+        }
+      }, (err) => {
+        console.error('❌ Firestore counters background listener error:', err.message);
+      });
+
+    activeListeners.push(countersListener);
+
+    // 2. Listen to orders in Firestore (only last 2 days)
+    const twoDaysAgo = new Date();
+    twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
+
+    const chunkSize = 10;
+    for (let i = 0; i < branchIds.length; i += chunkSize) {
+      const chunk = branchIds.slice(i, i + chunkSize);
+      
+      const ordersListener = db.collection('orders')
+        .where('branchId', 'in', chunk)
+        .where('createdAt', '>=', twoDaysAgo.toISOString())
+        .onSnapshot(async (snapshot) => {
+          const ordersToSync = [];
+          for (const change of snapshot.docChanges()) {
+            if (change.type === 'added' || change.type === 'modified') {
+              ordersToSync.push({ id: change.doc.id, ...change.doc.data() });
+            }
+          }
+
+          if (ordersToSync.length > 0) {
+            const operations = ordersToSync.map(order => ({
+              updateOne: {
+                filter: { id: order.id },
+                update: { $set: { ...order, isSynced: true } },
+                upsert: true
+              }
+            }));
+
+            try {
+              await Order.bulkWrite(operations);
+              console.log(`📥 [syncEngine] Synced ${ordersToSync.length} orders for branches: ${chunk.join(', ')}`);
+            } catch (err) {
+              console.error('❌ [syncEngine] Orders BulkWrite Error:', err.message);
+            }
+          }
+        }, (err) => {
+          console.error(`❌ Firestore orders background listener error for chunk ${chunk.join(',')}:`, err.message);
+        });
+
+      activeListeners.push(ordersListener);
+    }
+
+  } catch (error) {
+    console.error('❌ Cloud-to-Local sync setup failed:', error.message);
+  }
+};
+
+const syncSqliteToCloud = async () => {
+  if (!syncEnabled || !db) return;
+  
+  let sqliteDb;
+  try {
+    const { getSqliteDb } = require('./utils/sqliteDb');
+    sqliteDb = getSqliteDb();
+  } catch (e) {
+    return; // SQLite not initialized yet
+  }
+
+  // Table to Firestore collection mappings
+  const syncMappings = [
+    { table: 'deletionlogs', coll: 'deletions', isDeletion: true },
+    { table: 'orders', coll: 'orders' },
+    { table: 'inventories', coll: 'inventory' },
+    { table: 'inventoryhistories', coll: 'inventory_history' },
+    { table: 'products', coll: 'products' },
+    { table: 'categories', coll: 'categories' },
+    { table: 'deals', coll: 'deals' },
+    { table: 'tables', coll: 'tables' },
+    { table: 'expenses', coll: 'expenses' },
+    { table: 'suppliers', coll: 'suppliers' },
+    { table: 'suppliertransactions', coll: 'supplier_transactions' },
+    { table: 'admins', coll: 'admins' },
+    { table: 'staffattendances', coll: 'staff_attendance' },
+    { table: 'financeaccounts', coll: 'finance_accounts' },
+    { table: 'financetransactions', coll: 'finance_transactions' },
+    { table: 'shifts', coll: 'shifts' },
+    { table: 'cashsettlements', coll: 'cash_settlements' },
+    { table: 'walletlogs', coll: 'wallet_logs' },
+    { table: 'customers', coll: 'customers' },
+    { table: 'deliverypartners', coll: 'delivery-partners' },
+    { table: 'receiptsettings', coll: 'receiptSettings' },
+    { table: 'branches', coll: 'branches' },
+    { table: 'counters', coll: 'branch_counters' },
+    { table: 'coupons', coll: 'coupons' },
+    { table: 'kitchensections', coll: 'kitchen_sections' },
+    { table: 'clientconfigs', coll: 'clientConfigs' },
+    { table: 'restaurantsettings', coll: 'restaurantSettings' },
+    { table: 'securityconfigs', coll: 'securityConfigs' },
+    { table: 'ledgersettlements', coll: 'ledger_settlements' },
+    { table: 'analyticsvaults', coll: 'analytics_vault' },
+    { table: 'companies', coll: 'companies' }
+  ];
+
+  for (const mapping of syncMappings) {
+    try {
+      if (mapping.isDeletion) {
+        const rows = await sqliteDb.all(`SELECT * FROM deletionlogs WHERE syncStatus = 'pending' LIMIT 10`);
+        for (const row of rows) {
+          const logData = JSON.parse(row.data);
+          console.log(`🗑️ Syncing SQLite deletion for ${logData.collectionName}/${logData.itemId}...`);
+          try {
+            await db.collection(logData.collectionName).doc(logData.itemId).delete();
+            await sqliteDb.run(`UPDATE deletionlogs SET syncStatus = 'synced' WHERE id = ?`, [row.id]);
+            console.log(`✅ Deleted from Cloud (SQLite path): ${logData.collectionName}/${logData.itemId}`);
+          } catch (error) {
+            if (error.code === 5 || error.message.includes('NOT_FOUND')) {
+              await sqliteDb.run(`UPDATE deletionlogs SET syncStatus = 'synced' WHERE id = ?`, [row.id]);
+            } else {
+              throw error;
+            }
+          }
+        }
+        continue;
+      }
+
+      const rows = await sqliteDb.all(
+        `SELECT * FROM ${mapping.table} WHERE syncStatus = 'pending' LIMIT 10`
+      );
+      if (rows.length === 0) continue;
+
+      for (const row of rows) {
+        const id = row.id;
+        const dataObj = JSON.parse(row.data);
+
+        // Remove local/mongo fields
+        delete dataObj._id;
+        delete dataObj.__v;
+        delete dataObj.isSynced;
+
+        if (mapping.table === 'products' && dataObj.name && !dataObj.title) {
+          dataObj.title = dataObj.name;
+        }
+        if (mapping.table === 'walletlogs' && dataObj.timestamp) {
+          dataObj.timestamp = new Date(dataObj.timestamp);
+        }
+
+        await db.collection(mapping.coll).doc(id).set({
+          ...dataObj,
+          syncedAt: admin.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+
+        await sqliteDb.run(
+          `UPDATE ${mapping.table} SET syncStatus = 'synced' WHERE id = ?`,
+          [id]
+        );
+        console.log(`✅ Synced SQLite ${mapping.table} record: ${id}`);
+      }
+    } catch (err) {
+      console.error(`❌ SQLite Sync Error for ${mapping.table}:`, err.message);
+    }
+  }
+};
+
 const startSyncEngine = () => {
   console.log('⚡ Sync Engine Monitor Started...');
+  
+  if (syncEnabled) {
+    startCloudToLocalSync().catch(err => {
+      console.error('❌ Cloud-to-Local background sync initial setup failed:', err.message);
+    });
+  }
+
   setInterval(async () => {
-    await syncOrdersToCloud();
-    await syncInventoryToCloud();
-    await syncHistoryToCloud();
-    await syncProductsToCloud();
-    await syncCategoriesToCloud();
-    await syncDealsToCloud();
-    await syncTablesToCloud();
-    await syncExpensesToCloud();
-    await syncSuppliersToCloud();
-    await syncSupplierTransactionsToCloud();
-    await syncStaffToCloud();
-    await syncAttendanceToCloud();
-    await syncFinanceAccountsToCloud();
-    await syncFinanceTransactionsToCloud();
-    await syncShiftsToCloud();
-    await syncReceiptSettingsToCloud();
-    // Phase 1: New collections
-    await syncBranchesToCloud();
-    await syncBranchCountersToCloud();
-    await syncCouponsToCloud();
-    await syncKitchenSectionsToCloud();
-    await syncClientConfigsToCloud();
-    await syncRestaurantSettingsToCloud();
-    await syncSecurityConfigsToCloud();
-    await syncLedgerSettlementsToCloud();
-    await syncWalletLogsToCloud();
-    await processDeletions();
+    const dbType = process.env.DATABASE_TYPE || 'mongodb';
+    if (dbType === 'sqlite') {
+      await syncSqliteToCloud();
+    } else {
+      await syncOrdersToCloud();
+      await syncInventoryToCloud();
+      await syncHistoryToCloud();
+      await syncProductsToCloud();
+      await syncCategoriesToCloud();
+      await syncCompaniesToCloud();
+      await syncDealsToCloud();
+      await syncTablesToCloud();
+      await syncExpensesToCloud();
+      await syncSuppliersToCloud();
+      await syncSupplierTransactionsToCloud();
+      await syncStaffToCloud();
+      await syncAttendanceToCloud();
+      await syncFinanceAccountsToCloud();
+      await syncFinanceTransactionsToCloud();
+      await syncShiftsToCloud();
+      await syncReceiptSettingsToCloud();
+      await syncBranchesToCloud();
+      await syncBranchCountersToCloud();
+      await syncCouponsToCloud();
+      await syncKitchenSectionsToCloud();
+      await syncClientConfigsToCloud();
+      await syncRestaurantSettingsToCloud();
+      await syncSecurityConfigsToCloud();
+      await syncLedgerSettlementsToCloud();
+      await syncWalletLogsToCloud();
+      await syncAnalyticsVaultToCloud();
+      await processDeletions();
+    }
   }, 10000); // 10 seconds interval
 };
 
-module.exports = { startSyncEngine };
+const updateBranchTunnelUrl = async (tunnelUrl, explicitBranchId = null) => {
+  try {
+    const branchId = explicitBranchId || process.env.BRANCH_ID || 'branch_default';
+    if (!branchId || !tunnelUrl) return;
+
+    // 1. Update local DB (MongoDB or SQLite) Branch document
+    try {
+      await Branch.updateOne(
+        { id: branchId },
+        { $set: { tunnelUrl: tunnelUrl, isSynced: false } },
+        { upsert: true }
+      );
+      
+      console.log(`✅ [local-server] Local Branch ${branchId} tunnelUrl updated to: ${tunnelUrl}`);
+    } catch (localErr) {
+      console.warn(`⚠️ [local-server] Failed to update local DB branch tunnelUrl:`, localErr.message);
+    }
+
+    // 2. Direct real-time sync to Firestore if Cloud Sync is enabled
+    if (syncEnabled && db) {
+      await db.collection('branches').doc(branchId).set({
+        id: branchId,
+        tunnelUrl: tunnelUrl,
+        lastUpdated: admin.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+      console.log(`✅ [local-server] Firestore Branch ${branchId} tunnelUrl updated directly to: ${tunnelUrl}`);
+    }
+  } catch (error) {
+    console.error('❌ [local-server] Error updating branch tunnelUrl:', error.message);
+  }
+};
+
+module.exports = { startSyncEngine, updateBranchTunnelUrl };
+

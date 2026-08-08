@@ -25,7 +25,8 @@ import {
     XCircle,
     History as HistoryIcon
 } from 'lucide-react';
-import { doc, serverTimestamp, arrayUnion, increment, collection, writeBatch } from 'firebase/firestore';
+import { doc, serverTimestamp, arrayUnion, increment, collection, writeBatch, updateDoc } from 'firebase/firestore';
+
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { useAuth } from '../../context/AuthContext';
 import { useConfig } from '../../context/ConfigContext';
@@ -34,8 +35,10 @@ import { useMenuStore } from '../../store/useMenuStore';
 import { syncOrderWithTaxAuthority } from '../../services/taxSync';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import OrderReceipts from './OrderReceipts';
+import { OrderEditHistoryModal } from './OrderEditHistoryModal';
 import { groupSubItems } from '../../utils/orderUtils';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
+import { usePlan } from '../../context/PlanContext';
 
 
 interface OrderDetailsModalProps {
@@ -46,12 +49,145 @@ interface OrderDetailsModalProps {
 
 export default function OrderDetailsModal({ order: initialOrder, onClose, canAddDiscount: propCanAddDiscount }: OrderDetailsModalProps) {
     const { user, role, name, canAddDiscount: authCanAddDiscount, permissions } = useAuth();
+    const { plan } = usePlan();
+    const isRestaurant = !plan?.businessType || plan?.businessType.toLowerCase() === 'restaurant';
     const canAddDiscount = propCanAddDiscount ?? authCanAddDiscount;
     const { features, settings, receiptSettings } = useConfig();
     const [order, setOrder] = useState(initialOrder);
     if (!order) return null;
     const { printOrder, activePrintType, isPrinting } = useThermalPrint();
     const [isUpdatingPayment, setIsUpdatingPayment] = useState(false);
+    const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+    const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
+
+    const handleCompleteOrder = async () => {
+        if (isUpdatingStatus || order.status === 'completed') return;
+
+        setIsUpdatingStatus(true);
+        const prevStatus = order.status;
+
+        const timelineEntry = {
+            action: 'status_change',
+            value: 'completed',
+            at: new Date().toISOString(),
+            user: {
+                uid: user?.uid || 'unknown',
+                name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff',
+                email: user?.email || '',
+                role: role || 'unknown'
+            },
+            note: 'Completed via Order Details Modal'
+        };
+
+        const updateData = {
+            status: 'completed',
+            updatedAt: new Date().toISOString(),
+            timeline: [...(order.timeline || []), timelineEntry]
+        };
+
+        // Optimistically update UI state
+        setOrder((prev: any) => ({
+            ...prev,
+            status: 'completed',
+            timeline: [...(prev.timeline || []), timelineEntry]
+        }));
+
+        try {
+            let updateOrderInCloud = true;
+
+            // --- SQLITE LOCAL UPDATE ---
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    await sqliteService.run(
+                        'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [id, JSON.stringify({ ...order, ...updateData }), new Date().toISOString(), 'pending']
+                    );
+                    updateOrderInCloud = false;
+                } catch (err: any) {
+                    console.error("[OrderModal] SQLite status update failed:", err);
+                    throw new Error(`Local SQLite update failed: ${err.message}`);
+                }
+            }
+
+            // --- MONGO LOCAL UPDATE ---
+            if (isMongoLocalEnabled) {
+                try {
+                    let targetIp = mongoIp || '127.0.0.1';
+                    if (targetIp === 'localhost') targetIp = '127.0.0.1';
+
+                    const response = await fetch(`http://${targetIp}:3001/api/orders`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...order, ...updateData })
+                    });
+
+                    if (!response.ok) {
+                        const errData = await response.json().catch(() => ({}));
+                        throw new Error(errData.message || `Server returned ${response.status}`);
+                    }
+                    updateOrderInCloud = false;
+                } catch (err: any) {
+                    console.error("[OrderModal] Mongo status update failed:", err);
+                    throw new Error(`Local server status update failed: ${err.message}`);
+                }
+            }
+            // --- LOCAL-FIRST MODE: Try local server first ---
+            else if (isLocalFirst && isServerOnline && localServerIp) {
+                try {
+                    const finalIp = (localServerIp === 'localhost' || localServerIp === '127.0.0.1') ? '127.0.0.1' : localServerIp;
+                    const response = await fetch(`http://${finalIp}:3001/api/orders`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ...order, ...updateData })
+                    });
+                    if (response.ok) {
+                        updateOrderInCloud = false;
+                    }
+                } catch (err) {
+                    console.warn("[OrderModal] Local-first status update failed, falling back to Firebase...", err);
+                }
+            }
+
+            // --- CLOUD FIRESTORE UPDATE ---
+            if (updateOrderInCloud) {
+                const orderRef = doc(db, 'orders', id);
+                await updateDoc(orderRef, {
+                    status: 'completed',
+                    updatedAt: serverTimestamp(),
+                    timeline: arrayUnion(timelineEntry)
+                });
+            }
+
+            setFeedbackModal({
+                isOpen: true,
+                title: 'Success',
+                message: `Order status has been updated to Completed.`,
+                variant: 'primary',
+                onConfirm: () => setFeedbackModal(prev => ({ ...prev, isOpen: false }))
+            });
+        } catch (error: any) {
+            // Revert state on failure
+            setOrder((prev: any) => ({
+                ...prev,
+                status: prevStatus,
+                timeline: prev.timeline.slice(0, -1)
+            }));
+            console.error("Error completing order:", error);
+            setFeedbackModal({
+                isOpen: true,
+                title: 'Update Failed',
+                message: `Failed to update status. Details: ${error.message || 'Unknown'}.`,
+                variant: 'danger',
+                onConfirm: () => setFeedbackModal(prev => ({ ...prev, isOpen: false }))
+            });
+        } finally {
+            setIsUpdatingStatus(false);
+        }
+    };
+
     const [isSyncingTax, setIsSyncingTax] = useState(false);
     const [feedbackModal, setFeedbackModal] = useState<{
         isOpen: boolean;
@@ -67,9 +203,10 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
     });
     const branches = useMenuStore(state => state.branches);
 
-    const { isLocalFirst: storeIsLocalFirst, isServerOnline, localServerIp, isMongoLocalEnabled: storeIsMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isLocalFirst: storeIsLocalFirst, isServerOnline, localServerIp, isMongoLocalEnabled: storeIsMongoLocalEnabled, mongoIp, isSqliteLocalEnabled: storeIsSqliteLocalEnabled } = useLocalServerStore();
     const isLocalFirst = features.localServer && storeIsLocalFirst;
     const isMongoLocalEnabled = features.localServer && storeIsMongoLocalEnabled;
+    const isSqliteLocalEnabled = features.localServer && storeIsSqliteLocalEnabled;
 
     const branchName = order.branchId === 'all'
         ? 'Global'
@@ -220,6 +357,38 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
 
             const isPaid = newStatus === 'paid';
 
+            // --- SQLITE MODE: Update order in local SQLite ---
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    const currentTimeline = order.timeline || [];
+                    const updatedTimeline = [...currentTimeline, timelineEntry];
+
+                    const rows = await sqliteService.query('SELECT data FROM orders WHERE id = ?', [id]);
+                    if (rows.length > 0) {
+                        const orderData = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
+                        const updatedOrder = {
+                            ...orderData,
+                            paymentStatus: newStatus,
+                            riderPaymentStatus: isPaid ? 'settled' : 'pending',
+                            updatedAt: new Date().toISOString(),
+                            timeline: updatedTimeline
+                        };
+
+                        await sqliteService.run(
+                            'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [id, JSON.stringify(updatedOrder), new Date().toISOString(), 'pending']
+                        );
+                    }
+                    updateOrderInCloud = false; // Local succeeded, skip Firebase entirely
+                } catch (err: any) {
+                    console.error("[OrderModal] SQLite payment update failed:", err);
+                    throw new Error(`Local SQLite update failed: ${err.message}`);
+                }
+            }
+
             // --- MONGO MODE: Direct local server update (no Firebase fallback) ---
             if (isMongoLocalEnabled) {
                 try {
@@ -301,13 +470,36 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
             }
 
             const amount = Number(total || 0);
+            const incrementAmount = isPaid ? amount : -amount;
 
-            // 3. Ledger Update Logic (For Khata Orders) — Firebase only
-            if (paymentMethod === 'ledger' && order.uid && !isMongoLocalEnabled) {
-                const userRef = doc(db, 'users', order.uid);
-                batch.update(userRef, {
-                    ledgerBalance: increment(isPaid ? -amount : amount)
-                });
+            // 3. Ledger Update Logic (For Khata Orders)
+            if (paymentMethod === 'ledger' && order.uid) {
+                if (isSqliteLocalEnabled) {
+                    try {
+                        const { sqliteService } = await import('../../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        const customerRows = await sqliteService.query('SELECT data FROM customers WHERE id = ?', [order.uid]);
+                        if (customerRows.length > 0) {
+                            const customerData = typeof customerRows[0].data === 'string' ? JSON.parse(customerRows[0].data) : customerRows[0].data;
+                            const currentLedger = customerData.ledgerBalance || 0;
+                            customerData.ledgerBalance = Number(currentLedger) - Number(incrementAmount);
+                            customerData.updatedAt = new Date().toISOString();
+
+                            await sqliteService.run(
+                                'INSERT INTO customers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [order.uid, JSON.stringify(customerData), customerData.updatedAt, 'pending']
+                            );
+                        }
+                    } catch (custErr) {
+                        console.error("[OrderModal] SQLite customer ledger update failed:", custErr);
+                    }
+                } else if (!isMongoLocalEnabled) {
+                    const userRef = doc(db, 'users', order.uid);
+                    batch.update(userRef, {
+                        ledgerBalance: increment(isPaid ? -amount : amount)
+                    });
+                }
             }
 
             // 4. Wallet Allocation & Handover Logic
@@ -324,7 +516,47 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                     }
                 }
 
-                const incrementAmount = isPaid ? amount : -amount;
+                // --- SQLITE WALLET LOGIC ---
+                if (isSqliteLocalEnabled) {
+                    try {
+                        const { sqliteService } = await import('../../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        // Admin Wallet
+                        const adminEmailKey = targetAdminEmail.toLowerCase().trim();
+                        const adminRows = await sqliteService.query('SELECT data FROM admins WHERE id = ?', [adminEmailKey]);
+                        if (adminRows.length > 0) {
+                            const adminData = typeof adminRows[0].data === 'string' ? JSON.parse(adminRows[0].data) : adminRows[0].data;
+                            const currentBalance = adminData.walletBalance || 0;
+                            adminData.walletBalance = Number(currentBalance) + Number(incrementAmount);
+                            adminData.updatedAt = new Date().toISOString();
+
+                            await sqliteService.run(
+                                'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [adminEmailKey, JSON.stringify(adminData), adminData.updatedAt, 'pending']
+                            );
+                        }
+
+                        // Rider Wallet Handover
+                        if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
+                            const riderEmailKey = order.riderId.toLowerCase().trim();
+                            const riderRows = await sqliteService.query('SELECT data FROM admins WHERE id = ?', [riderEmailKey]);
+                            if (riderRows.length > 0) {
+                                const riderData = typeof riderRows[0].data === 'string' ? JSON.parse(riderRows[0].data) : riderRows[0].data;
+                                const currentBalance = riderData.walletBalance || 0;
+                                riderData.walletBalance = Number(currentBalance) - Number(incrementAmount);
+                                riderData.updatedAt = new Date().toISOString();
+
+                                await sqliteService.run(
+                                    'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                    [riderEmailKey, JSON.stringify(riderData), riderData.updatedAt, 'pending']
+                                );
+                            }
+                        }
+                    } catch (err) {
+                        console.error('Local SQLite wallet update failed:', err);
+                    }
+                }
 
                 // --- HYBRID WALLET LOGIC ---
                 if (isMongoLocalEnabled) {
@@ -454,13 +686,21 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
     };
 
     useKeyboardShortcuts({
-        'escape': onClose,
+        'escape': () => {
+            if (feedbackModal.isOpen) {
+                setFeedbackModal(prev => ({ ...prev, isOpen: false }));
+            } else if (isHistoryModalOpen) {
+                setIsHistoryModalOpen(false);
+            } else {
+                onClose();
+            }
+        },
         'ctrl+p': () => handlePrint('customer'),
         'ctrl+k': () => handlePrint('kot')
     });
 
     return (
-        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 print:block print:p-0">
+        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 print:block print:p-0" onClick={(e) => e.stopPropagation()}>
             {/* Print Friendly Component - Only render when actively printing to avoid duplication */}
             {isPrinting && <OrderReceipts order={order} settings={settings} receiptSettings={receiptSettings} printType={activePrintType} />}
 
@@ -753,10 +993,19 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                             {/* Operations Audit */}
                             {timeline && timeline.length > 0 && (
                                 <section>
-                                    <h3 className="text-[10px] font-black text-blue-500 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                        <span className="size-1 bg-blue-500 rounded-full"></span>
-                                        Operations Audit
-                                    </h3>
+                                    <div className="flex items-center justify-between mb-3">
+                                        <h3 className="text-[10px] font-black text-blue-500 uppercase tracking-widest flex items-center gap-2 mb-0">
+                                            <span className="size-1 bg-blue-500 rounded-full"></span>
+                                            Operations Audit
+                                        </h3>
+                                        <button 
+                                            onClick={() => setIsHistoryModalOpen(true)}
+                                            className="h-6 px-2.5 flex items-center gap-1.5 hover:bg-surface-lighter rounded-lg transition-colors cursor-pointer text-[9px] font-black uppercase tracking-wider border border-border-subtle bg-surface-light shadow-sm text-text-muted hover:text-primary"
+                                        >
+                                            <HistoryIcon className="w-3 h-3" />
+                                            Edit History
+                                        </button>
+                                    </div>
                                     <div className="bg-surface-light rounded-2xl border border-border-subtle overflow-hidden">
                                         {timeline.map((entry: any, tIdx: number) => {
                                             const rawDate = entry.at || entry.timestamp || entry.timestampAt;
@@ -835,6 +1084,8 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                     </div>
                                 </section>
                             )}
+
+
                         </div>
 
                         {/* Right Column: Order Items & Summary */}
@@ -897,13 +1148,19 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                                                     {((item.items && item.items.length > 0) || (item.selectedSelections && item.selectedSelections.length > 0)) && (
                                                                         <div className="flex flex-wrap gap-x-4 gap-y-2 pl-3 border-l-2 border-amber-500/20 bg-amber-500/[0.02] py-1.5 rounded-r-lg">
                                                                             {[
-                                                                                ...(item.items?.filter((si: any) => si.selectionType !== 'category' && !si.isFlavorDynamic) || []),
+                                                                                ...(item.items?.filter((si: any, idx: number) => {
+                                                                                    if (si.selectionType === 'category' || si.isFlavorDynamic) return false;
+                                                                                    return !item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === idx);
+                                                                                }) || []),
                                                                                 ...(item.selectedSelections || [])
                                                                             ].length > 0 && groupSubItems([
-                                                                                ...(item.items?.filter((si: any) => si.selectionType !== 'category' && !si.isFlavorDynamic) || []),
+                                                                                ...(item.items?.filter((si: any, idx: number) => {
+                                                                                    if (si.selectionType === 'category' || si.isFlavorDynamic) return false;
+                                                                                    return !item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === idx);
+                                                                                }) || []),
                                                                                 ...(item.selectedSelections || [])
-                                                                            ]).map((si: any, sIdx: number) => (
-                                                                                <div key={`deal-comp-${sIdx}`} className="flex flex-col min-w-fit">
+                                                                            ]).map((si: any, siIdx: number) => (
+                                                                                <div key={`deal-comp-${siIdx}`} className="flex flex-col min-w-fit">
                                                                                     <div className="flex items-center gap-1.5">
                                                                                         <span className="text-[10px] font-black text-amber-600/70">{si.quantity}x</span>
                                                                                         <span className="text-[10px] font-bold text-text-main/90 uppercase truncate max-w-[150px]">
@@ -1010,24 +1267,40 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                         )}
                     </div>
 
+                    {order.status !== 'completed' ? (
+                        <button
+                            disabled={isUpdatingStatus}
+                            onClick={handleCompleteOrder}
+                            className="flex items-center gap-1.5 px-3 py-2 md:py-2.5 bg-green-500 hover:bg-green-600 text-white rounded-xl font-black uppercase tracking-widest text-[8px] md:text-[10px] cursor-pointer shadow-md transition-all shrink-0 active:scale-95 disabled:opacity-50"
+                        >
+                            {isUpdatingStatus ? 'Updating...' : 'Complete Order'}
+                        </button>
+                    ) : (
+                        <div className="flex items-center gap-1.5 px-3 py-2 md:py-2.5 bg-green-500/10 border border-green-500/20 text-green-500 rounded-xl font-black uppercase tracking-widest text-[8px] md:text-[10px] shrink-0">
+                            Completed
+                        </div>
+                    )}
+
                     <div className="flex items-center shrink-0 ml-auto pb-0.5">
                         <div className="flex items-center shadow-sm">
                             <button
                                 disabled={isPrinting}
                                 onClick={() => handlePrint('customer')}
-                                className={`flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-2 md:py-3 bg-surface border border-border-subtle text-text-main rounded-l-xl font-black uppercase tracking-widest hover:bg-surface-lighter transition-all text-[8px] md:text-[10px] cursor-pointer ${isPrinting ? 'opacity-50' : ''}`}
+                                className={`flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-2 md:py-3 bg-surface border border-border-subtle text-text-main font-black uppercase tracking-widest hover:bg-surface-lighter transition-all text-[8px] md:text-[10px] cursor-pointer ${isPrinting ? 'opacity-50' : ''} ${isRestaurant ? 'rounded-l-xl' : 'rounded-xl'}`}
                             >
                                 <Receipt className="w-3.5 h-3.5 md:w-4 md:h-4" />
                                 Receipt
                             </button>
-                            <button
-                                disabled={isPrinting}
-                                onClick={() => handlePrint('kot')}
-                                className={`flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-2 md:py-3 bg-orange-500 border border-orange-500 border-l-0 text-white rounded-r-xl font-black uppercase tracking-widest hover:bg-orange-600 transition-all text-[8px] md:text-[10px] cursor-pointer shadow-inner ${isPrinting ? 'opacity-50' : ''}`}
-                            >
-                                <Utensils className="w-3.5 h-3.5 md:w-4 md:h-4" />
-                                K.O.T
-                            </button>
+                            {isRestaurant && (
+                                <button
+                                    disabled={isPrinting}
+                                    onClick={() => handlePrint('kot')}
+                                    className={`flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-2 md:py-3 bg-orange-500 border border-orange-500 border-l-0 text-white rounded-r-xl font-black uppercase tracking-widest hover:bg-orange-600 transition-all text-[8px] md:text-[10px] cursor-pointer shadow-inner ${isPrinting ? 'opacity-50' : ''}`}
+                                >
+                                    <Utensils className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                                    K.O.T
+                                </button>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -1044,6 +1317,15 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                 confirmText="Okay"
                 cancelText="Close"
             />
+
+            <OrderEditHistoryModal
+                isOpen={isHistoryModalOpen}
+                onClose={() => setIsHistoryModalOpen(false)}
+                orderNumber={order.orderNumber ? order.orderNumber.toString() : id.slice(-6).toUpperCase()}
+                editHistory={order.editHistory || []}
+            />
+
+
         </div >
     );
 }

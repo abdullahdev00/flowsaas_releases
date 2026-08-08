@@ -38,6 +38,8 @@ import {
     Store
 } from 'lucide-react';
 import KitchenSections from '../components/settings/KitchenSections';
+import { VideoIconButton } from '../components/common/VideoIconButton';
+
 import ResetCounterModal from '../components/settings/ResetCounterModal';
 import BusinessDateModal from '../components/settings/BusinessDateModal';
 import BrandingSettings from '../components/settings/BrandingSettings';
@@ -56,6 +58,8 @@ interface DaySchedule {
 }
 
 interface RestaurantSettings {
+    id?: string;
+    businessId?: string;
     // General Info
     restaurantName: string;
     address: string;
@@ -125,6 +129,8 @@ interface RestaurantSettings {
     };
 
     businessDate: string;
+    businessDateMode?: 'manual' | 'auto';
+    businessDateResetTime?: string;
     maintenancePin?: string;
     updatedAt?: any;
 }
@@ -192,6 +198,8 @@ const INITIAL_SETTINGS: RestaurantSettings = {
         maxActiveOrders: 3
     },
     businessDate: new Date().toISOString().split('T')[0],
+    businessDateMode: 'manual',
+    businessDateResetTime: '07:00',
     maintenancePin: '1234'
 };
 
@@ -209,11 +217,28 @@ function BranchCounterCard({ branch, isActive, onReset, isSelectedView }: { bran
     const { isServerOnline, localServerIp } = useLocalServerStore();
 
     useEffect(() => {
-        const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+        const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled } = useLocalServerStore.getState();
         let unsubscribe: (() => void) | undefined;
         let pollInterval: ReturnType<typeof setInterval> | undefined;
 
-        if (isMongoLocalEnabled) {
+        if (isSqliteLocalEnabled) {
+            // ⚡ LOCAL-FIRST SQLITE: Fetch counter from local SQLite
+            const fetchSqliteCounter = async () => {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const rows = await sqliteService.query('SELECT data FROM counters WHERE id = ?', [branch.id]);
+                    if (rows.length > 0) {
+                        const data = JSON.parse(rows[0].data);
+                        setCount(data.lastOrderNumber || 0);
+                    } else {
+                        setCount(0);
+                    }
+                } catch { /* retry next poll */ }
+            };
+            fetchSqliteCounter();
+            pollInterval = setInterval(fetchSqliteCounter, 5000);
+        } else if (isMongoLocalEnabled) {
             // ⚡ LOCAL-FIRST: Fetch counter from local MongoDB
             const fetchLocal = async () => {
                 try {
@@ -408,14 +433,30 @@ export default function Settings() {
         setLocalServerIp: setStoreLocalServerIp,
         setAutoDiscover: setStoreAutoDiscover,
         deviceRole: storeDeviceRole,
-        setDeviceRole: setStoreDeviceRole
+        setDeviceRole: setStoreDeviceRole,
+        isSqliteLocalEnabled,
+        isMongoLocalEnabled
     } = useLocalServerStore();
 
     const [features, setFeatures] = useState<Features>(globalFeatures);
     const [settings, setSettings] = useState<RestaurantSettings>(() => {
         // Try local cache first
         const cache = localStorage.getItem(SETTINGS_LS_KEY);
-        return cache ? JSON.parse(cache) : INITIAL_SETTINGS;
+        let parsed = INITIAL_SETTINGS;
+        if (cache) {
+            try {
+                const raw = JSON.parse(cache);
+                if (raw && typeof raw === 'object') {
+                    parsed = { ...INITIAL_SETTINGS, ...raw };
+                }
+            } catch (e) {
+                console.error("Failed to parse settings cache", e);
+            }
+        }
+        if (!parsed.operatingDays) {
+            parsed.operatingDays = { ...INITIAL_SETTINGS.operatingDays };
+        }
+        return parsed;
     });
 
     const [branding, setBranding] = useState<BrandingConfig>(globalBranding);
@@ -517,6 +558,34 @@ export default function Settings() {
         }
     };
     const [selectedBranch, setSelectedBranch] = useState<Branch | null>(null);
+
+    const getFeatureValue = (key: keyof Features): boolean => {
+        if (selectedBranch) {
+            return !!(selectedBranch.features as Record<string, unknown>)?.[key];
+        }
+        return !!features[key];
+    };
+
+    const handleFeatureChange = (key: keyof Features, value: boolean) => {
+        if (selectedBranch) {
+            setSelectedBranch(prev => {
+                if (!prev) return null;
+                return {
+                    ...prev,
+                    features: {
+                        ...(prev.features || {}),
+                        [key]: value
+                    }
+                };
+            });
+        } else {
+            setFeatures(prev => ({
+                ...prev,
+                [key]: value
+            }));
+        }
+    };
+
     const activeBranchName: string = activeBranchId === 'all'
         ? 'Global'
         : branches.find(b => b.id === activeBranchId)?.name || (activeBranchId ?? 'Global');
@@ -525,7 +594,60 @@ export default function Settings() {
         const fetchSettings = async () => {
             try {
                 let fetchedData: RestaurantSettings | null = null;
-                if (businessId) {
+                const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+                
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const rows = await sqliteService.query('SELECT data FROM restaurantsettings');
+                    const allSettings = rows.map((r: any) => JSON.parse(r.data));
+                    fetchedData = businessId
+                        ? allSettings.find((s: any) => s.id === businessId) || allSettings.find((s: any) => s.businessId === businessId) || allSettings[0]
+                        : allSettings[0];
+                    
+                    if (fetchedData && activeBranchId && activeBranchId !== 'all') {
+                        // Merge branch overrides from local SQLite
+                        try {
+                            const bRows = await sqliteService.query('SELECT data FROM branches WHERE id = ?', [activeBranchId]);
+                            if (bRows.length > 0) {
+                                const branchData = JSON.parse(bRows[0].data);
+                                fetchedData = {
+                                    ...fetchedData,
+                                    businessDate: branchData.businessDate || fetchedData.businessDate
+                                };
+                            }
+                        } catch (e) {
+                            console.error("Failed to fetch branch data from sqlite:", e);
+                        }
+                    }
+                } else if (isMongoLocalEnabled) {
+                    // Fetch settings from local MongoDB API
+                    const res = await fetch(`${localServerUrl}/api/restaurant_settings`);
+                    if (res.ok) {
+                        const json = await res.json();
+                        const allSettings = json.data || [];
+                        fetchedData = businessId
+                            ? allSettings.find((s: any) => s.id === businessId) || allSettings.find((s: any) => s.businessId === businessId) || allSettings[0]
+                            : allSettings[0];
+                    }
+
+                    if (fetchedData && activeBranchId && activeBranchId !== 'all') {
+                        // Merge branch overrides from local MongoDB API
+                        try {
+                            const resBranch = await fetch(`${localServerUrl}/api/branches/${activeBranchId}`);
+                            if (resBranch.ok) {
+                                const jsonBranch = await resBranch.json();
+                                const branchData = jsonBranch.data || jsonBranch;
+                                fetchedData = {
+                                    ...fetchedData,
+                                    businessDate: branchData.businessDate || fetchedData.businessDate
+                                };
+                            }
+                        } catch (e) {
+                            console.error("Failed to fetch branch data from local mongo API:", e);
+                        }
+                    }
+                } else if (businessId) {
                     const q = query(
                         collection(db, 'restaurantSettings'),
                         where('businessId', '==', businessId),
@@ -537,7 +659,7 @@ export default function Settings() {
                     }
                 }
                 
-                if (!fetchedData) {
+                if (!fetchedData && !isSqliteLocalEnabled && !isMongoLocalEnabled) {
                     const docRef = doc(db, 'settings', 'restaurant');
                     const docSnap = await getDoc(docRef);
                     if (docSnap.exists()) {
@@ -546,8 +668,8 @@ export default function Settings() {
                 }
 
                 if (fetchedData) {
-                    // If we have an active branch, merge its specific settings
-                    if (activeBranchId && activeBranchId !== 'all') {
+                    // If we have an active branch, merge its specific settings (non-sqlite and non-mongo only, already merged above)
+                    if (!isSqliteLocalEnabled && !isMongoLocalEnabled && activeBranchId && activeBranchId !== 'all') {
                         const branchRef = doc(db, 'branches', activeBranchId);
                         const branchSnap = await getDoc(branchRef);
                         if (branchSnap.exists()) {
@@ -559,8 +681,18 @@ export default function Settings() {
                             };
                         }
                     }
-
-                    setSettings(prev => ({ ...prev, ...fetchedData }));
+                    setSettings(prev => {
+                        const merged = { ...prev, ...fetchedData };
+                        if (!merged.operatingDays) {
+                            merged.operatingDays = prev.operatingDays || { ...INITIAL_SETTINGS.operatingDays };
+                        } else {
+                            merged.operatingDays = {
+                                ...INITIAL_SETTINGS.operatingDays,
+                                ...merged.operatingDays
+                            };
+                        }
+                        return merged;
+                    });
                     if (fetchedData.maintenancePin) {
                         setMaintenancePin(fetchedData.maintenancePin);
                     }
@@ -576,6 +708,35 @@ export default function Settings() {
         const fetchSecurity = async () => {
             if (role !== 'superadmin') return;
             try {
+                const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const rows = await sqliteService.query('SELECT data FROM securityconfigs');
+                    const allSec = rows.map((r: any) => JSON.parse(r.data));
+                    const sec = businessId
+                        ? allSec.find((s: any) => s.businessId === businessId) || allSec[0]
+                        : allSec[0];
+                    if (sec) {
+                        setMaintenancePin('');
+                    }
+                    return;
+                } else if (isMongoLocalEnabled) {
+                    const res = await fetch(`${localServerUrl}/api/security_configs`);
+                    if (res.ok) {
+                        const json = await res.json();
+                        const allSec = json.data || [];
+                        const sec = businessId
+                            ? allSec.find((s: any) => s.businessId === businessId) || allSec[0]
+                            : allSec[0];
+                        if (sec) {
+                            setMaintenancePin('');
+                        }
+                        return;
+                    }
+                }
+
                 if (!businessId) return;
                 
                 const q = query(
@@ -601,7 +762,32 @@ export default function Settings() {
         const fetchBranding = async () => {
             try {
                 let brandingData = null;
-                if (businessId) {
+                const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+                
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const rows = await sqliteService.query('SELECT data FROM clientconfigs');
+                    const configs = rows.map((r: any) => JSON.parse(r.data));
+                    const clientConfig = businessId
+                        ? configs.find((c: any) => c.businessId === businessId) || configs[0]
+                        : configs[0];
+                    if (clientConfig && clientConfig.branding) {
+                        brandingData = clientConfig.branding;
+                    }
+                } else if (isMongoLocalEnabled) {
+                    const res = await fetch(`${localServerUrl}/api/client_configs`);
+                    if (res.ok) {
+                        const json = await res.json();
+                        const configs = json.data || [];
+                        const clientConfig = businessId
+                            ? configs.find((c: any) => c.businessId === businessId) || configs[0]
+                            : configs[0];
+                        if (clientConfig && clientConfig.branding) {
+                            brandingData = clientConfig.branding;
+                        }
+                    }
+                } else if (businessId) {
                     const q = query(
                         collection(db, 'clientConfigs'),
                         where('businessId', '==', businessId),
@@ -613,7 +799,7 @@ export default function Settings() {
                     }
                 }
                 
-                if (!brandingData) {
+                if (!brandingData && !isSqliteLocalEnabled && !isMongoLocalEnabled) {
                     const docRef = doc(db, 'settings', 'config');
                     const docSnap = await getDoc(docRef);
                     if (docSnap.exists() && docSnap.data().branding) {
@@ -631,11 +817,31 @@ export default function Settings() {
 
         const fetchBranches = async () => {
             try {
-                const querySnapshot = await getDocs(collection(db, 'branches'));
-                const branchesData = querySnapshot.docs.map(doc => ({
-                    id: doc.id,
-                    ...doc.data()
-                })) as Branch[];
+                let branchesData: Branch[] = [];
+                const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+                
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const rows = await sqliteService.query('SELECT id, data FROM branches');
+                    branchesData = rows.map((r: any) => ({
+                        id: r.id,
+                        ...JSON.parse(r.data)
+                    })) as Branch[];
+                } else if (isMongoLocalEnabled) {
+                    const res = await fetch(`${localServerUrl}/api/branches`);
+                    if (res.ok) {
+                        const json = await res.json();
+                        branchesData = json.data || [];
+                    }
+                } else {
+                    const querySnapshot = await getDocs(collection(db, 'branches'));
+                    branchesData = querySnapshot.docs.map(doc => ({
+                        id: doc.id,
+                        ...doc.data()
+                    })) as Branch[];
+                }
+                
                 setBranches(branchesData);
 
                 // Update selectedBranch locally if applicable
@@ -660,15 +866,50 @@ export default function Settings() {
         fetchSecurity();
         fetchBranding();
         fetchBranches();
-    }, [activeBranchId]);
+    }, [activeBranchId, isSqliteLocalEnabled, isMongoLocalEnabled]);
 
     useEffect(() => {
         const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
         let unsubscribe: (() => void) | undefined;
         let pollInterval: ReturnType<typeof setInterval> | undefined;
 
-        // ⚡ LOCAL-FIRST: When Mongo mode is ON, fetch counter from local API
-        if (isMongoLocalEnabled) {
+        // ⚡ LOCAL-FIRST SQLITE
+        if (isSqliteLocalEnabled) {
+            const fetchSqliteCounter = async () => {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    if (activeBranchId === 'all') {
+                        let total = 0;
+                        for (const b of branches) {
+                            const rows = await sqliteService.query('SELECT data FROM counters WHERE id = ?', [b.id]);
+                            if (rows.length > 0) {
+                                const data = JSON.parse(rows[0].data);
+                                total += (data.lastOrderNumber || 0);
+                            }
+                        }
+                        setCurrentCounter(total);
+                    } else if (activeBranchId) {
+                        const rows = await sqliteService.query('SELECT data FROM counters WHERE id = ?', [activeBranchId]);
+                        if (rows.length > 0) {
+                            const data = JSON.parse(rows[0].data);
+                            setCurrentCounter(data.lastOrderNumber || 0);
+                        } else {
+                            setCurrentCounter(0);
+                        }
+                    } else {
+                        setCurrentCounter(0);
+                    }
+                } catch {
+                    // Silently fail
+                }
+            };
+            fetchSqliteCounter();
+            pollInterval = setInterval(fetchSqliteCounter, 5000); // Poll every 5s
+        }
+        // ⚡ LOCAL-FIRST MONGO: When Mongo mode is ON, fetch counter from local API
+        else if (isMongoLocalEnabled) {
             const fetchLocalCounter = async () => {
                 try {
                     if (activeBranchId === 'all') {
@@ -728,7 +969,7 @@ export default function Settings() {
             if (unsubscribe) unsubscribe();
             if (pollInterval) clearInterval(pollInterval);
         };
-    }, [activeBranchId, branches]);
+    }, [activeBranchId, branches, isSqliteLocalEnabled]);
 
 
 
@@ -744,10 +985,29 @@ export default function Settings() {
                 : (targetBranchId && targetBranchId !== 'all' ? [targetBranchId] : []);
 
             const nowIso = new Date().toISOString();
-            const { isMongoLocalEnabled, localServerUrl, localServerIp, isServerOnline } = useLocalServerStore.getState();
+            const { isMongoLocalEnabled, localServerUrl, localServerIp, isServerOnline, isSqliteLocalEnabled } = useLocalServerStore.getState();
 
+            // ⚡ SQLite LOCAL-FIRST: Reset counter locally
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+                const now = new Date().toISOString();
+                const syncStatus = 'pending';
+
+                for (const id of targetIds) {
+                    const counterData = {
+                        lastOrderNumber: 0,
+                        lastResetAt: now,
+                        localSessionStartDate: nowIso
+                    };
+                    await sqliteService.run(
+                        'INSERT INTO counters (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [id, JSON.stringify(counterData), now, syncStatus]
+                    );
+                }
+            }
             // ⚡ LOCAL-FIRST: When Mongo mode is ON, reset via local API only
-            if (isMongoLocalEnabled) {
+            else if (isMongoLocalEnabled) {
                 for (const id of targetIds) {
                     await fetch(`${localServerUrl}/api/orders/counter/reset`, {
                         method: 'POST',
@@ -814,7 +1074,121 @@ export default function Settings() {
         setMessage('');
         setShowSaveConfirm(false);
         try {
-            const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+            const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled } = useLocalServerStore.getState();
+
+            // ⚡ SQLITE LOCAL-FIRST: When SQLite mode is ON, write to SQLite database
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                const docId = businessId || 'default';
+                const now = new Date().toISOString();
+                const syncStatus = 'pending';
+
+                // 1. Restaurant Settings
+                const settingsPayload = {
+                    ...settings,
+                    maintenancePin: maintenancePin,
+                    businessId,
+                    updatedAt: now
+                };
+                await sqliteService.run(
+                    'INSERT INTO restaurantsettings (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [docId, JSON.stringify(settingsPayload), now, syncStatus]
+                );
+
+                // Delete duplicate/legacy rows (e.g. 'restaurant' or the Firestore ID if it differs from businessId)
+                if (businessId) {
+                    try {
+                        await sqliteService.run(
+                            'DELETE FROM restaurantsettings WHERE id = ? OR (id = ? AND id != ?)',
+                            ['restaurant', settings.id, businessId]
+                        );
+                    } catch (e) {
+                        console.error("Failed to clean up legacy restaurant settings in sqlite:", e);
+                    }
+                }
+
+                // 2. Branch overrides
+                if (activeBranchId && activeBranchId !== 'all' && selectedBranch) {
+                    const branchUpdateRaw: Record<string, unknown> = {
+                        name: selectedBranch.name,
+                        address: selectedBranch.address,
+                        phone: selectedBranch.phone,
+                        phone2: selectedBranch.phone2 || '',
+                        ipAddress: selectedBranch.ipAddress || '',
+                        taxEnabled: selectedBranch.taxEnabled,
+                        taxPercentage: selectedBranch.taxPercentage,
+                        serviceChargeEnabled: selectedBranch.serviceChargeEnabled,
+                        serviceChargePercentage: selectedBranch.serviceChargePercentage,
+                        deliveryCharges: selectedBranch.deliveryCharges,
+                        packagingCharges: selectedBranch.packagingCharges,
+                        freeDeliveryMinOrder: selectedBranch.freeDeliveryMinOrder,
+                        minimumOrderAmount: selectedBranch.minimumOrderAmount,
+                        requireLocationGPS: selectedBranch.requireLocationGPS,
+                        orderCutoffMinutes: selectedBranch.orderCutoffMinutes,
+                        operatingDays: selectedBranch.operatingDays,
+                        orderMethods: selectedBranch.orderMethods,
+                        paymentTiming: selectedBranch.paymentTiming,
+                        orderVerification: selectedBranch.orderVerification,
+                        dispatchSettings: selectedBranch.dispatchSettings,
+                        isLocalFirst: selectedBranch.isLocalFirst,
+                        autoDiscover: selectedBranch.autoDiscover,
+                        taxConfig: selectedBranch.taxConfig,
+                        isOpen: selectedBranch.isOpen,
+                        businessDate: settings.businessDate,
+                        businessDateMode: selectedBranch.businessDateMode,
+                        businessDateResetTime: selectedBranch.businessDateResetTime,
+                        features: selectedBranch.features,
+                        updatedAt: now
+                    };
+                    const branchUpdate = Object.fromEntries(
+                        Object.entries(branchUpdateRaw).filter(([_, v]) => v !== undefined)
+                    );
+                    await sqliteService.run(
+                        'INSERT INTO branches (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [activeBranchId, JSON.stringify(branchUpdate), now, syncStatus]
+                    );
+                    setBranches(prev => prev.map(b => b.id === activeBranchId ? { ...b, ...branchUpdate } as Branch : b));
+                }
+
+                // 3. Security PIN
+                if (maintenancePin && role === 'superadmin' && businessId) {
+                    const hashedPin = await hashSecurityPin(maintenancePin);
+                    const securityPayload = {
+                        id: docId,
+                        businessId,
+                        pin: hashedPin,
+                        isHashed: true,
+                        updatedAt: now
+                    };
+                    await sqliteService.run(
+                        'INSERT INTO securityconfigs (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [docId, JSON.stringify(securityPayload), now, syncStatus]
+                    );
+                }
+
+                // 4. Client Config (branding + features)
+                const configPayload = {
+                    id: docId,
+                    businessId,
+                    branding: { ...globalBranding, ...branding, restaurantName: settings.restaurantName },
+                    features: { ...globalFeatures, ...features },
+                    updatedAt: now,
+                };
+                await sqliteService.run(
+                    'INSERT INTO clientconfigs (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [docId, JSON.stringify(configPayload), now, syncStatus]
+                );
+
+                useNotificationStore.getState().addNotification({
+                    type: 'success',
+                    title: 'Settings Saved (SQLite)',
+                    message: 'All settings saved to local SQLite database.'
+                });
+                setSaving(false);
+                return;
+            }
 
             // ⚡ LOCAL-FIRST: When Mongo mode is ON, write ONLY to local MongoDB (fast path)
             if (isMongoLocalEnabled) {
@@ -863,6 +1237,9 @@ export default function Settings() {
                             taxConfig: selectedBranch.taxConfig,
                             isOpen: selectedBranch.isOpen,
                             businessDate: settings.businessDate,
+                            businessDateMode: selectedBranch.businessDateMode,
+                            businessDateResetTime: selectedBranch.businessDateResetTime,
+                            features: selectedBranch.features,
                             updatedAt: now
                         };
                         const branchUpdate = Object.fromEntries(
@@ -918,9 +1295,37 @@ export default function Settings() {
                 updatedAt: serverTimestamp()
             };
 
+            // Resolve businessId using fallback businesses collection if context businessId is falsy
+            let resolvedBusinessId = businessId;
+            if (!resolvedBusinessId) {
+                try {
+                    const busSnap = await getDocs(collection(db, 'businesses'));
+                    if (!busSnap.empty) {
+                        resolvedBusinessId = busSnap.docs[0].id;
+                    }
+                } catch (err) {
+                    console.error("Error querying businesses collection fallback:", err);
+                }
+            }
+
             // 1. Save Global Settings
-            const restaurantRef = await getTenantOrLegacyRef('restaurantSettings', ['settings', 'restaurant']);
-            await setDoc(restaurantRef, settingsToSave, { merge: true });
+            if (resolvedBusinessId) {
+                const q = query(
+                    collection(db, 'restaurantSettings'),
+                    where('businessId', '==', resolvedBusinessId),
+                    limit(1)
+                );
+                const snap = await getDocs(q);
+                let restaurantRef;
+                if (!snap.empty) {
+                    restaurantRef = doc(db, 'restaurantSettings', snap.docs[0].id);
+                } else {
+                    restaurantRef = doc(collection(db, 'restaurantSettings'));
+                    await setDoc(restaurantRef, { businessId: resolvedBusinessId });
+                }
+                await setDoc(restaurantRef, settingsToSave, { merge: true });
+            }
+
 
             // 2. If a specific branch is selected, save branch-specific overrides
             if (activeBranchId && activeBranchId !== 'all' && selectedBranch) {
@@ -951,6 +1356,9 @@ export default function Settings() {
                     taxConfig: selectedBranch.taxConfig,
                     isOpen: selectedBranch.isOpen,
                     businessDate: settings.businessDate,
+                    businessDateMode: selectedBranch.businessDateMode,
+                    businessDateResetTime: selectedBranch.businessDateResetTime,
+                    features: selectedBranch.features,
                     updatedAt: serverTimestamp() as any
                 };
 
@@ -965,32 +1373,36 @@ export default function Settings() {
             // Save PIN to private document - HASHED (Superadmin Only)
             if (maintenancePin && role === 'superadmin') {
                 const hashedPin = await hashSecurityPin(maintenancePin);
-                if (!businessId) throw new Error("No business ID found");
-                
-                const q = query(
-                    collection(db, 'securityConfigs'),
-                    where('businessId', '==', businessId),
-                    limit(1)
-                );
-                const qSnap = await getDocs(q);
-
                 const securityData = {
-                    businessId,
                     pin: hashedPin,
                     updatedAt: serverTimestamp(),
                     isHashed: true
                 };
 
-                if (!qSnap.empty) {
-                    await setDoc(doc(db, 'securityConfigs', qSnap.docs[0].id), securityData, { merge: true });
-                } else {
-                    await addDoc(collection(db, 'securityConfigs'), securityData);
+                if (resolvedBusinessId) {
+                    const q = query(
+                        collection(db, 'securityConfigs'),
+                        where('businessId', '==', resolvedBusinessId),
+                        limit(1)
+                    );
+                    const qSnap = await getDocs(q);
+
+                    const securityTenantData = {
+                        ...securityData,
+                        businessId: resolvedBusinessId
+                    };
+
+                    if (!qSnap.empty) {
+                        await setDoc(doc(db, 'securityConfigs', qSnap.docs[0].id), securityTenantData, { merge: true });
+                    } else {
+                        await addDoc(collection(db, 'securityConfigs'), securityTenantData);
+                    }
                 }
+
             }
 
             // Save Branding to config - Preserve logoUrl while updating color & name
-            const configRef = await getTenantOrLegacyRef('clientConfigs', ['settings', 'config']);
-            await setDoc(configRef, {
+            const configData = {
                 branding: {
                     ...globalBranding,
                     ...branding,
@@ -1001,7 +1413,25 @@ export default function Settings() {
                     ...features
                 },
                 updatedAt: serverTimestamp()
-            }, { merge: true });
+            };
+
+            if (resolvedBusinessId) {
+                const q = query(
+                    collection(db, 'clientConfigs'),
+                    where('businessId', '==', resolvedBusinessId),
+                    limit(1)
+                );
+                const snap = await getDocs(q);
+                let configRef;
+                if (!snap.empty) {
+                    configRef = doc(db, 'clientConfigs', snap.docs[0].id);
+                } else {
+                    configRef = doc(collection(db, 'clientConfigs'));
+                    await setDoc(configRef, { businessId: resolvedBusinessId });
+                }
+                await setDoc(configRef, configData, { merge: true });
+            }
+
 
             useNotificationStore.getState().addNotification({
                 type: 'success',
@@ -1022,7 +1452,7 @@ export default function Settings() {
 
 
     const confirmStatusToggle = async () => {
-        const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+        const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled } = useLocalServerStore.getState();
 
         if (selectedBranch) {
             const updatedBranch = { ...selectedBranch, isOpen: tempStatusToggle };
@@ -1032,8 +1462,24 @@ export default function Settings() {
             try {
                 setSaving(true);
 
-                // ⚡ LOCAL-FIRST
-                if (isMongoLocalEnabled) {
+                // ⚡ LOCAL-FIRST SQLITE
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const now = new Date().toISOString();
+                    const syncStatus = 'pending';
+                    const branchUpdate = {
+                        ...selectedBranch,
+                        isOpen: tempStatusToggle,
+                        updatedAt: now
+                    };
+                    await sqliteService.run(
+                        'INSERT INTO branches (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [selectedBranch.id, JSON.stringify(branchUpdate), now, syncStatus]
+                    );
+                }
+                // ⚡ LOCAL-FIRST MONGO
+                else if (isMongoLocalEnabled) {
                     await fetch(`${localServerUrl}/api/branches/${selectedBranch.id}`, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
@@ -1068,8 +1514,24 @@ export default function Settings() {
             try {
                 setSaving(true);
 
-                // ⚡ LOCAL-FIRST
-                if (isMongoLocalEnabled) {
+                // ⚡ LOCAL-FIRST SQLITE
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const now = new Date().toISOString();
+                    const syncStatus = 'pending';
+                    const settingsPayload = {
+                        ...newSettings,
+                        updatedAt: now
+                    };
+                    const docId = businessId || 'default';
+                    await sqliteService.run(
+                        'INSERT INTO restaurantsettings (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [docId, JSON.stringify(settingsPayload), now, syncStatus]
+                    );
+                }
+                // ⚡ LOCAL-FIRST MONGO
+                else if (isMongoLocalEnabled) {
                     const docId = businessId || 'default';
                     await fetch(`${localServerUrl}/api/restaurant_settings/${docId}`, {
                         method: 'PUT',
@@ -1156,9 +1618,57 @@ export default function Settings() {
             setSettings(updatedSettings);
 
             // 3. Save to storage (Local-First or Firebase)
-            const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+            const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled } = useLocalServerStore.getState();
 
-            if (isMongoLocalEnabled) {
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+                const now = new Date().toISOString();
+                const syncStatus = 'pending';
+
+                // 1. Update restaurantsettings
+                const settingsPayload = {
+                    ...settings,
+                    businessDate: targetNextDate,
+                    updatedAt: now
+                };
+                const docId = businessId || 'default';
+                await sqliteService.run(
+                    'INSERT INTO restaurantsettings (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [docId, JSON.stringify(settingsPayload), now, syncStatus]
+                );
+
+                // 2. Update branches
+                if (isAllBranches) {
+                    for (const b of branches) {
+                        const updatedBranchData = {
+                            ...b,
+                            businessDate: targetNextDate,
+                            updatedAt: now
+                        };
+                        await sqliteService.run(
+                            'INSERT INTO branches (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [b.id, JSON.stringify(updatedBranchData), now, syncStatus]
+                        );
+                    }
+                    setBranches(prev => prev.map(b => ({ ...b, businessDate: targetNextDate })));
+                } else if (activeBranchId) {
+                    const branchToUpdate = branches.find(b => b.id === activeBranchId) || selectedBranch;
+                    if (branchToUpdate) {
+                        const updatedBranchData = {
+                            ...branchToUpdate,
+                            businessDate: targetNextDate,
+                            updatedAt: now
+                        };
+                        await sqliteService.run(
+                            'INSERT INTO branches (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [activeBranchId, JSON.stringify(updatedBranchData), now, syncStatus]
+                        );
+                    }
+                    setBranches(prev => prev.map(b => b.id === activeBranchId ? { ...b, businessDate: targetNextDate } : b));
+                }
+            }
+            else if (isMongoLocalEnabled) {
                 // ⚡ LOCAL-FIRST: Write to local MongoDB only
                 const now = new Date().toISOString();
                 const docId = businessId || 'default';
@@ -1234,7 +1744,21 @@ export default function Settings() {
                 : (activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : []);
 
             for (const id of resetIds) {
-                if (isMongoLocalEnabled) {
+                const now = new Date().toISOString();
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const syncStatus = 'pending';
+                    const counterData = {
+                        lastOrderNumber: 0,
+                        lastResetAt: now,
+                        localSessionStartDate: nowIso
+                    };
+                    await sqliteService.run(
+                        'INSERT INTO counters (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [id, JSON.stringify(counterData), now, syncStatus]
+                    );
+                } else if (isMongoLocalEnabled) {
                     // ⚡ LOCAL-FIRST
                     await fetch(`${localServerUrl}/api/orders/counter/reset`, {
                         method: 'POST',
@@ -1335,6 +1859,20 @@ export default function Settings() {
         }
     };
 
+    const handleModeChange = (mode: 'manual' | 'auto') => {
+        if (selectedBranch) {
+            setSelectedBranch(prev => prev ? { ...prev, businessDateMode: mode } : null);
+        }
+        setSettings(prev => ({ ...prev, businessDateMode: mode }));
+    };
+
+    const handleResetTimeChange = (time: string) => {
+        if (selectedBranch) {
+            setSelectedBranch(prev => prev ? { ...prev, businessDateResetTime: time } : null);
+        }
+        setSettings(prev => ({ ...prev, businessDateResetTime: time }));
+    };
+
     if (loading && !localStorage.getItem(SETTINGS_LS_KEY)) {
         return (
             <div className="flex items-center justify-center py-20">
@@ -1417,9 +1955,8 @@ export default function Settings() {
                             type="text"
                             value={settings.restaurantName || ''}
                             onChange={(e) => setSettings({ ...settings, restaurantName: e.target.value })}
-                            className={`w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm ${selectedBranch ? 'opacity-50 cursor-not-allowed' : ''}`}
+                            className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
                             placeholder="e.g. Hafiz Sons"
-                            disabled={!!selectedBranch}
                         />
                     </div>
 
@@ -1496,15 +2033,13 @@ export default function Settings() {
                 </div>
             </div>
 
-            {/* Branding & Theme (Global Only) */}
-            {!selectedBranch && (
-                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                    <BrandingSettings
-                        branding={branding}
-                        onChange={setBranding}
-                    />
-                </div>
-            )}
+            {/* Branding & Theme (System Logo & Theme) */}
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <BrandingSettings
+                    branding={branding}
+                    onChange={setBranding}
+                />
+            </div>
 
 
             {/* Local Server / Hybrid Mode Configuration */}
@@ -1663,130 +2198,182 @@ export default function Settings() {
                     </p>
                 </div>
             </div>
-            {!selectedBranch && (
-                <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
-                    <div className="flex items-center gap-3 mb-8 pb-4 border-b border-border-subtle">
-                        <LayoutGrid className="text-primary size-6" />
-                        <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Feature Management</h2>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {/* Menu Grid Mode Toggle */}
-                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div className="space-y-1">
-                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Menu Grid Mode</span>
-                                        <p className="text-[9px] text-text-muted font-medium">Allow customers to toggle between List and Grid view (2 items per row) on the menu page.</p>
-                                    </div>
-                                    <label className="relative inline-flex items-center cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={features.menuGridMode ?? false}
-                                            onChange={(e) => setFeatures({ ...features, menuGridMode: e.target.checked })}
-                                            className="sr-only peer"
-                                        />
-                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                    </label>
-                                </div>
-                            </div>
-                            <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
-                                <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Recommended for images-rich menus</p>
-                            </div>
-                        </div>
-
-                        {/* Promo Systems Toggle */}
-                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div className="space-y-1">
-                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Promo Systems</span>
-                                        <p className="text-[9px] text-text-muted font-medium">Enable advanced discounting and coupon validation logic.</p>
-                                    </div>
-                                    <label className="relative inline-flex items-center cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={features.promoSystems ?? false}
-                                            onChange={(e) => setFeatures({ ...features, promoSystems: e.target.checked })}
-                                            className="sr-only peer"
-                                        />
-                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                    </label>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* VIP Protocol Toggle */}
-                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div className="space-y-1">
-                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">VIP Protocol</span>
-                                        <p className="text-[9px] text-text-muted font-medium">Auto-tagging of high-value customers for premium service.</p>
-                                    </div>
-                                    <label className="relative inline-flex items-center cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={features.vipProtocol ?? false}
-                                            onChange={(e) => setFeatures({ ...features, vipProtocol: e.target.checked })}
-                                            className="sr-only peer"
-                                        />
-                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                    </label>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Order Cutoff Toggle */}
-                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div className="space-y-1">
-                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Operational Cutoff</span>
-                                        <p className="text-[9px] text-text-muted font-medium">Stop accepting orders X minutes before closing time.</p>
-                                    </div>
-                                    <label className="relative inline-flex items-center cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={features.orderCutoff ?? false}
-                                            onChange={(e) => setFeatures({ ...features, orderCutoff: e.target.checked })}
-                                            className="sr-only peer"
-                                        />
-                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                    </label>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Marketplace Toggle */}
-                        <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div className="space-y-1">
-                                        <div className="flex items-center gap-2">
-                                            <Store size={14} className="text-primary" />
-                                            <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Marketplace</span>
-                                        </div>
-                                        <p className="text-[9px] text-text-muted font-medium">Enable Delivery Partners (Foodpanda, etc.) configuration and tracking.</p>
-                                    </div>
-                                    <label className="relative inline-flex items-center cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={features.marketplace ?? false}
-                                            onChange={(e) => setFeatures({ ...features, marketplace: e.target.checked })}
-                                            className="sr-only peer"
-                                        />
-                                        <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                                    </label>
-                                </div>
-                            </div>
-                            <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
-                                <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Manage external platform integrations</p>
-                            </div>
-                        </div>
-                    </div>
+            <div className="bg-surface border border-border-subtle rounded-[1.5rem] md:rounded-[2.5rem] p-5 md:p-8 shadow-2xl">
+                <div className="flex items-center gap-3 mb-8 pb-4 border-b border-border-subtle">
+                    <LayoutGrid className="text-primary size-6" />
+                    <h2 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">
+                        {selectedBranch ? `Feature Management - ${selectedBranch.name}` : 'Global Feature Management'}
+                    </h2>
                 </div>
-            )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {/* POS Interface Mode (Restaurant vs Mart) */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <div className="flex items-center gap-2">
+                                        <Monitor size={14} className="text-primary" />
+                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">POS Interface Mode</span>
+                                    </div>
+                                    <p className="text-[9px] text-text-muted font-medium">Toggle between Restaurant Layout (Visual Categories & Items Grid) and Mart/Retail Layout (Barcode Scan & Search list).</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('scanCentricMode')}
+                                        onChange={(e) => handleFeatureChange('scanCentricMode', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
+                            <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">
+                                {getFeatureValue('scanCentricMode') ? 'ACTIVE: Mart / Barcode Scanning Mode' : 'ACTIVE: Restaurant / Item Grid Mode'}
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* Menu Grid Mode Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Menu Grid Mode</span>
+                                    <p className="text-[9px] text-text-muted font-medium">Allow customers to toggle between List and Grid view (2 items per row) on the menu page.</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('menuGridMode')}
+                                        onChange={(e) => handleFeatureChange('menuGridMode', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
+                            <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Recommended for images-rich menus</p>
+                        </div>
+                    </div>
+
+                    {/* Promo Systems Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Promo Systems</span>
+                                    <p className="text-[9px] text-text-muted font-medium">Enable advanced discounting and coupon validation logic.</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('promoSystems')}
+                                        onChange={(e) => handleFeatureChange('promoSystems', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* VIP Protocol Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">VIP Protocol</span>
+                                    <p className="text-[9px] text-text-muted font-medium">Auto-tagging of high-value customers for premium service.</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('vipProtocol')}
+                                        onChange={(e) => handleFeatureChange('vipProtocol', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Rider Location Pinning Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Rider GPS Pinning</span>
+                                    <p className="text-[9px] text-text-muted font-medium">Allow riders to pin customer coordinates during active delivery.</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('riderLocationPinning')}
+                                        onChange={(e) => handleFeatureChange('riderLocationPinning', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Order Cutoff Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Operational Cutoff</span>
+                                    <p className="text-[9px] text-text-muted font-medium">Stop accepting orders X minutes before closing time.</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('orderCutoff')}
+                                        onChange={(e) => handleFeatureChange('orderCutoff', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Marketplace Toggle */}
+                    <div className="p-6 bg-surface-light rounded-2xl border border-border-subtle group hover:border-primary/30 transition-all flex flex-col justify-between">
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-1">
+                                    <div className="flex items-center gap-2">
+                                        <Store size={14} className="text-primary" />
+                                        <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Marketplace</span>
+                                    </div>
+                                    <p className="text-[9px] text-text-muted font-medium">Enable Delivery Partners (Foodpanda, etc.) configuration and tracking.</p>
+                                </div>
+                                <label className="relative inline-flex items-center cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={getFeatureValue('marketplace')}
+                                        onChange={(e) => handleFeatureChange('marketplace', e.target.checked)}
+                                        className="sr-only peer"
+                                    />
+                                    <div className="w-11 h-6 bg-gray-400 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <div className="mt-4 p-3 bg-primary/5 rounded-xl border border-primary/10 border-dashed">
+                            <p className="text-[8px] text-primary/60 font-black uppercase tracking-widest text-center">Manage external platform integrations</p>
+                        </div>
+                    </div>
+
+
+                </div>
+            </div>
 
 
             {/* Financials & Delivery */}
@@ -2144,12 +2731,14 @@ export default function Settings() {
                         </div>
                     </div>
                     
-                    <div className="mt-6 pt-4 border-t border-border-subtle">
+                    <div className="mt-6 pt-4 border-t border-border-subtle flex items-center justify-between">
                         <div className="flex items-center gap-2 text-[9px] font-black uppercase text-primary/60">
                             <Signal size={10} />
                             {isServerOnline ? 'Local Server Connected' : 'Local Server Offline'}
                         </div>
+                        <VideoIconButton videoId="local_server_install_guide" size="sm" title="Local Server EXE Setup Tutorial" />
                     </div>
+
                 </div>
 
             {/* Mode Management */}
@@ -2501,6 +3090,52 @@ export default function Settings() {
                     </div>
                 </div>
 
+                {/* Auto Date Reset Config */}
+                <div className="mt-6 border-t border-border-subtle/50 pt-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {/* Mode Toggle */}
+                        <div className="p-5 bg-surface-light rounded-2xl border border-border-subtle flex flex-col justify-between">
+                            <div className="space-y-1 mb-4">
+                                <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Business Date Mode</span>
+                                <p className="text-[9px] text-text-muted font-medium">Choose between Manual or Automatic day-end transition</p>
+                            </div>
+                            <div className="relative group/mode">
+                                <select
+                                    value={selectedBranch ? (selectedBranch.businessDateMode || 'manual') : (settings.businessDateMode || 'manual')}
+                                    onChange={(e) => handleModeChange(e.target.value as 'manual' | 'auto')}
+                                    className="w-full bg-surface-lighter border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-widest rounded-xl py-3 px-4 outline-none focus:border-primary/50 focus:ring-4 focus:ring-primary/10 transition-all cursor-pointer appearance-none"
+                                >
+                                    <option value="manual">Manual Transition</option>
+                                    <option value="auto">Automatic (Auto) Transition</option>
+                                </select>
+                                <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-text-muted group-hover/mode:text-primary transition-colors">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Reset Time Selector */}
+                        <div className={`p-5 bg-surface-light rounded-2xl border border-border-subtle flex flex-col justify-between transition-all duration-300 ${
+                            (selectedBranch ? (selectedBranch.businessDateMode || 'manual') : (settings.businessDateMode || 'manual')) === 'auto'
+                                ? 'opacity-100'
+                                : 'opacity-40 pointer-events-none'
+                        }`}>
+                            <div className="space-y-1 mb-4">
+                                <span className="text-[10px] font-black text-text-main uppercase tracking-widest block">Auto Transition Time</span>
+                                <p className="text-[9px] text-text-muted font-medium">Daily wall-clock time to auto-close the business day</p>
+                            </div>
+                            <div>
+                                <input
+                                    type="time"
+                                    value={selectedBranch ? (selectedBranch.businessDateResetTime || '07:00') : (settings.businessDateResetTime || '07:00')}
+                                    onChange={(e) => handleResetTimeChange(e.target.value)}
+                                    className="w-full bg-surface-lighter border border-border-subtle text-text-main text-[11px] font-black uppercase tracking-widest rounded-xl py-2.5 px-4 outline-none focus:border-primary/50 focus:ring-4 focus:ring-primary/10 transition-all cursor-pointer"
+                                />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 {/* Render Modal */}
                 <BusinessDateModal
                     isOpen={showBusinessDateModal}
@@ -2581,7 +3216,9 @@ export default function Settings() {
 
                 <div className="space-y-3 md:space-y-4">
                     {DAYS_LIST.map(day => {
-                        const daySchedule = (selectedBranch?.operatingDays?.[day]) || settings.operatingDays[day];
+                        const daySchedule = (selectedBranch?.operatingDays?.[day]) || 
+                                             (settings.operatingDays && settings.operatingDays[day]) || 
+                                             DEFAULT_SCHEDULE;
                         return (
                         <div key={day} className={`flex flex-col lg:grid lg:grid-cols-4 gap-4 p-4 md:p-6 rounded-2xl md:rounded-3xl border transition-all ${daySchedule.isOpen ? 'bg-surface-light border-border-subtle' : 'bg-red-500/5 border-red-500/10 opacity-60 grayscale'
                             }`}>

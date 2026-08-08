@@ -266,7 +266,7 @@ export default function ProductDetails() {
                                             </span>
                                         </div>
                                     )}
-                                    <h1 className={`text-3xl md:text-5xl font-black text-white tracking-tight leading-tight uppercase italic ${isOutOfStock ? 'opacity-40' : ''}`}>
+                                    <h1 className={`text-3xl md:text-5xl font-black text-main tracking-tight leading-tight uppercase italic ${isOutOfStock ? 'opacity-40' : ''}`}>
                                         {activeItem.title}
                                     </h1>
                                     
@@ -294,7 +294,7 @@ export default function ProductDetails() {
                                 {/* Bundle Items Breakdown (FOR DEALS ONLY) */}
                                 {activeItem.isDeal && activeItem.items && (
                                     <div className="bg-white/[0.02] rounded-[2rem] p-6 md:p-8 border border-white/5 space-y-6">
-                                        <h3 className="text-white font-black text-[9px] uppercase tracking-[0.3em] flex items-center gap-2 italic opacity-60">
+                                        <h3 className="text-main font-black text-[9px] uppercase tracking-[0.3em] flex items-center gap-2 italic opacity-60">
                                             <div className="size-1 rounded-full bg-primary" />
                                             BUNDLE ARCHITECTURE
                                         </h3>
@@ -312,7 +312,7 @@ export default function ProductDetails() {
                                                                 />
                                                             </div>
                                                             <div>
-                                                                <p className="text-[11px] font-black text-white uppercase tracking-wider italic">{bItem.productTitle || bItem.categoryName}</p>
+                                                                <p className="text-[11px] font-black text-main uppercase tracking-wider italic">{bItem.productTitle || bItem.categoryName}</p>
                                                                 <div className="flex items-center gap-2 mt-0.5">
                                                                     {bItem.variantLabel && (
                                                                         <span className="text-[8px] font-bold text-muted uppercase tracking-widest bg-white/5 px-2 py-0.5 rounded-md italic">{bItem.variantLabel}</span>
@@ -341,7 +341,7 @@ export default function ProductDetails() {
                                 {/* Variants Selection */}
                                 {!activeItem.isDeal && activeItem.variants && activeItem.variants.length > 0 && (
                                     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-                                        <h3 className="text-white font-black text-[9px] uppercase tracking-[0.3em] mb-4 italic opacity-60 px-1">
+                                        <h3 className="text-main font-black text-[9px] uppercase tracking-[0.3em] mb-4 italic opacity-60 px-1">
                                             SELECT ARCHITECTURE
                                         </h3>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -364,7 +364,7 @@ export default function ProductDetails() {
                                                         className="sr-only"
                                                     />
                                                     <div className="flex flex-col">
-                                                        <span className={`font-black uppercase tracking-widest text-[10px] italic transition-colors ${selectedVariant?.id === variant.id ? 'text-primary' : 'text-white'}`}>
+                                                        <span className={`font-black uppercase tracking-widest text-[10px] italic transition-colors ${selectedVariant?.id === variant.id ? 'text-primary' : 'text-main'}`}>
                                                             {variant.label}
                                                         </span>
                                                         {!variant.isAvailable && (
@@ -393,7 +393,7 @@ export default function ProductDetails() {
                                 {/* Ingredients */}
                                 {!activeItem.isDeal && activeItem.ingredients && activeItem.ingredients.length > 0 && (
                                     <div className="animate-in fade-in slide-in-from-bottom-6 duration-500">
-                                        <h3 className="text-white font-black text-[9px] uppercase tracking-[0.3em] mb-4 italic opacity-60 px-1">
+                                        <h3 className="text-main font-black text-[9px] uppercase tracking-[0.3em] mb-4 italic opacity-60 px-1">
                                             INGREDIENTS SPEC
                                         </h3>
                                         <div className="flex flex-wrap gap-2">
@@ -425,7 +425,7 @@ export default function ProductDetails() {
                                             disabled={isOutOfStock || isTableInvalid}
                                             value={quantity}
                                             onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                                            className="w-10 bg-transparent border-none text-center text-white font-black focus:ring-0 p-0 text-lg disabled:cursor-not-allowed italic"
+                                            className="w-10 bg-transparent border-none text-center text-main font-black focus:ring-0 p-0 text-lg disabled:cursor-not-allowed italic"
                                         />
                                         <button
                                             disabled={isOutOfStock || isTableInvalid}
@@ -466,7 +466,7 @@ export default function ProductDetails() {
                         <div className="mt-24 md:mt-32 pt-16 border-t border-white/5">
                             <div className="flex items-center justify-between mb-12">
                                 <div>
-                                    <h2 className="text-2xl md:text-3xl font-black text-white italic uppercase tracking-tighter">Perfect Pairings</h2>
+                                    <h2 className="text-2xl md:text-3xl font-black text-main italic uppercase tracking-tighter">Perfect Pairings</h2>
                                     <p className="text-muted text-[10px] font-black uppercase tracking-[0.3em] italic mt-2 opacity-40">Complete the experience</p>
                                 </div>
                                 <Link to="/menu" className="hidden sm:flex items-center gap-2 text-primary hover:text-white text-[9px] font-black uppercase tracking-[0.2em] italic transition-all group">
@@ -488,7 +488,7 @@ export default function ProductDetails() {
                                         </div>
                                         <div className="p-6 flex flex-col flex-1">
                                             <div className="flex justify-between items-start gap-3 mb-4">
-                                                <h3 className="text-sm font-black text-white group-hover:text-primary transition-colors truncate italic uppercase tracking-tight">{item.title}</h3>
+                                                <h3 className="text-sm font-black text-main group-hover:text-primary transition-colors truncate italic uppercase tracking-tight">{item.title}</h3>
                                                 <span className="text-primary font-black italic text-sm shrink-0">{item.price.toFixed(0)}</span>
                                             </div>
                                             <button className="w-full h-10 rounded-xl border border-white/5 text-white text-[8px] font-black uppercase tracking-[0.2em] italic hover:bg-primary hover:text-black hover:border-primary transition-all bg-white/[0.02] group-hover:bg-primary group-hover:text-black cursor-pointer">

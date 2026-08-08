@@ -14,7 +14,7 @@ import {
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
-import { Clock, Filter, PlusCircle, Wallet, Package, TrendingDown, Edit2, Trash2, X, Users, Building2 } from 'lucide-react';
+import { Clock, Filter, PlusCircle, Wallet, Package, TrendingDown, Edit2, Trash2, X, Users, Building2, Server } from 'lucide-react';
 import { useMenuStore } from '../store/useMenuStore';
 import { useLocalServerStore } from '../store/useLocalServerStore';
 import axios from 'axios';
@@ -64,8 +64,14 @@ interface Staff {
 
 export default function Expenses() {
     const { activeBranchId: currentActiveBranchId } = useAuth();
-    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
+    const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
     const { branches } = useMenuStore();
+
+    const activeBusinessDate = useMemo(() => {
+        const activeBranch = branches.find(b => b.id === currentActiveBranchId);
+        return activeBranch?.businessDate || new Date().toISOString().split('T')[0];
+    }, [branches, currentActiveBranchId]);
+
     const [expenses, setExpenses] = useState<Expense[]>(() => {
         const cached = localStorage.getItem('expenses_cache');
         return cached ? JSON.parse(cached) : [];
@@ -80,7 +86,19 @@ export default function Expenses() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
     const [categoryFilter, setCategoryFilter] = useState('All');
-    const [timeRange, setTimeRange] = useState('This Month');
+    const [timeRange, setTimeRange] = useState('Today');
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
 
     // Helper to safely convert Firebase Timestamp to Date (handles serialized objects from cache)
     const safeToDate = (timestamp: any): Date | null => {
@@ -109,7 +127,7 @@ export default function Expenses() {
         title: '',
         amount: 0,
         category: 'Supplies',
-        date: new Date().toISOString().split('T')[0],
+        date: activeBusinessDate,
         description: '',
         paymentMethod: 'Cash',
         reference: '',
@@ -123,72 +141,145 @@ export default function Expenses() {
         branchId: (currentActiveBranchId === 'all' || !currentActiveBranchId) ? '' : currentActiveBranchId
     });
 
+    const fetchLocalData = async () => {
+        if (!isMongoLocalEnabled) return;
+        try {
+            const params = new URLSearchParams();
+            if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                params.append('branchId', currentActiveBranchId);
+            }
+
+            // Fetch Expenses
+            const expRes = await axios.get(`${localServerUrl}/api/expenses`, { params });
+            if (expRes.status === 200 && expRes.data.success) {
+                const data = expRes.data.data.map((exp: any) => ({
+                    ...exp,
+                    id: exp.id || exp._id
+                }));
+                setExpenses(data);
+                localStorage.setItem('expenses_cache', JSON.stringify(data));
+            }
+
+            // Fetch Inventory
+            const invRes = await axios.get(`${localServerUrl}/api/inventory`, { params });
+            if (invRes.status === 200 && invRes.data.success && Array.isArray(invRes.data.data)) {
+                setInventoryItems(invRes.data.data.map((item: any) => ({
+                    ...item,
+                    id: item.id || item._id
+                })));
+            }
+
+            // Fetch Suppliers
+            const supRes = await axios.get(`${localServerUrl}/api/suppliers`, { params });
+            if (supRes.status === 200 && supRes.data.success && Array.isArray(supRes.data.data)) {
+                setSuppliers(supRes.data.data.map((sup: any) => ({
+                    ...sup,
+                    id: sup.id || sup._id
+                })));
+            }
+
+            // Fetch Staff (Admins)
+            const staffRes = await axios.get(`${localServerUrl}/api/admins`, { params });
+            if (staffRes.status === 200 && staffRes.data.success && Array.isArray(staffRes.data.data)) {
+                const allAdmins = staffRes.data.data;
+                const filteredStaff = allAdmins.filter((data: any) => 
+                    (data.displayName || data.name) && 
+                    data.isDeveloper !== true && 
+                    String(data.isDeveloper).toLowerCase() !== 'true' &&
+                    data.isdeveloper !== true &&
+                    String(data.isdeveloper).toLowerCase() !== 'true'
+                ).map((data: any) => ({
+                    id: data.id || data._id,
+                    displayName: data.displayName || data.name,
+                    salary: data.salary,
+                    role: data.role,
+                    branchAccess: data.branchAccess
+                })) as Staff[];
+                setStaffList(filteredStaff);
+            }
+        } catch (err) {
+            console.error("Local fetch error:", err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const fetchSqliteData = async () => {
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+
+            const [expRows, invRows, supRows, staffRows] = await Promise.all([
+                sqliteService.query('SELECT data FROM expenses'),
+                sqliteService.query('SELECT data FROM inventories'),
+                sqliteService.query('SELECT data FROM suppliers'),
+                sqliteService.query('SELECT data FROM admins')
+            ]);
+
+            // 1. Process Expenses
+            let expData = expRows.map(r => JSON.parse(r.data)) as Expense[];
+            if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                expData = expData.filter((exp: any) => exp.branchId === currentActiveBranchId);
+            }
+            setExpenses(expData);
+            localStorage.setItem('expenses_cache', JSON.stringify(expData));
+
+            // 2. Process Inventory
+            let invData = invRows.map(r => JSON.parse(r.data)) as InventoryItem[];
+            if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                invData = invData.filter((item: any) =>
+                    item.branchId === currentActiveBranchId ||
+                    item.branchId === 'all' ||
+                    (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(currentActiveBranchId) || item.branchIds.includes('all')))
+                );
+            }
+            setInventoryItems(invData);
+
+            // 3. Process Suppliers
+            let supData = supRows.map(r => JSON.parse(r.data)) as Supplier[];
+            if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                supData = supData.filter((s: any) =>
+                    s.branchId === currentActiveBranchId ||
+                    s.branchId === 'all' ||
+                    (s.branchIds && Array.isArray(s.branchIds) && (s.branchIds.includes(currentActiveBranchId) || s.branchIds.includes('all')))
+                );
+            }
+            setSuppliers(supData);
+
+            // 4. Process Staff (Admins)
+            let staffData = staffRows.map(r => JSON.parse(r.data)) as any[];
+            const filteredStaff = staffData.filter((data: any) => 
+                (data.displayName || data.name) && 
+                data.isDeveloper !== true && 
+                String(data.isDeveloper).toLowerCase() !== 'true' &&
+                data.isdeveloper !== true &&
+                String(data.isdeveloper).toLowerCase() !== 'true'
+            ).filter((data: any) => {
+                if (!currentActiveBranchId || currentActiveBranchId === 'all') return true;
+                return data.branchAccess && Array.isArray(data.branchAccess) && 
+                       (data.branchAccess.includes(currentActiveBranchId) || data.branchAccess.includes('all'));
+            }).map((data: any) => ({
+                id: data.id,
+                displayName: data.displayName || data.name,
+                salary: data.salary,
+                role: data.role,
+                branchAccess: data.branchAccess
+            })) as Staff[];
+            setStaffList(filteredStaff);
+
+        } catch (err) {
+            console.error("Local SQLite fetch error:", err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
     useEffect(() => {
-        if (isMongoLocalEnabled) {
-            const fetchLocalData = async () => {
-                try {
-                    setLoading(true);
-                    
-                    const params = new URLSearchParams();
-                    if (currentActiveBranchId && currentActiveBranchId !== 'all') {
-                        params.append('branchId', currentActiveBranchId);
-                    }
-
-                    // Fetch Expenses
-                    const expRes = await axios.get(`${localServerUrl}/api/expenses`, { params });
-                    if (expRes.status === 200 && expRes.data.success) {
-                        const data = expRes.data.data.map((exp: any) => ({
-                            ...exp,
-                            id: exp.id || exp._id
-                        }));
-                        setExpenses(data);
-                        localStorage.setItem('expenses_cache', JSON.stringify(data));
-                    }
-
-                    // Fetch Inventory
-                    const invRes = await axios.get(`${localServerUrl}/api/inventory`, { params });
-                    if (invRes.status === 200 && invRes.data.success && Array.isArray(invRes.data.data)) {
-                        setInventoryItems(invRes.data.data.map((item: any) => ({
-                            ...item,
-                            id: item.id || item._id
-                        })));
-                    }
-
-                    // Fetch Suppliers
-                    const supRes = await axios.get(`${localServerUrl}/api/suppliers`, { params });
-                    if (supRes.status === 200 && supRes.data.success && Array.isArray(supRes.data.data)) {
-                        setSuppliers(supRes.data.data.map((sup: any) => ({
-                            ...sup,
-                            id: sup.id || sup._id
-                        })));
-                    }
-
-                    // Fetch Staff (Admins)
-                    const staffRes = await axios.get(`${localServerUrl}/api/admins`, { params });
-                    if (staffRes.status === 200 && staffRes.data.success && Array.isArray(staffRes.data.data)) {
-                        const allAdmins = staffRes.data.data;
-                        const filteredStaff = allAdmins.filter((data: any) => 
-                            (data.displayName || data.name) && 
-                            data.isDeveloper !== true && 
-                            String(data.isDeveloper).toLowerCase() !== 'true' &&
-                            data.isdeveloper !== true &&
-                            String(data.isdeveloper).toLowerCase() !== 'true'
-                        ).map((data: any) => ({
-                            id: data.id || data._id,
-                            displayName: data.displayName || data.name,
-                            salary: data.salary,
-                            role: data.role,
-                            branchAccess: data.branchAccess
-                        })) as Staff[];
-                        setStaffList(filteredStaff);
-                    }
-                } catch (err) {
-                    console.error("Local fetch error:", err);
-                } finally {
-                    setLoading(false);
-                }
-            };
-
+        if (isSqliteLocalEnabled) {
+            fetchSqliteData();
+            const interval = setInterval(fetchSqliteData, 10000);
+            return () => clearInterval(interval);
+        } else if (isMongoLocalEnabled) {
             fetchLocalData();
             const interval = setInterval(fetchLocalData, 10000); // Polling for updates
             return () => clearInterval(interval);
@@ -292,7 +383,7 @@ export default function Expenses() {
                 staffUnsubscribe();
             };
         }
-    }, [currentActiveBranchId, isMongoLocalEnabled, localServerUrl]);
+    }, [currentActiveBranchId, isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled]);
 
     const filteredExpenses = useMemo(() => {
         return expenses.filter(expense => {
@@ -303,7 +394,11 @@ export default function Expenses() {
             let matchesTime = true;
 
             if (timeRange === 'Today') {
-                matchesTime = dateObj.toDateString() === now.toDateString();
+                const year = dateObj.getFullYear();
+                const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+                const day = String(dateObj.getDate()).padStart(2, '0');
+                const dateStr = `${year}-${month}-${day}`;
+                matchesTime = dateStr === activeBusinessDate;
             } else if (timeRange === 'This Week') {
                 const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
                 matchesTime = dateObj >= weekAgo;
@@ -319,7 +414,7 @@ export default function Expenses() {
 
             return matchesTime && matchesSearch && matchesCategory;
         });
-    }, [expenses, searchQuery, categoryFilter, timeRange]);
+    }, [expenses, searchQuery, categoryFilter, timeRange, activeBusinessDate]);
 
     const totalExpenses = useMemo(() => {
         return filteredExpenses.reduce((sum, exp) => sum + exp.amount, 0);
@@ -358,6 +453,218 @@ export default function Expenses() {
 
         if (formData.linkedStaffId) {
             data.linkedStaffId = formData.linkedStaffId;
+        }
+
+        if (isSqliteLocalEnabled) {
+            try {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                const expenseId = editingExpense?.id || `expense_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                
+                const localExpenseData = {
+                    id: expenseId,
+                    title: formData.title,
+                    amount: Number(formData.amount),
+                    category: formData.category,
+                    date: new Date(formData.date).toISOString(),
+                    description: formData.description,
+                    paymentMethod: formData.paymentMethod,
+                    reference: formData.reference || '',
+                    branchId: formData.branchId || '',
+                    updatedAt: new Date().toISOString()
+                } as any;
+
+                if (formData.linkedInventoryId) {
+                    localExpenseData.linkedInventoryId = formData.linkedInventoryId;
+                    localExpenseData.unitsBought = Number(formData.unitsBought);
+                    localExpenseData.unitPrice = Number(formData.unitPrice);
+                }
+
+                if (formData.linkedSupplierId) {
+                    localExpenseData.linkedSupplierId = formData.linkedSupplierId;
+                    localExpenseData.supplierTransactionType = formData.supplierTransactionType;
+                    localExpenseData.paidAmount = formData.paidAmount;
+                }
+
+                if (formData.linkedStaffId) {
+                    localExpenseData.linkedStaffId = formData.linkedStaffId;
+                }
+
+                await sqliteService.transaction(async (dbInstance) => {
+                    let inventoryUpdateData: { id: string, newQty: number, newUnitCost: number } | null = null;
+                    let supplierUpdateData: { id: string, newBalance: number } | null = null;
+
+                    if (!editingExpense && formData.linkedInventoryId && formData.unitsBought > 0) {
+                        const rows = await sqliteService.query('SELECT data FROM inventories WHERE id = ?', [formData.linkedInventoryId]);
+                        if (rows.length > 0) {
+                            const invData = JSON.parse(rows[0].data);
+                            inventoryUpdateData = {
+                                id: formData.linkedInventoryId,
+                                newQty: (invData.quantity || 0) + Number(formData.unitsBought),
+                                newUnitCost: Number(formData.unitPrice)
+                            };
+                            invData.quantity = inventoryUpdateData.newQty;
+                            invData.unitCost = inventoryUpdateData.newUnitCost;
+                            invData.updatedAt = new Date().toISOString();
+
+                            await dbInstance.run(
+                                'INSERT INTO inventories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [formData.linkedInventoryId, JSON.stringify(invData), new Date().toISOString(), 'synced']
+                            );
+                        }
+                    }
+
+                    if (!editingExpense && formData.linkedSupplierId) {
+                        const rows = await sqliteService.query('SELECT data FROM suppliers WHERE id = ?', [formData.linkedSupplierId]);
+                        if (rows.length > 0) {
+                            const supplierDoc = JSON.parse(rows[0].data);
+                            const currentBal = supplierDoc.currentBalance || 0;
+                            const val = Number(formData.amount);
+                            let newSupplierBalance = currentBal;
+                            if (formData.supplierTransactionType === 'BILL') {
+                                newSupplierBalance = currentBal + val;
+                            } else if (formData.supplierTransactionType === 'PAYMENT') {
+                                newSupplierBalance = currentBal - val;
+                            } else if (formData.supplierTransactionType === 'PARTIAL') {
+                                const unpaid = val - Number(formData.paidAmount || 0);
+                                newSupplierBalance = currentBal + unpaid;
+                            }
+
+                            supplierUpdateData = {
+                                id: formData.linkedSupplierId,
+                                newBalance: newSupplierBalance
+                            };
+
+                            supplierDoc.currentBalance = newSupplierBalance;
+                            supplierDoc.updatedAt = new Date().toISOString();
+
+                            await dbInstance.run(
+                                'INSERT INTO suppliers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [formData.linkedSupplierId, JSON.stringify(supplierDoc), new Date().toISOString(), 'synced']
+                            );
+
+                            const txId = `suptx_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                            let txDesc = `Expense: ${formData.title}`;
+                            let txAmount = Number(formData.amount);
+
+                            if (formData.supplierTransactionType === 'PAID') {
+                                txDesc += ` (Paid In Full)`;
+                            } else if (formData.supplierTransactionType === 'PARTIAL') {
+                                txDesc += ` (Partial: Paid ${formData.paidAmount})`;
+                                txAmount = Number(formData.amount) - Number(formData.paidAmount);
+                            }
+
+                            const txData = {
+                                id: txId,
+                                supplierId: formData.linkedSupplierId,
+                                type: formData.supplierTransactionType,
+                                amount: txAmount,
+                                description: txDesc,
+                                date: new Date().toISOString()
+                            };
+
+                            await dbInstance.run(
+                                'INSERT INTO suppliertransactions (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [txId, JSON.stringify(txData), new Date().toISOString(), 'synced']
+                            );
+                        }
+                    }
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const { runTransaction, doc, collection } = await import('firebase/firestore');
+                            const fbData = {
+                                title: localExpenseData.title,
+                                amount: localExpenseData.amount,
+                                category: localExpenseData.category,
+                                date: Timestamp.fromDate(new Date(localExpenseData.date)),
+                                description: localExpenseData.description,
+                                paymentMethod: localExpenseData.paymentMethod,
+                                reference: localExpenseData.reference,
+                                branchId: localExpenseData.branchId,
+                                updatedAt: Timestamp.now()
+                            } as any;
+                            if (localExpenseData.linkedInventoryId) {
+                                fbData.linkedInventoryId = localExpenseData.linkedInventoryId;
+                                fbData.unitsBought = localExpenseData.unitsBought;
+                                fbData.unitPrice = localExpenseData.unitPrice;
+                            }
+                            if (localExpenseData.linkedSupplierId) {
+                                fbData.linkedSupplierId = localExpenseData.linkedSupplierId;
+                                fbData.supplierTransactionType = localExpenseData.supplierTransactionType;
+                                fbData.paidAmount = localExpenseData.paidAmount;
+                            }
+                            if (localExpenseData.linkedStaffId) {
+                                fbData.linkedStaffId = localExpenseData.linkedStaffId;
+                            }
+
+                            await runTransaction(db, async (fbTx) => {
+                                if (editingExpense) {
+                                    fbTx.update(doc(db, 'expenses', editingExpense.id), fbData);
+                                } else {
+                                    fbTx.set(doc(db, 'expenses', expenseId), {
+                                        ...fbData,
+                                        createdAt: Timestamp.now()
+                                    });
+
+                                    if (inventoryUpdateData) {
+                                        fbTx.update(doc(db, 'inventory', inventoryUpdateData.id), {
+                                            quantity: inventoryUpdateData.newQty,
+                                            unitCost: inventoryUpdateData.newUnitCost,
+                                            updatedAt: Timestamp.now()
+                                        });
+                                    }
+
+                                    if (supplierUpdateData) {
+                                        fbTx.update(doc(db, 'suppliers', supplierUpdateData.id), {
+                                            currentBalance: supplierUpdateData.newBalance,
+                                            updatedAt: Timestamp.now()
+                                        });
+
+                                        let txDesc = `Expense: ${formData.title}`;
+                                        let txAmount = Number(formData.amount);
+                                        if (formData.supplierTransactionType === 'PAID') {
+                                            txDesc += ` (Paid In Full)`;
+                                        } else if (formData.supplierTransactionType === 'PARTIAL') {
+                                            txDesc += ` (Partial: Paid ${formData.paidAmount})`;
+                                            txAmount = Number(formData.amount) - Number(formData.paidAmount);
+                                        }
+
+                                        fbTx.set(doc(collection(db, 'supplier_transactions')), {
+                                            supplierId: formData.linkedSupplierId,
+                                            type: formData.supplierTransactionType,
+                                            amount: txAmount,
+                                            description: txDesc,
+                                            date: Timestamp.now()
+                                        });
+                                    }
+                                }
+                            });
+
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Expenses SQLite Sync] Firestore transaction failed:', fbErr);
+                        }
+                    }
+
+                    await dbInstance.run(
+                        'INSERT INTO expenses (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [expenseId, JSON.stringify(localExpenseData), new Date().toISOString(), syncStatus]
+                    );
+                });
+
+                setIsModalOpen(false);
+                resetForm();
+                await fetchSqliteData();
+            } catch (error: any) {
+                console.error("SQLite expense save failed:", error);
+                alert("Failed to save expense: " + error.message);
+            } finally {
+                setIsSaving(false);
+            }
+            return;
         }
 
         if (isMongoLocalEnabled) {
@@ -419,6 +726,7 @@ export default function Expenses() {
                     })));
                 }
 
+                await fetchLocalData();
                 resetForm();
             } catch (err) {
                 console.error("Local save error:", err);
@@ -526,6 +834,37 @@ export default function Expenses() {
     const handleDelete = async () => {
         if (!confirmAction.expenseId) return;
         
+        if (isSqliteLocalEnabled) {
+            const deletedId = confirmAction.expenseId;
+            // Optimistic Remove
+            const previousExpenses = [...expenses];
+            setExpenses(prev => prev.filter(exp => exp.id !== deletedId));
+            setConfirmAction({ isOpen: false, expenseId: '' });
+
+            try {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                if (isSqliteCloudSyncEnabled && isOnline) {
+                    try {
+                        await deleteDoc(doc(db, 'expenses', deletedId));
+                    } catch (fbErr) {
+                        console.error('[Expenses SQLite Delete Sync] Firestore delete failed:', fbErr);
+                    }
+                }
+
+                await sqliteService.run('DELETE FROM expenses WHERE id = ?', [deletedId]);
+                await fetchSqliteData();
+            } catch (err: any) {
+                console.error("Local SQLite delete error:", err);
+                alert("Failed to delete local record. Rolling back...");
+                setExpenses(previousExpenses);
+            } finally {
+                setIsDeleting(false);
+            }
+            return;
+        }
+
         if (isMongoLocalEnabled) {
             const deletedId = confirmAction.expenseId;
             // Optimistic Remove
@@ -536,6 +875,7 @@ export default function Expenses() {
             try {
                 const res = await axios.delete(`${localServerUrl}/api/expenses/${deletedId}`);
                 if (res.status !== 200 && res.status !== 204) throw new Error('Failed to delete from local server');
+                await fetchLocalData();
             } catch (err) {
                 console.error("Local delete error:", err);
                 alert("Failed to delete from local server. Rolling back...");
@@ -563,7 +903,7 @@ export default function Expenses() {
             title: '',
             amount: 0,
             category: 'Supplies',
-            date: new Date().toISOString().split('T')[0],
+            date: activeBusinessDate,
             description: '',
             paymentMethod: 'Cash',
             reference: '',
@@ -731,7 +1071,17 @@ export default function Expenses() {
                                                     {exp.linkedInventoryId ? <Package className="size-5" /> : exp.linkedStaffId ? <Users className="size-5" /> : <TrendingDown className="size-5" />}
                                                 </div>
                                                 <div className="flex flex-col">
-                                                    <span className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{exp.title}</span>
+                                                    <span className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors flex items-center gap-1.5">
+                                                        <span>{exp.title}</span>
+                                                        {(isMongoLocalEnabled || isSqliteLocalEnabled) && (
+                                                            <span
+                                                                title={((exp as any).isSynced !== false && (exp as any).sync !== false && (exp as any).synced !== false && (exp as any).syncStatus !== 'pending') ? 'Synced to Cloud' : 'Sync Pending'}
+                                                                className={`shrink-0 ${((exp as any).isSynced !== false && (exp as any).sync !== false && (exp as any).synced !== false && (exp as any).syncStatus !== 'pending') ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                                            >
+                                                                <Server size={12} />
+                                                            </span>
+                                                        )}
+                                                    </span>
                                                     <span className="text-[10px] text-text-muted font-medium truncate max-w-[200px]">{exp.description || 'No description'}</span>
                                                 </div>
                                             </div>
@@ -819,7 +1169,17 @@ export default function Expenses() {
                                             {exp.linkedInventoryId ? <Package className="size-5" /> : exp.linkedStaffId ? <Users className="size-5" /> : <TrendingDown className="size-5" />}
                                         </div>
                                         <div className="flex flex-col min-w-0">
-                                            <span className="font-black text-text-main text-sm uppercase tracking-tight truncate">{exp.title}</span>
+                                            <span className="font-black text-text-main text-sm uppercase tracking-tight truncate flex items-center gap-1.5">
+                                                <span>{exp.title}</span>
+                                                {(isMongoLocalEnabled || isSqliteLocalEnabled) && (
+                                                    <span
+                                                        title={((exp as any).isSynced !== false && (exp as any).sync !== false && (exp as any).synced !== false && (exp as any).syncStatus !== 'pending') ? 'Synced to Cloud' : 'Sync Pending'}
+                                                        className={`shrink-0 ${((exp as any).isSynced !== false && (exp as any).sync !== false && (exp as any).synced !== false && (exp as any).syncStatus !== 'pending') ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                                    >
+                                                        <Server size={10} />
+                                                    </span>
+                                                )}
+                                            </span>
                                             <span className="text-[8px] text-text-muted font-bold uppercase tracking-widest">
                                                 {safeToDate(exp.date)?.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
                                             </span>

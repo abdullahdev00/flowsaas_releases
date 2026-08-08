@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { db, dynamicEnv } from '../../firebase';
-import { collection, addDoc, updateDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { X, Gift, Minus, Plus, Image, CheckCircle2, DollarSign, Trash2, Search, Link } from 'lucide-react';
 import { uploadToFirebase } from '../../utils/firebaseStorage';
 import { useAuth } from '../../context/AuthContext';
@@ -46,10 +46,22 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
         loading: storeLoading,
         sync: syncMenu
     } = useMenuStore();
-    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
 
     const products = storeProducts;
     const productsLoading = storeLoading;
+
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
 
     useEffect(() => {
         // Ensure menu data is synced for the modal
@@ -75,6 +87,9 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
             variantId?: string;
             flavorLabel?: string;
             flavorId?: string;
+            selectionType?: 'fixed' | 'category';
+            isFlavorDynamic?: boolean;
+            isEditable?: boolean;
         }[],
         branchIds: editingDeal?.branchIds || (editingDeal?.branchId ? [editingDeal.branchId] : (activeBranchId === 'all' ? [] : [activeBranchId])),
         showOnAllBranches: editingDeal
@@ -135,7 +150,8 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                 variantId: variant?.id || null,
                 flavorLabel: flavor?.label || null,
                 flavorId: flavor?.id || null,
-                selectionType: 'fixed'
+                selectionType: 'fixed',
+                isEditable: false
             }];
         }
 
@@ -171,6 +187,15 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
         newItems[index] = {
             ...newItems[index],
             isFlavorDynamic: !newItems[index].isFlavorDynamic
+        };
+        setFormData({ ...formData, items: newItems });
+    };
+
+    const handleToggleSwappable = (index: number) => {
+        const newItems = [...formData.items];
+        newItems[index] = {
+            ...newItems[index],
+            isEditable: !newItems[index].isEditable
         };
         setFormData({ ...formData, items: newItems });
     };
@@ -308,6 +333,61 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
 
             let success = false;
             
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    const dealId = editingDeal?.id || `deal_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                    const localDealData = {
+                        id: dealId,
+                        ...cleanData(dataToSave),
+                        businessId: isFirebaseLegacy ? null : (editingDeal?.businessId || businessId),
+                        firebaseLegacy: isFirebaseLegacy,
+                        updatedAt: new Date().toISOString(),
+                        createdAt: editingDeal?.createdAt || new Date().toISOString()
+                    };
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const fbData = {
+                                ...cleanData(dataToSave),
+                                businessId: isFirebaseLegacy ? null : (editingDeal?.businessId || businessId),
+                                firebaseLegacy: isFirebaseLegacy,
+                            };
+                            if (editingDeal) {
+                                await updateDoc(doc(db, 'deals', editingDeal.id), fbData);
+                            } else {
+                                await setDoc(doc(db, 'deals', dealId), {
+                                    ...fbData,
+                                    createdAt: serverTimestamp()
+                                });
+                            }
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Deals SQLite Sync] Firestore save failed, leaving pending:', fbErr);
+                        }
+                    }
+
+                    await sqliteService.run(
+                        'INSERT INTO deals (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [dealId, JSON.stringify(localDealData), new Date().toISOString(), syncStatus]
+                    );
+
+                    // Force immediate sync
+                    useMenuStore.getState().sync('deals-page', activeBranchId, businessId, isFirebaseLegacy, true);
+
+                    onClose();
+                    return;
+                } catch (err: any) {
+                    console.error("SQLite deal save failed:", err);
+                    alert(`Failed to save deal locally: ${err.message}`);
+                    setLoading(false);
+                    return;
+                }
+            }
+
             if (isMongoLocalEnabled && mongoIp) {
                 try {
                     const finalDealData = {
@@ -345,13 +425,25 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                             }
                         });
                         success = true;
+
+                        // Force immediate sync
+                        useMenuStore.getState().sync('deals-page', activeBranchId, businessId, isFirebaseLegacy, true);
                     }
-                } catch (e) {
-                    console.warn("Mongo Mode failed, falling back to Firebase:", e);
+                } catch (e: any) {
+                    console.error("⚠️ Failed to save to local MongoDB:", e);
+                    alert(`Failed to save deal locally: ${e.message || 'Local server offline'}`);
+                    setLoading(false);
+                    return;
+                }
+
+                if (!success) {
+                    alert("Local server returned failure.");
+                    setLoading(false);
+                    return;
                 }
             }
 
-            if (!success) {
+            if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
                 if (editingDeal) {
                     await updateDoc(doc(db, 'deals', editingDeal.id), dealData);
                 } else {
@@ -632,6 +724,15 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                                                                     className={`text-[7px] px-1.5 py-0.5 rounded-full border font-black uppercase transition-all ${item.isFlavorDynamic ? 'bg-orange-500/20 border-orange-500/30 text-orange-500' : 'bg-surface-lighter border-border-subtle text-text-muted'}`}
                                                                 >
                                                                     {item.isFlavorDynamic ? 'Dynamic Flavor: ON' : 'Dynamic Flavor: OFF'}
+                                                                </button>
+                                                            ) : null}
+                                                            {item.selectionType !== 'category' ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleToggleSwappable(index)}
+                                                                    className={`text-[7px] px-1.5 py-0.5 rounded-full border font-black uppercase transition-all ${item.isEditable ? 'bg-green-500/20 border-green-500/30 text-green-500' : 'bg-surface-lighter border-border-subtle text-text-muted'}`}
+                                                                >
+                                                                    {item.isEditable ? 'Swappable: YES' : 'Swappable: NO'}
                                                                 </button>
                                                             ) : null}
                                                         </div>

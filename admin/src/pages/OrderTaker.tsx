@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { db } from '../firebase';
 import {
     collection,
@@ -20,33 +21,40 @@ import {
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
-import { AlertTriangle, Info, CheckCircle2, Settings as SettingsIcon, HandCoins, Check, X, Globe } from 'lucide-react';
+import { AlertTriangle, Info, CheckCircle2, Settings as SettingsIcon, HandCoins, Check, X, Globe, Plus, ChevronLeft, ChevronRight, Utensils, Tag } from 'lucide-react';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 
 // Components
 import MobileTabSwitcher from '../components/ordertaker/MobileTabSwitcher';
 import PosHeader from '../components/ordertaker/PosHeader';
 import ProductMenu from '../components/ordertaker/ProductMenu';
+import ScanCentricProductMenu from '../components/ordertaker/ScanCentricProductMenu';
 import CartSection from '../components/ordertaker/CartSection';
 import ActiveOrdersModal from '../components/ordertaker/ActiveOrdersModal';
 import ServeQueueModal from '../components/ordertaker/ServeQueueModal';
 import VariantSelectionModal from '../components/ordertaker/VariantSelectionModal';
 import { PrintSettingsModal } from '../components/ordertaker/PrintSettingsModal';
+import { PrintSelectionModal } from '../components/ordertaker/PrintSelectionModal';
 import AssignStaffModal from '../components/ordertaker/AssignStaffModal';
 import StationSettingsModal from '../components/ordertaker/StationSettingsModal';
 import { ChargeAdjustmentModal } from '../components/ordertaker/ChargeAdjustmentModal';
 import { WebsiteOrderAlertModal } from '../components/ordertaker/WebsiteOrderAlertModal';
+import OrderDetailsModal from '../components/orders/OrderDetailsModal';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { useConfig } from '../context/ConfigContext';
+import { usePlan } from '../context/PlanContext';
 
 import { useNotificationStore } from '../store/useNotificationStore';
 import { generateSearchKeywords } from '../utils/search_utils';
 import { processOrderInventory, revertOrderInventory } from '../utils/inventory_control';
 
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
 import { ShortcutsHelpModal } from '../components/ordertaker/ShortcutsHelpModal';
 import WalletModal from '../components/ordertaker/WalletModal';
+import CustomerEditModal from '../components/customers/CustomerEditModal';
+import LedgerSettlementModal from '../components/customers/LedgerSettlementModal';
 import { useOrderStore } from '../store/useOrderStore';
 import { useMenuStore } from '../store/useMenuStore';
 import { useStaffStore, ALL_STAFF_ROLES } from '../store/useStaffStore';
@@ -59,8 +67,14 @@ import type { MenuItem, Customer, CartItem, OrderType, Variant, Flavor } from '.
 import DealConfigurationModal from '../components/ordertaker/DealConfigurationModal';
 
 export default function OrderTaker() {
-    const { searchQuery } = useSearch();
-    const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canUpdateOrderStatus, canAddDiscount, staffRoleAccess, financeAccountAccess, defaultFinanceAccount, requireOnlineVerification, activeBranchId, stationId, allowedStatusUpdates, allowedQuantityReductionStatuses } = useAuth();
+    const { plan } = usePlan();
+    const isRestaurant = !plan?.businessType || plan?.businessType.toLowerCase() === 'restaurant';
+    const [searchParams, setSearchParams] = useSearchParams();
+    const callerPhone = searchParams.get('callerPhone');
+    const callerName = searchParams.get('callerName');
+    const processedCallRef = useRef<string | null>(null);
+    const { searchQuery, setSearchQuery } = useSearch();
+    const { user, deliveryMethodAccess, categoryAccess, permissions, role, name, canAssignStaff, canEditOrder, canUpdateOrderStatus, canAddDiscount, staffRoleAccess, financeAccountAccess, defaultFinanceAccount, requireOnlineVerification, activeBranchId, stationId, allowedStatusUpdates, allowedQuantityReductionStatuses, businessId, websiteOrdersOnly } = useAuth();
     const { features, settings: globalSettings, receiptSettings } = useConfig();
     const {
         products: storeProducts,
@@ -72,15 +86,105 @@ export default function OrderTaker() {
         unsync: unsyncMenu
     } = useMenuStore();
 
-    const { isLocalFirst: storeIsLocalFirst, localServerIp, isServerOnline, isLocalServerEnabled: storeIsLocalServerEnabled, isMongoLocalEnabled: storeIsMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore();
+    const { isLocalFirst: storeIsLocalFirst, localServerIp, isServerOnline, isLocalServerEnabled: storeIsLocalServerEnabled, isMongoLocalEnabled: storeIsMongoLocalEnabled, mongoIp, isMongoOnline, isSqliteLocalEnabled: storeIsSqliteLocalEnabled, isSqliteCloudSyncEnabled: storeIsSqliteCloudSyncEnabled } = useLocalServerStore();
     
     // Force disable local features if the global feature flag is off
     const isLocalFirst = features.localServer && storeIsLocalFirst;
     const isLocalServerEnabled = features.localServer && storeIsLocalServerEnabled;
     const isMongoLocalEnabled = features.localServer && storeIsMongoLocalEnabled;
+    const isSqliteLocalEnabled = features.localServer && storeIsSqliteLocalEnabled;
+    const isSqliteCloudSyncEnabled = storeIsSqliteCloudSyncEnabled;
 
-    const updateLocalStaffWallet = useCallback(async (staffEmail: string, increment: number, type: string, orderId: string, orderNumber: string, note: string) => {
-        if (!isMongoLocalEnabled || !mongoIp || increment === 0) return;
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
+
+    const updateLocalStaffWallet = useCallback(async (staffEmail: string, incrementValue: number, type: string, orderId: string, orderNumber: string, note: string) => {
+        if (incrementValue === 0) return;
+
+        // --- SQLITE MODE ---
+        if (isSqliteLocalEnabled) {
+            try {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                const emailKey = staffEmail.toLowerCase().trim();
+                const rows = await sqliteService.query('SELECT data FROM admins WHERE id = ?', [emailKey]);
+                if (rows.length > 0) {
+                    const staffData = JSON.parse(rows[0].data);
+                    const currentBalance = staffData.walletBalance || 0;
+                    staffData.walletBalance = Number(currentBalance) + Number(incrementValue);
+                    staffData.updatedAt = new Date().toISOString();
+
+                    const walletLogId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                    const walletLogData = {
+                        id: walletLogId,
+                        staffId: emailKey,
+                        type,
+                        amount: Number(incrementValue),
+                        orderId,
+                        orderNumber,
+                        timestamp: new Date().toISOString(),
+                        note,
+                        performedBy: {
+                            uid: user?.uid || 'unknown',
+                            name: name || user?.displayName || user?.email?.split('@')[0] || 'admin'
+                        }
+                    };
+
+                    let syncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const { doc, updateDoc, serverTimestamp, setDoc } = await import('firebase/firestore');
+                            await updateDoc(doc(db, 'admins', emailKey), {
+                                walletBalance: staffData.walletBalance,
+                                updatedAt: serverTimestamp()
+                            });
+                            
+                            // Immediately sync the log
+                            await setDoc(doc(db, 'wallet_logs', walletLogId), {
+                                ...walletLogData,
+                                timestamp: serverTimestamp()
+                            });
+                            
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[updateLocalStaffWallet SQLite Cloud Sync failed]', fbErr);
+                        }
+                    }
+
+                    // Save staff balance update
+                    await sqliteService.run(
+                        'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [emailKey, JSON.stringify(staffData), staffData.updatedAt, syncStatus]
+                    );
+
+                    // Save wallet log to local SQLite
+                    await sqliteService.run(
+                        'INSERT INTO walletlogs (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                        [walletLogId, JSON.stringify(walletLogData), new Date().toISOString(), syncStatus]
+                    );
+
+                    console.log(`Successfully updated SQLite staff wallet balance and log for ${emailKey}`);
+                } else {
+                    console.warn('Staff member not found in SQLite:', emailKey);
+                }
+            } catch (_err) {
+                console.error('Failed to update SQLite staff wallet:', _err);
+            }
+            return;
+        }
+
+        // --- MONGO MODE ---
+        if (!isMongoLocalEnabled || !mongoIp) return;
         
         try {
             const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
@@ -90,7 +194,7 @@ export default function OrderTaker() {
             await fetch(`${baseUrl}/api/admins/${staffEmail}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ walletBalanceIncrement: increment })
+                body: JSON.stringify({ walletBalanceIncrement: incrementValue })
             });
 
             // 2. Log Transaction
@@ -100,7 +204,7 @@ export default function OrderTaker() {
                 body: JSON.stringify({
                     staffId: staffEmail,
                     type,
-                    amount: increment,
+                    amount: incrementValue,
                     orderId,
                     orderNumber,
                     timestamp: new Date().toISOString(),
@@ -108,10 +212,10 @@ export default function OrderTaker() {
                     performedBy: { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] }
                 })
             });
-        } catch (err) {
-            console.error('Local wallet update failed:', err);
+        } catch (_err) {
+            console.error('Local wallet update failed:', _err);
         }
-    }, [isMongoLocalEnabled, mongoIp, user, name]);
+    }, [isSqliteLocalEnabled, isSqliteCloudSyncEnabled, isOnline, db, isMongoLocalEnabled, mongoIp, user, name]);
 
     const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
     const [isCustomerLoading, setIsCustomerLoading] = useState(false);
@@ -119,11 +223,55 @@ export default function OrderTaker() {
     const addNotification = useNotificationStore(state => state.addNotification);
     const removeNotification = useNotificationStore(state => state.removeNotification);
     const [selectedCategory, setSelectedCategory] = useState('all');
+    const [tabs, setTabs] = useState<{ id: string }[]>([{ id: '1' }]);
+    const [activeTabId, setActiveTabId] = useState<string>('1');
+    const [tabData, setTabData] = useState<Record<string, any>>({});
+
+    const tabsScrollRef = useRef<HTMLDivElement>(null);
+    const cashInputRef = useRef<HTMLInputElement>(null);
+    const doneButtonRef = useRef<HTMLButtonElement>(null);
+    const [showTabsLeftArrow, setShowTabsLeftArrow] = useState(false);
+    const [showTabsRightArrow, setShowTabsRightArrow] = useState(false);
+
+    const checkTabsScroll = useCallback(() => {
+        if (tabsScrollRef.current) {
+            const { scrollLeft, scrollWidth, clientWidth } = tabsScrollRef.current;
+            setShowTabsLeftArrow(scrollLeft > 10);
+            setShowTabsRightArrow(scrollLeft < scrollWidth - clientWidth - 10);
+        }
+    }, []);
+
+    useEffect(() => {
+        const scrollEl = tabsScrollRef.current;
+        if (scrollEl) {
+            checkTabsScroll();
+            scrollEl.addEventListener('scroll', checkTabsScroll);
+            window.addEventListener('resize', checkTabsScroll);
+            return () => {
+                scrollEl.removeEventListener('scroll', checkTabsScroll);
+                window.removeEventListener('resize', checkTabsScroll);
+            };
+        }
+    }, [checkTabsScroll, tabs, activeTabId, tabData]);
+
+    const scrollTabs = (direction: 'left' | 'right') => {
+        if (tabsScrollRef.current) {
+            const scrollAmount = 200;
+            tabsScrollRef.current.scrollBy({
+                left: direction === 'left' ? -scrollAmount : scrollAmount,
+                behavior: 'smooth'
+            });
+        }
+    };
 
     const [cart, setCart] = useState<CartItem[]>([]);
+    const [globalPriceMode, setGlobalPriceMode] = useState<'retail' | 'wholesale' | 'cost' | 'company'>('retail');
     const [orderType, setOrderType] = useState<OrderType>('dine_in');
     const [tableNumber, setTableNumber] = useState('');
     const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+    const [showCustomerEditModal, setShowCustomerEditModal] = useState(false);
+    const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
+    const [showLedgerModal, setShowLedgerModal] = useState(false);
     const [assignToMe, setAssignToMe] = useState(false);
     const [isPlacing, setIsPlacing] = useState(false);
     const [orderSuccess, setOrderSuccess] = useState(false);
@@ -131,10 +279,18 @@ export default function OrderTaker() {
     const [customerSearchQuery, setCustomerSearchQuery] = useState('');
     const [isPaid, setIsPaid] = useState(false);
     const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'ledger'>('cash');
+    const [generalNote, setGeneralNote] = useState('');
 
     const [isPartial, setIsPartial] = useState(false);
     const [partialAmounts, setPartialAmounts] = useState({ cash: 0, card: 0, ledger: 0 });
     const [localBusinessDate, setLocalBusinessDate] = useState<string | null>(null);
+
+    // 💵 Cash Calculator Checkout States
+    const [showCheckoutModal, setShowCheckoutModal] = useState(false);
+    const [checkoutPhase, setCheckoutPhase] = useState<'input' | 'success'>('input');
+    const [cashReceived, setCashReceived] = useState<string>('');
+    const [calculatedChange, setCalculatedChange] = useState<number>(0);
+    const [checkoutParams, setCheckoutParams] = useState<{ confirmedStaff?: any; skipShopCheck?: boolean; overridePrintTarget?: 'customer' | 'kot' | 'all' | 'none' } | null>(null);
 
     // Fetch Local Branch Business Date from MongoDB local server
     useEffect(() => {
@@ -155,8 +311,8 @@ export default function OrderTaker() {
                         setLocalBusinessDate(currentBranch.businessDate);
                     }
                 }
-            } catch (err) {
-                console.error('Failed to fetch local branch settings:', err);
+            } catch (_err) {
+                console.error('Failed to fetch local branch settings:', _err);
             }
         };
 
@@ -167,6 +323,13 @@ export default function OrderTaker() {
             clearInterval(intervalId);
         };
     }, [activeBranchId, isMongoLocalEnabled, mongoIp]);
+
+    // Switch default orderType to 'pickup' in scan-centric mode on load
+    useEffect(() => {
+        if (features.scanCentricMode) {
+            setOrderType(prev => prev === 'dine_in' ? 'pickup' : prev);
+        }
+    }, [features.scanCentricMode]);
 
     // Reset payment method if permission is revoked
     useEffect(() => {
@@ -202,6 +365,7 @@ export default function OrderTaker() {
     const [showActiveOrdersModal, setShowActiveOrdersModal] = useState(false);
     const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
     const [originalOrder, setOriginalOrder] = useState<any>(null);
+    const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
     const [variantSelectionItem, setVariantSelectionItem] = useState<MenuItem | null>(null);
     const [showStationSettings, setShowStationSettings] = useState(false);
     const [showServeQueue, setShowServeQueue] = useState(false);
@@ -236,11 +400,45 @@ export default function OrderTaker() {
     });
     const [showClosedShopConfirm, setShowClosedShopConfirm] = useState(false);
     const [customizingItem, setCustomizingItem] = useState<CartItem | null>(null);
+    const [openPriceItem, setOpenPriceItem] = useState<{
+        item: MenuItem;
+        variant?: Variant;
+        flavor?: Flavor;
+        quantity: number;
+        clearSearch: boolean;
+    } | null>(null);
+    const [customPriceVal, setCustomPriceVal] = useState<string>('');
     const [configuringDeal, setConfiguringDeal] = useState<{
         deal: MenuItem,
         currentStep: number,
         selections: any[]
     } | null>(null);
+
+    const [swappingItem, setSwappingItem] = useState<{
+        cartItemKey: string;
+        itemIndex: number;
+        originalProductTitle: string;
+        originalPrice: number;
+    } | null>(null);
+
+    const [discountingCartItem, setDiscountingCartItem] = useState<{
+        key: string;
+        item: CartItem;
+    } | null>(null);
+
+    const [discountModalType, setDiscountModalType] = useState<'percentage' | 'fixed'>('fixed');
+    const [discountModalVal, setDiscountModalVal] = useState<string>('');
+
+    useEffect(() => {
+        if (discountingCartItem) {
+            setDiscountModalType(discountingCartItem.item.cartDiscountType || 'fixed');
+            setDiscountModalVal(
+                discountingCartItem.item.cartDiscountValue !== undefined && discountingCartItem.item.cartDiscountValue > 0
+                    ? discountingCartItem.item.cartDiscountValue.toString()
+                    : ''
+            );
+        }
+    }, [discountingCartItem]);
 
     const isDynamicDeal = (item: MenuItem) => {
         return item.items?.some(i => i.selectionType === 'category' || i.isFlavorDynamic);
@@ -276,7 +474,8 @@ export default function OrderTaker() {
         showPartnerDropdown: true,
         showActiveOrdersPrint: true,
         onlinePaymentAllowed: !!(permissions?.includes('online_payment') || permissions?.includes('order-taker') || role === 'superadmin' || role === 'admin' || role === 'manager'),
-        stationId: stationId || 'S1'
+        stationId: stationId || 'S1',
+        useCheckoutCalculator: true
     });
     // Website Order Notification Management
     // Using simple status checks instead of local ack for better sync across devices
@@ -331,6 +530,7 @@ export default function OrderTaker() {
         setPaymentMethod(o.paymentMethod || 'cash');
         setIsPartial(!!o.paymentSplits);
         setPartialAmounts(o.paymentSplits || { cash: 0, card: 0, ledger: 0 });
+        setGeneralNote(o.kitchenInstructions || o.deliveryInstructions || o.instructions || '');
 
         //  LOAD ADJUSTMENTS & DISCOUNTS
         setManualAdjustments({
@@ -400,6 +600,7 @@ export default function OrderTaker() {
         setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
         setPendingStaffAssignment(null);
         setTempStatus(null);
+        setGeneralNote('');
         clearManualAdjustments();
     }, [stationConfig.defaultPaymentPaid, stationConfig.defaultPaymentMethod, clearManualAdjustments]);
 
@@ -449,8 +650,8 @@ export default function OrderTaker() {
 
                         setFinanceAccounts(filtered);
                     }
-                } catch (err) {
-                    console.error('Local accounts fetch failed:', err);
+                } catch (_err) {
+                    console.error('Local accounts fetch failed:', _err);
                 }
             };
 
@@ -494,7 +695,7 @@ export default function OrderTaker() {
                 unsub();
             };
         }
-    }, [user, db, role, financeAccountAccess, isMongoLocalEnabled, mongoIp, activeBranchId]);
+    }, [user, db, role, JSON.stringify(financeAccountAccess || []), isMongoLocalEnabled, mongoIp, activeBranchId]);
 
     // Auto-select first/default account if none selected
     useEffect(() => {
@@ -572,9 +773,12 @@ export default function OrderTaker() {
     const [printSettings, setPrintSettings] = useState<any>({
         receipt: { dine_in: true, pickup: true, delivery: true, kiosk: true },
         kot: { dine_in: false, pickup: false, delivery: false, kiosk: false },
-        printOnUpdate: true
+        printOnUpdate: true,
+        askEverytime: false
     });
     const [showPrintSettings, setShowPrintSettings] = useState(false);
+    const [showPrintSelectionModal, setShowPrintSelectionModal] = useState(false);
+    const [pendingOrderParams, setPendingOrderParams] = useState<{ confirmedStaff?: any; skipShopCheck?: boolean } | null>(null);
     const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
     const { lastOrder: lastPlacedOrder, printOrder: handlePrint, activePrintType, isPrinting } = useThermalPrint();
     const [showChargeAdjustmentModal, setShowChargeAdjustmentModal] = useState(false);
@@ -682,64 +886,7 @@ export default function OrderTaker() {
         }).length;
     }, [activeOrders, user, stationConfig.readyNotifications, activeBranchId]);
 
-    // KEYBOARD SHORTCUTS IMPLEMENTATION
-    useKeyboardShortcuts({
-        '/': () => document.getElementById('customer-search-input')?.focus(),
-        'ctrl+enter': () => !isPlacing && cart.length > 0 && handlePlaceOrder(),
-        'escape': () => {
-            if (showActiveOrdersModal) setShowActiveOrdersModal(false);
-            else if (showStationSettings) setShowStationSettings(false);
-            else if (showPrintSettings) setShowPrintSettings(false);
-            else if (showShortcutsHelp) setShowShortcutsHelp(false);
-            else if (variantSelectionItem) setVariantSelectionItem(null);
-            else if (cart.length > 0) {
-                setCart([]);
-            }
-        },
-        'alt+1': () => {
-            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('dine_in')) {
-                setOrderType('dine_in');
-            }
-        },
-        'alt+2': () => {
-            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('pickup')) {
-                setOrderType('pickup');
-            }
-        },
-        'alt+3': () => {
-            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('delivery')) {
-                setOrderType('delivery');
-            }
-        },
-        'alt+f': () => setIsFullScreen(!isFullScreen),
-        'alt+h': () => setIsDetailsHidden(!isDetailsHidden),
-        'alt+s': () => setShowStationSettings(true),
-        'alt+a': () => setShowActiveOrdersModal(true),
-        'alt+n': () => document.getElementById('customer-fullname')?.focus(),
-        'alt+m': () => document.getElementById('customer-phone')?.focus(),
-        'alt+d': () => document.getElementById('delivery-address')?.focus(),
-        'alt+e': () => {
-            if (activeOrders.length > 0) {
-                handleEditOrder(activeOrders[0]);
-            }
-        },
-        '?': () => setShowShortcutsHelp(true),
-        'ctrl+p': () => {
-            if (lastPlacedOrder) {
-                handleManualPrint(lastPlacedOrder, 'customer');
-            } else if (activeOrders.length > 0) {
-                // Focus on the most recent order but check if it's fresh
-                handleManualPrint(activeOrders[0], 'customer');
-            }
-        },
-        'ctrl+k': () => {
-            if (lastPlacedOrder) {
-                handleManualPrint(lastPlacedOrder, 'kot');
-            } else if (activeOrders.length > 0) {
-                handleManualPrint(activeOrders[0], 'kot');
-            }
-        }
-    });
+
 
     useEffect(() => {
         document.body.style.overflow = isFullScreen ? 'hidden' : 'unset';
@@ -771,8 +918,8 @@ export default function OrderTaker() {
                     if (data.success) {
                         setDeliveryPartners(data.data);
                     }
-                } catch (err) {
-                    console.error('Local partners fetch failed:', err);
+                } catch (_err) {
+                    console.error('Local partners fetch failed:', _err);
                 }
             };
             fetchLocalPartners();
@@ -914,6 +1061,13 @@ export default function OrderTaker() {
 
     const handleSavePrintSettings = useCallback((s: any) => { setPrintSettings(s); localStorage.setItem('pos_print_settings', JSON.stringify(s)); }, []);
 
+    const handleViewWebsiteOrderDetails = useCallback((orderId: string) => {
+        const fullOrder = allOrders.find(o => o.id === orderId);
+        if (fullOrder) {
+            setSelectedOrder(fullOrder);
+        }
+    }, [allOrders]);
+
     const handleManualPrint = useCallback((o: any, forceTarget?: 'customer' | 'kot' | 'all') => {
         if (forceTarget) {
             handlePrint(o, forceTarget);
@@ -960,14 +1114,14 @@ export default function OrderTaker() {
                 // Admin gets the cash
                 const adminSnap = await getDoc(adminRef);
                 if (adminSnap.exists()) {
-                    if (!isMongoLocalEnabled) {
+                    if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
                         await updateDoc(adminRef, {
                             walletBalance: increment(amount)
                         });
                     }
                     
                     // LOCAL SYNC
-                    if (isMongoLocalEnabled) {
+                    if (isMongoLocalEnabled || isSqliteLocalEnabled) {
                         updateLocalStaffWallet(targetAdminEmail, amount, 'order_collection', orderId, order.orderNumber || orderId, 'Payment settled at Order Taker');
                     }
                 } else {
@@ -979,14 +1133,14 @@ export default function OrderTaker() {
                     const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
                     const riderSnap = await getDoc(riderRef);
                     if (riderSnap.exists()) {
-                        if (!isMongoLocalEnabled) {
+                        if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
                             await updateDoc(riderRef, {
                                 walletBalance: increment(-amount)
                             });
                         }
                         
                         // LOCAL SYNC
-                        if (isMongoLocalEnabled) {
+                        if (isMongoLocalEnabled || isSqliteLocalEnabled) {
                             updateLocalStaffWallet(order.riderId.toLowerCase(), -amount, 'reversal', orderId, order.orderNumber || orderId, 'Payment settled by Order Taker (Rider Debt Cleared)');
                         }
                     } else {
@@ -1019,10 +1173,12 @@ export default function OrderTaker() {
             categoryAccess: categoryAccess || [],
             deliveryMethodAccess: deliveryMethodAccess || [],
             activeBranchId,
-            businessDate: globalSettings?.businessDate
+            businessDate: globalSettings?.businessDate,
+            businessId,
+            websiteOrdersOnly
         }); // FORCE Business Date pulse for POS terminal consistency
         return () => unsync('order-taker');
-    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, sync, unsync, activeBranchId, globalSettings?.businessDate]);
+    }, [user?.uid, role, JSON.stringify(permissions || []), JSON.stringify(categoryAccess || []), JSON.stringify(deliveryMethodAccess || []), sync, unsync, activeBranchId, globalSettings?.businessDate, businessId, websiteOrdersOnly]);
 
     // 🌐 Staff Sync Logic
     useEffect(() => {
@@ -1036,7 +1192,7 @@ export default function OrderTaker() {
         }
     }, [
         canAssignStaff,
-        staffRoleAccess,
+        JSON.stringify(staffRoleAccess || []),
         syncStaff,
         unsyncStaff,
         stationConfig.assignStaffDineIn,
@@ -1106,79 +1262,157 @@ export default function OrderTaker() {
             }
 
             if (type === 'print_order') {
-                handleManualPrint(order, 'all');
+                handleManualPrint(order, payload.target || 'all');
                 // Optional: Auto-dismiss on print? Usually good to keep it open until accepted.
             } else if (type === 'accept_order') {
+                const timelineEntry = {
+                    action: 'status_change',
+                    value: 'pending',
+                    at: new Date().toISOString(),
+                    user: { 
+                        uid: user?.uid, 
+                        name: name || user?.displayName || user?.email?.split('@')[0],
+                        email: user?.email || '',
+                        role: role || 'staff'
+                    },
+                    note: 'Accepted via Website Notification Action'
+                };
+
+                let syncStatus = 'pending';
                 try {
                     const orderRef = doc(db, 'orders', order.id);
                     await updateDoc(orderRef, {
                         status: 'pending',
                         updatedAt: serverTimestamp(),
-                        timeline: arrayUnion({
-                            action: 'status_change',
-                            value: 'pending',
-                            at: new Date().toISOString(),
-                            user: { 
-                                uid: user?.uid, 
-                                name: name || user?.displayName || user?.email?.split('@')[0],
-                                email: user?.email || '',
-                                role: role || 'staff'
-                            },
-                            note: 'Accepted via Website Notification Action'
-                        })
+                        timeline: arrayUnion(timelineEntry)
                     });
-                    
-                    addNotification({
-                        title: 'Success',
-                        message: `Order #${order.orderNumber} has been accepted.`,
-                        type: 'success'
-                    });
-
-                    // Dismiss the original notification
-                    if (notificationId) {
-                        removeNotification(notificationId);
-                    }
+                    syncStatus = 'synced';
                 } catch (error) {
-                    console.error('Failed to accept order:', error);
-                    addNotification({
-                        title: 'Error',
-                        message: 'Failed to update order status. Please try manually.',
-                        type: 'error'
-                    });
+                    console.error('Failed to accept order in Firestore:', error);
+                }
+
+                // Write locally in SQLite/Mongo modes
+                if (isSqliteLocalEnabled) {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+                        const updatedOrder = {
+                            ...order,
+                            status: 'pending',
+                            updatedAt: new Date().toISOString(),
+                            timeline: [...(order.timeline || []), timelineEntry]
+                        };
+                        await sqliteService.run(
+                            'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [order.id, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                        );
+                    } catch (sqliteErr) {
+                        console.error('[SQLite Alert Action] Local save failed:', sqliteErr);
+                    }
+                } else if (isMongoLocalEnabled) {
+                    try {
+                        let targetIp = mongoIp || '127.0.0.1';
+                        if (targetIp === 'localhost') targetIp = '127.0.0.1';
+
+                        const updatedOrder = {
+                            ...order,
+                            status: 'pending',
+                            timeline: [...(order.timeline || []), timelineEntry],
+                            updatedAt: new Date().toISOString()
+                        };
+
+                        await fetch(`http://${targetIp}:3001/api/orders`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(updatedOrder)
+                        });
+                    } catch (mongoErr) {
+                        console.warn('[Mongo Alert Action] Local update failed:', mongoErr);
+                    }
+                }
+
+                addNotification({
+                    title: 'Success',
+                    message: `Order #${order.orderNumber} has been accepted.`,
+                    type: 'success'
+                });
+
+                // Dismiss the original notification
+                if (notificationId) {
+                    removeNotification(notificationId);
                 }
             } else if (type === 'cancel_order') {
+                const timelineEntry = {
+                    action: 'status_change',
+                    value: 'cancelled',
+                    at: new Date().toISOString(),
+                    user: { 
+                        uid: user?.uid, 
+                        name: name || user?.displayName || user?.email?.split('@')[0],
+                        email: user?.email || '',
+                        role: role || 'staff'
+                    },
+                    note: 'Cancelled via Website Notification Action'
+                };
+
+                let syncStatus = 'pending';
                 try {
                     const orderRef = doc(db, 'orders', order.id);
                     await updateDoc(orderRef, {
                         status: 'cancelled',
                         updatedAt: serverTimestamp(),
-                        timeline: arrayUnion({
-                            action: 'status_change',
-                            value: 'cancelled',
-                            at: new Date().toISOString(),
-                            user: { 
-                                uid: user?.uid, 
-                                name: name || user?.displayName || user?.email?.split('@')[0],
-                                email: user?.email || '',
-                                role: role || 'staff'
-                            },
-                            note: 'Cancelled via Website Notification Action'
-                        })
+                        timeline: arrayUnion(timelineEntry)
                     });
-                    
-                    addNotification({
-                        title: 'Cancelled',
-                        message: `Order #${order.orderNumber} has been cancelled.`,
-                        type: 'info'
-                    });
+                    syncStatus = 'synced';
                 } catch (error) {
-                    console.error('Failed to cancel order:', error);
-                    addNotification({
-                        title: 'Error',
-                        message: 'Failed to cancel order. Please try manually.',
-                        type: 'error'
-                    });
+                    console.error('Failed to cancel order in Firestore:', error);
                 }
+
+                // Write locally in SQLite/Mongo modes
+                if (isSqliteLocalEnabled) {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+                        const updatedOrder = {
+                            ...order,
+                            status: 'cancelled',
+                            updatedAt: new Date().toISOString(),
+                            timeline: [...(order.timeline || []), timelineEntry]
+                        };
+                        await sqliteService.run(
+                            'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [order.id, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                        );
+                    } catch (sqliteErr) {
+                        console.error('[SQLite Alert Action] Local cancel failed:', sqliteErr);
+                    }
+                } else if (isMongoLocalEnabled) {
+                    try {
+                        let targetIp = mongoIp || '127.0.0.1';
+                        if (targetIp === 'localhost') targetIp = '127.0.0.1';
+
+                        const updatedOrder = {
+                            ...order,
+                            status: 'cancelled',
+                            timeline: [...(order.timeline || []), timelineEntry],
+                            updatedAt: new Date().toISOString()
+                        };
+
+                        await fetch(`http://${targetIp}:3001/api/orders`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(updatedOrder)
+                        });
+                    } catch (mongoErr) {
+                        console.warn('[Mongo Alert Action] Local cancel failed:', mongoErr);
+                    }
+                }
+
+                addNotification({
+                    title: 'Cancelled',
+                    message: `Order #${order.orderNumber} has been cancelled.`,
+                    type: 'info'
+                });
             }
         };
 
@@ -1231,6 +1465,299 @@ export default function OrderTaker() {
     const [showAssignStaffModal, setShowAssignStaffModal] = useState(false);
     const [pendingStaffAssignment, setPendingStaffAssignment] = useState<any | null>(null);
 
+    const formatPrice = (price: number) => {
+        return new Intl.NumberFormat('en-PK', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2
+        }).format(price);
+    };
+
+    const getTabInfo = useCallback((tabId: string, index: number) => {
+        if (tabId === activeTabId) {
+            const custName = selectedCustomer ? selectedCustomer.displayName : `Order ${index + 1}`;
+            const count = cart.reduce((acc, i) => acc + i.quantity, 0);
+            const cartTotal = cart.reduce((acc, i) => {
+                const unitPrice = i.price + (i.subItems?.reduce((sum: number, s: any) => sum + s.price, 0) || 0);
+                return acc + (unitPrice * i.quantity);
+            }, 0);
+            return { name: custName, count, total: cartTotal };
+        } else {
+            const data = tabData[tabId] || {};
+            const custName = data.selectedCustomer ? data.selectedCustomer.displayName : `Order ${index + 1}`;
+            const count = data.cart?.reduce((acc: number, i: any) => acc + i.quantity, 0) || 0;
+            const cartTotal = data.cart?.reduce((acc: number, i: any) => {
+                const unitPrice = i.price + (i.subItems?.reduce((sum: number, s: any) => sum + s.price, 0) || 0);
+                return acc + (unitPrice * i.quantity);
+            }, 0) || 0;
+            return { name: custName, count, total: cartTotal };
+        }
+    }, [activeTabId, selectedCustomer, cart, tabData]);
+
+    const switchTab = useCallback((targetTabId: string) => {
+        if (targetTabId === activeTabId) return;
+
+        // Save current states into active tab's data
+        const currentActiveData = {
+            cart,
+            orderType,
+            tableNumber,
+            selectedCustomer,
+            formData,
+            isPaid,
+            paymentMethod,
+            generalNote,
+            isPartial,
+            partialAmounts,
+            manualAdjustments,
+            editingOrderId,
+            originalOrder,
+            tempStatus,
+            pendingStaffAssignment
+        };
+
+        setTabData(prev => ({
+            ...prev,
+            [activeTabId]: currentActiveData
+        }));
+
+        // Load target tab's data or load defaults
+        const targetData = tabData[targetTabId] || {};
+        
+        setCart(targetData.cart || []);
+        setOrderType(targetData.orderType || stationConfig.defaultOrderType);
+        setTableNumber(targetData.tableNumber || '');
+        setSelectedCustomer(targetData.selectedCustomer || null);
+        setFormData(targetData.formData || { fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
+        setIsPaid(targetData.isPaid !== undefined ? targetData.isPaid : stationConfig.defaultPaymentPaid);
+        setPaymentMethod(targetData.paymentMethod || stationConfig.defaultPaymentMethod);
+        setGeneralNote(targetData.generalNote || '');
+        setIsPartial(targetData.isPartial || false);
+        setPartialAmounts(targetData.partialAmounts || { cash: 0, card: 0, ledger: 0 });
+        setManualAdjustments(targetData.manualAdjustments || {
+            tax: null,
+            deliveryFee: null,
+            packagingCharges: null,
+            discountAmount: null,
+            discountType: 'fixed'
+        });
+        setEditingOrderId(targetData.editingOrderId || null);
+        setOriginalOrder(targetData.originalOrder || null);
+        setTempStatus(targetData.tempStatus || null);
+        setPendingStaffAssignment(targetData.pendingStaffAssignment || null);
+
+        setActiveTabId(targetTabId);
+    }, [
+        activeTabId, tabData, stationConfig,
+        cart, orderType, tableNumber, selectedCustomer, formData, isPaid, paymentMethod, generalNote, isPartial, partialAmounts, manualAdjustments, editingOrderId, originalOrder, tempStatus, pendingStaffAssignment
+    ]);
+
+    const handleAddTab = useCallback(() => {
+        if (tabs.length >= 10) {
+            addNotification({ title: 'Limit Reached', message: 'You can have at most 10 active orders at the same time.', type: 'warning' });
+            return;
+        }
+        const newId = Date.now().toString();
+
+        // Save current states into active tab's data
+        const currentActiveData = {
+            cart,
+            orderType,
+            tableNumber,
+            selectedCustomer,
+            formData,
+            isPaid,
+            paymentMethod,
+            generalNote,
+            isPartial,
+            partialAmounts,
+            manualAdjustments,
+            editingOrderId,
+            originalOrder,
+            tempStatus,
+            pendingStaffAssignment
+        };
+
+        setTabData(prev => ({
+            ...prev,
+            [activeTabId]: currentActiveData
+        }));
+
+        setTabs(prev => [...prev, { id: newId }]);
+
+        // Reset states
+        setCart([]);
+        setOrderType(stationConfig.defaultOrderType);
+        setTableNumber('');
+        setSelectedCustomer(null);
+        setFormData({ fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
+        setIsPaid(stationConfig.defaultPaymentPaid);
+        setPaymentMethod(stationConfig.defaultPaymentMethod);
+        setGeneralNote('');
+        setIsPartial(false);
+        setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
+        setManualAdjustments({
+            tax: null,
+            deliveryFee: null,
+            packagingCharges: null,
+            discountAmount: null,
+            discountType: 'fixed'
+        });
+        setEditingOrderId(null);
+        setOriginalOrder(null);
+        setTempStatus(null);
+        setPendingStaffAssignment(null);
+
+        setActiveTabId(newId);
+    }, [
+        activeTabId, tabs.length, stationConfig, addNotification,
+        cart, orderType, tableNumber, selectedCustomer, formData, isPaid, paymentMethod, generalNote, isPartial, partialAmounts, manualAdjustments, editingOrderId, originalOrder, tempStatus, pendingStaffAssignment
+    ]);
+
+    const handleAddTabWithCustomer = useCallback((phone: string, name: string, matchedCust: any) => {
+        if (tabs.length >= 10) {
+            addNotification({ title: 'Limit Reached', message: 'You can have at most 10 active orders at the same time.', type: 'warning' });
+            return;
+        }
+        const newId = Date.now().toString();
+
+        // Save current states into active tab's data
+        const currentActiveData = {
+            cart,
+            orderType,
+            tableNumber,
+            selectedCustomer,
+            formData,
+            isPaid,
+            paymentMethod,
+            generalNote,
+            isPartial,
+            partialAmounts,
+            manualAdjustments,
+            editingOrderId,
+            originalOrder,
+            tempStatus,
+            pendingStaffAssignment
+        };
+
+        setTabData(prev => ({
+            ...prev,
+            [activeTabId]: currentActiveData
+        }));
+
+        setTabs(prev => [...prev, { id: newId }]);
+
+        // Reset states and pre-fill caller info
+        setCart([]);
+        setOrderType('delivery');
+        setTableNumber('');
+        
+        if (matchedCust) {
+            setSelectedCustomer(matchedCust);
+            setFormData({
+                fullName: matchedCust.displayName || '',
+                phoneNumber: matchedCust.phoneNumber || '',
+                whatsappNumber: matchedCust.whatsappNumber || matchedCust.phoneNumber || '',
+                address: (matchedCust.addresses && matchedCust.addresses.length > 0)
+                    ? (matchedCust.addresses[0].address || matchedCust.addresses[0])
+                    : ''
+            });
+            setIsCustomerModalOpen(false);
+            setShowCustomerSearch(false);
+        } else {
+            setSelectedCustomer(null);
+            setCustomerSearchQuery('');
+            const formattedCallPhone = (() => {
+                let clean = phone.replace(/[\s-+]/g, '');
+                if (clean.startsWith('92')) {
+                    clean = '0' + clean.slice(2);
+                } else if (clean.length === 10 && !clean.startsWith('0')) {
+                    clean = '0' + clean;
+                }
+                return clean;
+            })();
+            setFormData({
+                fullName: name || '',
+                phoneNumber: formattedCallPhone,
+                whatsappNumber: formattedCallPhone,
+                address: ''
+            });
+            setIsCustomerModalOpen(true);
+            setShowCustomerSearch(false);
+        }
+
+        setIsPaid(stationConfig.defaultPaymentPaid);
+        setPaymentMethod(stationConfig.defaultPaymentMethod);
+        setGeneralNote('');
+        setIsPartial(false);
+        setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
+        setManualAdjustments({
+            tax: null,
+            deliveryFee: null,
+            packagingCharges: null,
+            discountAmount: null,
+            discountType: 'fixed'
+        });
+        setEditingOrderId(null);
+        setOriginalOrder(null);
+        setTempStatus(null);
+        setPendingStaffAssignment(null);
+
+        setActiveTabId(newId);
+    }, [
+        activeTabId, tabs.length, stationConfig, addNotification,
+        cart, orderType, tableNumber, selectedCustomer, formData, isPaid, paymentMethod, generalNote, isPartial, partialAmounts, manualAdjustments, editingOrderId, originalOrder, tempStatus, pendingStaffAssignment, setIsCustomerModalOpen, setShowCustomerSearch, setSelectedCustomer, setFormData, setCustomerSearchQuery
+    ]);
+
+    const handleCloseTab = useCallback((tabId: string, e: React.MouseEvent) => {
+        e.stopPropagation();
+
+        if (tabs.length === 1) return;
+
+        const index = tabs.findIndex(t => t.id === tabId);
+        if (index === -1) return;
+
+        const updatedTabs = tabs.filter(t => t.id !== tabId);
+        setTabs(updatedTabs);
+
+        setTabData(prev => {
+            const copy = { ...prev };
+            delete copy[tabId];
+            return copy;
+        });
+
+        if (tabId === activeTabId) {
+            const newActiveIndex = index > 0 ? index - 1 : 0;
+            const nextActiveTab = updatedTabs[newActiveIndex];
+
+            if (nextActiveTab) {
+                const targetData = tabData[nextActiveTab.id] || {};
+                setCart(targetData.cart || []);
+                setOrderType(targetData.orderType || stationConfig.defaultOrderType);
+                setTableNumber(targetData.tableNumber || '');
+                setSelectedCustomer(targetData.selectedCustomer || null);
+                setFormData(targetData.formData || { fullName: '', phoneNumber: '', whatsappNumber: '', address: '' });
+                setIsPaid(targetData.isPaid !== undefined ? targetData.isPaid : stationConfig.defaultPaymentPaid);
+                setPaymentMethod(targetData.paymentMethod || stationConfig.defaultPaymentMethod);
+                setGeneralNote(targetData.generalNote || '');
+                setIsPartial(targetData.isPartial || false);
+                setPartialAmounts(targetData.partialAmounts || { cash: 0, card: 0, ledger: 0 });
+                setManualAdjustments(targetData.manualAdjustments || {
+                    tax: null,
+                    deliveryFee: null,
+                    packagingCharges: null,
+                    discountAmount: null,
+                    discountType: 'fixed'
+                });
+                setEditingOrderId(targetData.editingOrderId || null);
+                setOriginalOrder(targetData.originalOrder || null);
+                setTempStatus(targetData.tempStatus || null);
+                setPendingStaffAssignment(targetData.pendingStaffAssignment || null);
+
+                setActiveTabId(nextActiveTab.id);
+            }
+        }
+    }, [activeTabId, tabs, tabData, stationConfig]);
+
     const filteredCategories = useMemo(() => {
         // Superadmins always see all categories
         if (role === 'superadmin' || !categoryAccess || categoryAccess.length === 0) return categories;
@@ -1265,7 +1792,19 @@ export default function OrderTaker() {
                 }
 
                 // 3. Search Query match
-                return item.title.toLowerCase().includes(searchQuery.toLowerCase());
+                const queryLower = searchQuery.toLowerCase();
+                const matchTitle = item.title.toLowerCase().includes(queryLower);
+                const matchBarcode = (item.barcode && String(item.barcode).toLowerCase().includes(queryLower)) ||
+                    (item.barcodes && Array.isArray(item.barcodes) && item.barcodes.some((bc: string) => String(bc).toLowerCase().includes(queryLower)));
+                const matchQrcode = (item.qrcode && String(item.qrcode).toLowerCase().includes(queryLower)) ||
+                    (item.qrcodes && Array.isArray(item.qrcodes) && item.qrcodes.some((qr: string) => String(qr).toLowerCase().includes(queryLower)));
+                const matchOrder = (item.order !== undefined && item.order !== null && String(item.order).toLowerCase().trim() === queryLower) ||
+                    (item.order !== undefined && item.order !== null && String(item.order).toLowerCase().includes(queryLower));
+                const matchModel = (item.models && Array.isArray(item.models) && item.models.some((m: string) => String(m).toLowerCase().includes(queryLower))) ||
+                    (typeof (item as any).model === 'string' && (item as any).model.toLowerCase().includes(queryLower));
+                const matchFormula = (item.formulas && Array.isArray(item.formulas) && item.formulas.some((f: string) => String(f).toLowerCase().includes(queryLower))) ||
+                    (typeof (item as any).formula === 'string' && (item as any).formula.toLowerCase().includes(queryLower));
+                return !!(matchTitle || matchBarcode || matchQrcode || matchOrder || matchModel || matchFormula);
             })
             .sort((a, b) => {
                 // Always put deals at the end
@@ -1284,17 +1823,36 @@ export default function OrderTaker() {
     }, [menuItems, selectedCategory, searchQuery, categoryAccess, categories, role]);
 
     const handleSearchCustomers = useCallback(async (qs: string) => {
-        const q = qs.trim(); if (!q) { setAllCustomers([]); return; }
+        const q = qs.trim(); if (!q) { setAllCustomers([]); return []; }
 
         // 2. REMOTE CUSTOMER SEARCH
-        if (searchCache[q]) { setAllCustomers(searchCache[q]); setShowCustomerSearch(true); return; }
+        if (searchCache[q]) { setAllCustomers(searchCache[q]); setShowCustomerSearch(true); return searchCache[q]; }
 
         setIsCustomerLoading(true);
         try {
             let res: Customer[] = [];
 
-            // 2a. MONGODB LOCAL SEARCH
-            if (isMongoLocalEnabled && mongoIp) {
+            // 2a. SQLITE LOCAL SEARCH
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const wild = `%${q}%`;
+                    const rows = await sqliteService.query(
+                        "SELECT id, data FROM customers WHERE id LIKE ? OR data LIKE ? LIMIT 20",
+                        [wild, wild]
+                    );
+                    res = rows.map((row: any) => {
+                        const parsed = JSON.parse(row.data);
+                        return {
+                            ...parsed,
+                            id: parsed.id || row.id
+                        };
+                    });
+                } catch (sqliteErr) {
+                    console.error('SQLite customer search failed:', sqliteErr);
+                }
+            } else if (isMongoLocalEnabled && mongoIp) {
                 try {
                     const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
                     const response = await fetch(`http://${targetIp}:3001/api/customers?search=${encodeURIComponent(q)}&limit=10`);
@@ -1310,8 +1868,8 @@ export default function OrderTaker() {
                 }
             }
 
-            // 2b. FIREBASE SEARCH (Primary if not Mongo)
-            if (!isMongoLocalEnabled && res.length === 0) {
+            // 2c. FIREBASE SEARCH (Primary if not Mongo or SQLite)
+            if (!isMongoLocalEnabled && !isSqliteLocalEnabled && res.length === 0) {
                 const isNum = /^\+?[\d\s-]+$/.test(q);
                 if (isNum) {
                     let c = q.replace(/[\s-+]/g, ''); if (c.startsWith('92')) c = c.slice(2); if (c.startsWith('0')) c = c.slice(1);
@@ -1343,16 +1901,95 @@ export default function OrderTaker() {
             setAllCustomers(res);
             setSearchCache(p => ({ ...p, [q]: res }));
             setShowCustomerSearch(true);
+            return res;
         } catch (error) {
             console.error('Customer search error:', error);
             addNotification({ title: 'Search Failed', message: 'Failed to search customers. Please check your connection.', type: 'error' });
+            return [];
         } finally {
             setIsCustomerLoading(false);
         }
     }, [searchCache, addNotification, isMongoLocalEnabled, mongoIp]);
 
+    // Automatically search and display customer details if redirection came from a Caller ID notification
+    useEffect(() => {
+        const autoProcessCall = async () => {
+            if (callerPhone) {
+                const callTime = searchParams.get('callTime') || '';
+                const callId = `${callerPhone}_${callTime}`;
+                
+                if (processedCallRef.current !== callId) {
+                    processedCallRef.current = callId;
+                    console.log('[OrderTaker] Pre-filling customer search from call parameter:', callerPhone);
+                    
+                    // Fetch results
+                    const results = await handleSearchCustomers(callerPhone);
+                    
+                    // Try to find an exact phone match
+                    const cleanCall = callerPhone.replace(/[\s-+]/g, '');
+                    const match = results && results.length > 0 ? results.find(c => {
+                        const cPhone = (c.phoneNumber || '').replace(/[\s-+]/g, '');
+                        const cWhatsapp = (c.whatsappNumber || '').replace(/[\s-+]/g, '');
+                        return cPhone.endsWith(cleanCall) || cWhatsapp.endsWith(cleanCall) || cleanCall.endsWith(cPhone);
+                    }) : null;
+
+                    if (cart.length > 0) {
+                        // Open in new tab if current order is building
+                        handleAddTabWithCustomer(callerPhone, callerName || '', match);
+                    } else {
+                        if (match) {
+                            console.log('[OrderTaker] Exact customer matched for caller phone! Selecting:', match);
+                            setSelectedCustomer(match);
+                            setFormData((prev: any) => ({
+                                ...prev,
+                                fullName: match.displayName || '',
+                                phoneNumber: match.phoneNumber || '',
+                                whatsappNumber: match.whatsappNumber || match.phoneNumber || '',
+                                address: (match.addresses && match.addresses.length > 0)
+                                    ? (match.addresses[0].address || match.addresses[0])
+                                    : ''
+                            }));
+                            setOrderType('delivery'); // Switch to delivery since they called
+                            setShowCustomerSearch(false); // Close dropdown
+                        } else {
+                            // Multiple results or no exact match, show dropdown so they can pick
+                            setSelectedCustomer(null);
+                            setCustomerSearchQuery(''); // Clear search input to keep the search bar clean
+                            const formattedCallPhone = (() => {
+                                let clean = callerPhone.replace(/[\s-+]/g, '');
+                                if (clean.startsWith('92')) {
+                                    clean = '0' + clean.slice(2);
+                                } else if (clean.length === 10 && !clean.startsWith('0')) {
+                                    clean = '0' + clean;
+                                }
+                                return clean;
+                            })();
+                            setFormData(prev => ({
+                                ...prev,
+                                phoneNumber: formattedCallPhone,
+                                whatsappNumber: formattedCallPhone,
+                                fullName: callerName || '',
+                                address: ''
+                            }));
+                            setOrderType('delivery');
+                            setIsCustomerModalOpen(true);
+                            setShowCustomerSearch(false);
+                        }
+                    }
+                }
+                
+                // Clear URL search parameters to prevent looping/duplicate runs on screen refresh
+                setSearchParams({}, { replace: true });
+            }
+        };
+
+        autoProcessCall();
+    }, [callerPhone, searchParams, setSearchParams, handleSearchCustomers, setSelectedCustomer, setOrderType, setShowCustomerSearch, setFormData, setIsCustomerModalOpen, cart, handleAddTabWithCustomer, callerName]);
+
     const getCartItemKey = useCallback((i: any) => {
-        const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
+        const isOpenPriceItem = i.isOpenPrice || i.selectedVariant?.isOpenPrice;
+        const priceSuffix = isOpenPriceItem ? `-price-${i.price}` : '';
+        const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}${priceSuffix}`;
         if (i.subItems && i.subItems.length > 0) {
             // Create a stable key based on sub-items (sorted by id)
             const subKey = i.subItems.map((si: any) => si.id).sort().join(',');
@@ -1365,6 +2002,107 @@ export default function OrderTaker() {
         }
         return base;
     }, []);
+
+    const updateCartItemNote = useCallback((cartItemKey: string, note: string) => {
+        setCart(prev => prev.map(item => {
+            if (getCartItemKey(item) === cartItemKey) {
+                return { ...item, notes: note, instructions: note };
+            }
+            return item;
+        }));
+    }, [getCartItemKey]);
+
+    const updateCartItemDiscount = useCallback((cartItemKey: string, discountType: 'percentage' | 'fixed' | null, discountValue: number) => {
+        setCart(prev => prev.map(item => {
+            if (getCartItemKey(item) === cartItemKey) {
+                const menuPrice = item.menuPrice !== undefined ? item.menuPrice : item.price;
+                let newPrice = menuPrice;
+                if (discountType === 'percentage') {
+                    newPrice = menuPrice - (menuPrice * (discountValue / 100));
+                } else if (discountType === 'fixed') {
+                    newPrice = Math.max(0, menuPrice - discountValue);
+                }
+                const originalPrice = item.originalPrice !== undefined ? item.originalPrice : menuPrice;
+
+                return { 
+                    ...item, 
+                    price: newPrice, 
+                    originalPrice,
+                    menuPrice,
+                    cartDiscountType: discountType,
+                    cartDiscountValue: discountValue
+                };
+            }
+            return item;
+        }));
+    }, [getCartItemKey]);
+
+    const handleApplyGlobalPriceMode = useCallback((mode: 'retail' | 'wholesale' | 'cost' | 'company') => {
+        setGlobalPriceMode(mode);
+        setCart(prev => prev.map(item => {
+            const variant = item.selectedVariant;
+            const retailPrice = item.basePrice || item.originalPrice || item.menuPrice || item.price;
+            let targetPrice = retailPrice;
+
+            if (mode === 'wholesale') {
+                const ws = variant ? (variant.wholesalePrice || item.wholesalePrice || 0) : (item.wholesalePrice || 0);
+                targetPrice = ws > 0 ? ws : retailPrice;
+            } else if (mode === 'cost') {
+                const cost = variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0);
+                targetPrice = cost > 0 ? cost : retailPrice;
+            } else if (mode === 'company') {
+                const cp = variant ? (variant.companyPrice || item.companyPrice || 0) : (item.companyPrice || 0);
+                targetPrice = cp > 0 ? cp : retailPrice;
+            } else {
+                targetPrice = retailPrice;
+            }
+
+            return {
+                ...item,
+                price: targetPrice,
+                priceMode: mode
+            };
+        }));
+
+        const modeLabels = { retail: 'Retail Rate', wholesale: 'Wholesale Rate', cost: 'Cost Rate', company: 'Company Rate' };
+        addNotification({
+            title: 'Rate Mode Changed',
+            message: `Applied ${modeLabels[mode]} to all items in cart.`,
+            type: 'info'
+        });
+    }, [addNotification]);
+
+    const handleUpdateItemPriceMode = useCallback((cartItemKey: string, mode: 'retail' | 'wholesale' | 'cost' | 'company') => {
+        setCart(prev => prev.map(item => {
+            if (getCartItemKey(item) !== cartItemKey) return item;
+
+            const variant = item.selectedVariant;
+            const retailPrice = item.basePrice || item.originalPrice || item.price;
+            let targetPrice = retailPrice;
+
+            if (mode === 'wholesale') {
+                const ws = variant ? (variant.wholesalePrice || item.wholesalePrice || 0) : (item.wholesalePrice || 0);
+                targetPrice = ws > 0 ? ws : retailPrice;
+            } else if (mode === 'cost') {
+                const cost = variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0);
+                targetPrice = cost > 0 ? cost : retailPrice;
+            } else if (mode === 'company') {
+                const cp = variant ? (variant.companyPrice || item.companyPrice || 0) : (item.companyPrice || 0);
+                targetPrice = cp > 0 ? cp : retailPrice;
+            } else {
+                targetPrice = retailPrice;
+            }
+
+            return {
+                ...item,
+                price: targetPrice,
+                originalPrice: targetPrice,
+                priceMode: mode,
+                cartDiscountValue: 0,
+                cartDiscountType: undefined
+            };
+        }));
+    }, [getCartItemKey]);
 
     const handleDealConfigComplete = useCallback((selections: any[]) => {
         if (!configuringDeal) return;
@@ -1381,6 +2119,7 @@ export default function OrderTaker() {
         const cartItem = {
             ...dealItem,
             price: getPrice(),
+            originalPrice: getPrice(),
             basePrice: dealItem.price,
             quantity: 1,
             selectedSelections: selections,
@@ -1400,7 +2139,7 @@ export default function OrderTaker() {
         setConfiguringDeal(null);
     }, [configuringDeal, getCartItemKey, addNotification, selectedPartner]);
 
-    const addToCart = useCallback((item: MenuItem, variant?: Variant, flavor?: Flavor, quantity: number = 1) => {
+    const addToCart = useCallback((item: MenuItem, variant?: Variant, flavor?: Flavor, quantity: number = 1, clearSearch: boolean = true, overridePrice?: number) => {
         // Enforce branch selection: Cannot add items if "All" branch is selected
         if (!activeBranchId || activeBranchId === 'all') {
             setAlertModal({
@@ -1409,6 +2148,14 @@ export default function OrderTaker() {
                 message: 'Please select a specific branch from the header before adding items to the cart. "All Branches" is for viewing only.',
                 type: 'warning'
             });
+            return;
+        }
+
+        // Check if this needs open price input
+        const targetIsOpenPrice = variant ? variant.isOpenPrice : item.isOpenPrice;
+        if (targetIsOpenPrice && overridePrice === undefined) {
+            setOpenPriceItem({ item, variant, flavor, quantity, clearSearch });
+            setCustomPriceVal('');
             return;
         }
 
@@ -1446,6 +2193,83 @@ export default function OrderTaker() {
         if (!flavor && item.flavors && item.flavors.length > 0) { 
             setVariantSelectionItem(item); 
             return; 
+        }
+
+        // Swap Interception
+        if (swappingItem) {
+            const selectedPrice = variant 
+                ? (selectedPartner && variant.platformPrices && variant.platformPrices[selectedPartner.name] ? Number(variant.platformPrices[selectedPartner.name]) : variant.price)
+                : (selectedPartner && item.platformPrices && item.platformPrices[selectedPartner.name] ? Number(item.platformPrices[selectedPartner.name]) : item.price);
+
+            const selectedCostPrice = variant ? (variant.costPrice || 0) : (item.costPrice || 0);
+
+            setCart(prev => {
+                return prev.map(cartItem => {
+                    if (getCartItemKey(cartItem) !== swappingItem.cartItemKey) return cartItem;
+
+                    const selections = [...(cartItem.selectedSelections || [])];
+                    const existingIndex = selections.findIndex(s => s && s.itemIndex === swappingItem.itemIndex);
+
+                    const newSelection = {
+                        itemIndex: swappingItem.itemIndex,
+                        productId: item.id,
+                        productTitle: item.title,
+                        price: selectedPrice,
+                        costPrice: selectedCostPrice,
+                        variantLabel: variant?.label,
+                        variantId: variant?.id,
+                        flavorLabel: flavor?.label,
+                        flavorId: flavor?.id,
+                        isSwapped: true
+                    };
+
+                    if (existingIndex !== -1) {
+                        selections[existingIndex] = newSelection;
+                    } else {
+                        selections.push(newSelection);
+                    }
+
+                    // Recalculate price:
+                    // Base price + sum(selection.price - step.price) (only for swapped items)
+                    let adjustment = 0;
+                    selections.forEach(sel => {
+                        if (sel && sel.isSwapped) {
+                            const step = cartItem.items?.[sel.itemIndex];
+                            if (step) {
+                                adjustment += (sel.price - step.price);
+                            }
+                        }
+                    });
+
+                    const getBasePrice = () => {
+                        if (selectedPartner && cartItem.platformPrices && cartItem.platformPrices[selectedPartner.name]) {
+                            return Number(cartItem.platformPrices[selectedPartner.name]);
+                        }
+                        return cartItem.basePrice || cartItem.price;
+                    };
+
+                    const newPrice = Math.max(0, getBasePrice() + adjustment);
+
+                    return {
+                        ...cartItem,
+                        price: newPrice,
+                        originalPrice: newPrice,
+                        selectedSelections: selections
+                    };
+                });
+            });
+
+            setSwappingItem(null);
+            addNotification({
+                title: 'Item Swapped',
+                message: `Swapped "${swappingItem.originalProductTitle}" with "${item.title}".`,
+                type: 'success'
+            });
+
+            if (clearSearch) {
+                setSearchQuery('');
+            }
+            return;
         }
 
         // 3. Sub-item Logic (Add to existing bundle)
@@ -1487,6 +2311,9 @@ export default function OrderTaker() {
 
         setCart(prev => {
             const getPrice = () => {
+                if (overridePrice !== undefined) {
+                    return overridePrice;
+                }
                 const platformPrices = variant ? variant.platformPrices : item.platformPrices;
                 if (selectedPartner && platformPrices && platformPrices[selectedPartner.name]) {
                     return Number(platformPrices[selectedPartner.name]);
@@ -1494,14 +2321,54 @@ export default function OrderTaker() {
                 return variant ? variant.price : item.price;
             };
 
+            const basePrice = getPrice();
+            let discountedPrice = basePrice;
+            if (overridePrice === undefined && item.discountValue && item.discountValue > 0) {
+                if (item.discountType === 'percentage') {
+                    discountedPrice = basePrice - (basePrice * (item.discountValue / 100));
+                } else if (item.discountType === 'fixed') {
+                    discountedPrice = Math.max(0, basePrice - item.discountValue);
+                }
+            }
+
+            let initialPrice = discountedPrice;
+            let initialPriceMode: 'retail' | 'wholesale' | 'cost' | 'company' = 'retail';
+            if (overridePrice === undefined) {
+                if (globalPriceMode === 'wholesale') {
+                    const ws = variant ? (variant.wholesalePrice || item.wholesalePrice || 0) : (item.wholesalePrice || 0);
+                    if (ws > 0) {
+                        initialPrice = ws;
+                        initialPriceMode = 'wholesale';
+                    }
+                } else if (globalPriceMode === 'cost') {
+                    const cost = variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0);
+                    if (cost > 0) {
+                        initialPrice = cost;
+                        initialPriceMode = 'cost';
+                    }
+                } else if (globalPriceMode === 'company') {
+                    const cp = variant ? (variant.companyPrice || item.companyPrice || 0) : (item.companyPrice || 0);
+                    if (cp > 0) {
+                        initialPrice = cp;
+                        initialPriceMode = 'company';
+                    }
+                }
+            }
+
+            const isNonRetail = overridePrice !== undefined || initialPriceMode !== 'retail';
             const newItem = {
                 ...item,
-                price: getPrice(),
-                basePrice: variant ? variant.price : item.price,
+                price: initialPrice,
+                originalPrice: isNonRetail ? initialPrice : basePrice,
+                retailPrice: basePrice,
+                basePrice: overridePrice !== undefined ? overridePrice : (variant ? variant.price : item.price),
+                wholesalePrice: variant ? (variant.wholesalePrice || item.wholesalePrice || 0) : (item.wholesalePrice || 0),
+                companyPrice: variant ? (variant.companyPrice || item.companyPrice || 0) : (item.companyPrice || 0),
                 selectedVariant: variant,
                 selectedFlavor: flavor,
                 quantity: quantity,
-                costPrice: variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0)
+                costPrice: variant ? (variant.costPrice || item.costPrice || 0) : (item.costPrice || 0),
+                priceMode: initialPriceMode
             } as CartItem;
             
             const key = getCartItemKey(newItem);
@@ -1525,12 +2392,16 @@ export default function OrderTaker() {
             }
 
             if (existing) {
-                return prev.map(i => `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}` === key ? { ...i, quantity: i.quantity + quantity } : i);
+                return prev.map(i => getCartItemKey(i) === key ? { ...i, quantity: i.quantity + quantity } : i);
             }
 
             return [...prev, newItem];
         });
-    }, [role, variantSelectionItem, customizingItem, configuringDeal, isDynamicDeal, getCartItemKey, addNotification, selectedPartner, activeBranchId, stationConfig]);
+
+        if (features.scanCentricMode && clearSearch) {
+            setSearchQuery('');
+        }
+    }, [role, variantSelectionItem, customizingItem, configuringDeal, isDynamicDeal, getCartItemKey, addNotification, selectedPartner, activeBranchId, stationConfig, features.scanCentricMode, setSearchQuery]);
 
 
     const updateQuantity = useCallback((key: string, delta: number) => {
@@ -1597,18 +2468,244 @@ export default function OrderTaker() {
         });
     }, [cart, editingOrderId, originalOrder, role, allowedQuantityReductionStatuses, getCartItemKey, addNotification]);
 
+    const adjustLastCartItemQuantity = useCallback((delta: number) => {
+        if (cart.length === 0) return;
+        const lastItem = cart[cart.length - 1];
+        const key = getCartItemKey(lastItem);
+        updateQuantity(key, delta);
+    }, [cart, getCartItemKey, updateQuantity]);
 
-    const subtotal = useMemo(() => {
+    const deleteLastCartItem = useCallback(() => {
+        if (cart.length === 0) return;
+        const lastItem = cart[cart.length - 1];
+        const key = getCartItemKey(lastItem);
+        setCart(prev => prev.filter(i => getCartItemKey(i) !== key));
+    }, [cart, getCartItemKey]);
+
+    const cyclePaymentMethod = useCallback(() => {
+        const canOnline = permissions?.includes('online_payment') || role === 'superadmin';
+        setPaymentMethod(prev => {
+            if (prev === 'cash') {
+                return canOnline ? 'card' : 'ledger';
+            } else if (prev === 'card') {
+                return 'ledger';
+            } else {
+                return 'cash';
+            }
+        });
+    }, [permissions, role]);
+
+    const togglePaidStatus = useCallback(() => {
+        setIsPaid(prev => !prev);
+    }, []);
+
+    useEffect(() => {
+        const handleCartKeys = (e: KeyboardEvent) => {
+            const active = document.activeElement;
+            if (!active || !active.classList.contains('pos-cart-item')) return;
+
+            const cartItems = Array.from(document.querySelectorAll('.pos-cart-item')) as HTMLElement[];
+            const idx = cartItems.indexOf(active as HTMLElement);
+            if (idx === -1) return;
+
+            const itemKey = active.getAttribute('data-itemkey');
+            if (!itemKey) return;
+
+            switch (e.key) {
+                case 'ArrowDown':
+                    e.preventDefault();
+                    if (idx < cartItems.length - 1) {
+                        cartItems[idx + 1].focus();
+                    } else {
+                        const paidBtn = document.getElementById('cart-btn-paid');
+                        if (paidBtn) {
+                            paidBtn.focus();
+                        }
+                    }
+                    break;
+                case 'ArrowUp':
+                    e.preventDefault();
+                    if (idx > 0) {
+                        cartItems[idx - 1].focus();
+                    }
+                    break;
+                case '+':
+                    e.preventDefault();
+                    updateQuantity(itemKey, 1);
+                    break;
+                case '-':
+                    e.preventDefault();
+                    updateQuantity(itemKey, -1);
+                    break;
+                case 'Delete':
+                case 'Backspace':
+                    e.preventDefault();
+                    setCart(prev => prev.filter(i => getCartItemKey(i) !== itemKey));
+                    break;
+            }
+        };
+
+        window.addEventListener('keydown', handleCartKeys);
+        return () => window.removeEventListener('keydown', handleCartKeys);
+    }, [updateQuantity, getCartItemKey]);
+
+    // KEYBOARD SHORTCUTS IMPLEMENTATION
+    useKeyboardShortcuts({
+        '/': () => document.getElementById('customer-search-input')?.focus(),
+        'ctrl+enter': () => !isPlacing && cart.length > 0 && handlePlaceOrder(),
+        'escape': () => {
+            if (showActiveOrdersModal) setShowActiveOrdersModal(false);
+            else if (showStationSettings) setShowStationSettings(false);
+            else if (showPrintSettings) setShowPrintSettings(false);
+            else if (showShortcutsHelp) setShowShortcutsHelp(false);
+            else if (variantSelectionItem) setVariantSelectionItem(null);
+            else if (cart.length > 0) {
+                setCart([]);
+            }
+        },
+        'alt+1': () => {
+            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('dine_in')) {
+                setOrderType('dine_in');
+            }
+        },
+        'alt+2': () => {
+            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('pickup')) {
+                setOrderType('pickup');
+            }
+        },
+        'alt+3': () => {
+            if (!deliveryMethodAccess || deliveryMethodAccess.length === 0 || deliveryMethodAccess.includes('delivery')) {
+                setOrderType('delivery');
+            }
+        },
+        'alt+f': () => setIsFullScreen(!isFullScreen),
+        'alt+h': () => setIsDetailsHidden(!isDetailsHidden),
+        'alt+s': () => setShowStationSettings(true),
+        'alt+a': () => setShowActiveOrdersModal(true),
+        'alt+n': () => document.getElementById('customer-fullname')?.focus(),
+        'alt+m': () => document.getElementById('customer-phone')?.focus(),
+        'alt+d': () => document.getElementById('delivery-address')?.focus(),
+        'alt+e': () => {
+            if (activeOrders.length > 0) {
+                handleEditOrder(activeOrders[0]);
+            }
+        },
+        '?': () => setShowShortcutsHelp(true),
+        'ctrl+p': () => {
+            if (lastPlacedOrder) {
+                handleManualPrint(lastPlacedOrder, 'customer');
+            } else if (activeOrders.length > 0) {
+                handleManualPrint(activeOrders[0], 'customer');
+            }
+        },
+        'ctrl+k': () => {
+            if (!isRestaurant) return;
+            if (lastPlacedOrder) {
+                handleManualPrint(lastPlacedOrder, 'kot');
+            } else if (activeOrders.length > 0) {
+                handleManualPrint(activeOrders[0], 'kot');
+            }
+        },
+        '+': () => adjustLastCartItemQuantity(1),
+        '-': () => adjustLastCartItemQuantity(-1),
+        'delete': deleteLastCartItem,
+        'alt+backspace': deleteLastCartItem,
+        'alt+p': cyclePaymentMethod,
+        'alt+y': togglePaidStatus,
+        'alt+c': () => {
+            const firstCartItem = document.querySelector('.pos-cart-item') as HTMLElement;
+            if (firstCartItem) {
+                firstCartItem.focus();
+            }
+        },
+        'alt+o': () => {
+            const paidBtn = document.getElementById('cart-btn-paid');
+            if (paidBtn) {
+                paidBtn.focus();
+            }
+        },
+        'alt+i': () => {
+            const splitBtn = document.getElementById('cart-btn-split');
+            if (splitBtn) {
+                splitBtn.click();
+            }
+        },
+        'alt+j': () => {
+            const adjustBtn = document.getElementById('cart-btn-adjust');
+            if (adjustBtn) {
+                adjustBtn.click();
+            }
+        }
+    });
+
+    useBarcodeScanner((barcode) => {
+        const cleanedBarcode = barcode.trim();
+        if (!cleanedBarcode) return;
+
+        // 1. Search for order match in activeOrders or allOrders
+        const foundOrder = allOrders.find(
+            o => o.id === cleanedBarcode || 
+            String(o.orderNumber).toLowerCase().trim() === cleanedBarcode.toLowerCase()
+        );
+        if (foundOrder) {
+            handleEditOrder(foundOrder);
+            addNotification({
+                title: 'Order Loaded',
+                message: `Order #${foundOrder.orderNumber} loaded for editing`,
+                type: 'success'
+            });
+            return;
+        }
+
+        // 2. Search for product/deal match in menuItems
+        const foundItem = menuItems.find(
+            item => item.id === cleanedBarcode ||
+            (item.barcode && String(item.barcode).toLowerCase().trim() === cleanedBarcode.toLowerCase()) ||
+            (item.barcodes && Array.isArray(item.barcodes) && item.barcodes.some((bc: string) => String(bc).toLowerCase().trim() === cleanedBarcode.toLowerCase())) ||
+            (item.qrcode && String(item.qrcode).toLowerCase().trim() === cleanedBarcode.toLowerCase()) ||
+            (item.qrcodes && Array.isArray(item.qrcodes) && item.qrcodes.some((qr: string) => String(qr).toLowerCase().trim() === cleanedBarcode.toLowerCase())) ||
+            (item.order !== undefined && item.order !== null && String(item.order).toLowerCase().trim() === cleanedBarcode.toLowerCase())
+        );
+
+        if (foundItem) {
+            addToCart(foundItem);
+            addNotification({
+                title: 'Item Added',
+                message: `${foundItem.title} added to cart`,
+                type: 'success'
+            });
+            return;
+        }
+
+        addNotification({
+            title: 'Scan Unrecognized',
+            message: `Scanned code "${cleanedBarcode}" did not match any order or product.`,
+            type: 'info'
+        });
+    });
+
+    const grossSubtotal = useMemo(() => {
         const cartTotal = cart.reduce((acc, i) => {
-            const itemBasePrice = i.price * i.quantity;
+            const origPrice = (i.originalPrice !== undefined && i.originalPrice !== null && i.originalPrice > 0) ? i.originalPrice : i.price;
+            const itemBasePrice = origPrice * i.quantity;
             const subItemsPrice = (i.subItems?.reduce((sAcc, s) => sAcc + s.price, 0) || 0) * i.quantity;
             return acc + itemBasePrice + subItemsPrice;
         }, 0);
         return cartTotal;
     }, [cart]);
 
-    const calculatedTax = (settings?.taxEnabled ?? false) ? subtotal * ((settings?.taxPercentage ?? 0) / 100) : 0;
-    const calculatedDeliveryFee = (orderType === 'delivery' && subtotal < (settings?.freeDeliveryMinOrder ?? 0)) ? (settings?.deliveryCharges ?? 0) : 0;
+    const itemDiscount = useMemo(() => {
+        return cart.reduce((acc, i) => {
+            const origPrice = (i.originalPrice !== undefined && i.originalPrice !== null && i.originalPrice > 0) ? i.originalPrice : i.price;
+            const diff = origPrice - i.price;
+            return acc + (diff > 0 ? diff * i.quantity : 0);
+        }, 0);
+    }, [cart]);
+
+    const netSubtotal = grossSubtotal - itemDiscount;
+
+    const calculatedTax = (settings?.taxEnabled ?? false) ? netSubtotal * ((settings?.taxPercentage ?? 0) / 100) : 0;
+    const calculatedDeliveryFee = (orderType === 'delivery' && netSubtotal < (settings?.freeDeliveryMinOrder ?? 0)) ? (settings?.deliveryCharges ?? 0) : 0;
     const calculatedPackagingCharges = settings?.packagingCharges ?? 0;
 
     const tax = manualAdjustments.tax !== null ? manualAdjustments.tax : calculatedTax;
@@ -1616,9 +2713,12 @@ export default function OrderTaker() {
     const packagingCharges = manualAdjustments.packagingCharges !== null ? manualAdjustments.packagingCharges : calculatedPackagingCharges;
 
     const discountAmount = manualAdjustments.discountAmount || 0;
-    const discount = manualAdjustments.discountType === 'percentage'
-        ? (subtotal * (discountAmount / 100))
+    const manualDiscount = manualAdjustments.discountType === 'percentage'
+        ? (netSubtotal * (discountAmount / 100))
         : discountAmount;
+
+    const discount = itemDiscount + manualDiscount;
+    const subtotal = grossSubtotal;
 
     const total = subtotal + tax + deliveryFee + packagingCharges - discount;
 
@@ -1638,7 +2738,59 @@ export default function OrderTaker() {
             let cleanWhatsapp = (formData.whatsappNumber || formData.phoneNumber).replace(/[\s-+]/g, '');
             if (cleanWhatsapp.startsWith('92')) cleanWhatsapp = '0' + cleanWhatsapp.slice(2);
 
-            if (isMongoLocalEnabled) {
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                // Check for uniqueness in SQLite
+                const checkRows = await sqliteService.query(
+                    "SELECT id, data FROM customers WHERE data LIKE ? OR data LIKE ?",
+                    [`%${cleanPhone}%`, `%${cleanWhatsapp}%`]
+                );
+                
+                let conflict: any = null;
+                for (const row of checkRows) {
+                    const c = JSON.parse(row.data);
+                    if (
+                        c.phoneNumber === cleanPhone || c.whatsappNumber === cleanPhone ||
+                        c.phoneNumber === cleanWhatsapp || c.whatsappNumber === cleanWhatsapp
+                    ) {
+                        conflict = { id: row.id, ...c };
+                        break;
+                    }
+                }
+
+                if (conflict) {
+                    setAlertModal({ isOpen: true, title: 'Already Exists', message: `Number belongs to ${conflict.displayName || 'another user'}.`, type: 'warning' });
+                    setSelectedCustomer(conflict as Customer);
+                    setCustomerActionStatus('error');
+                    setTimeout(() => setCustomerActionStatus('idle'), 2000);
+                    return;
+                }
+
+                const generatedId = `cust_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                const customerData = {
+                    id: generatedId,
+                    displayName: formData.fullName,
+                    phoneNumber: cleanPhone,
+                    whatsappNumber: formData.whatsappNumber || cleanPhone,
+                    addresses: formData.address ? [{ address: formData.address, isDefault: true }] : [],
+                    searchKeywords: generateSearchKeywords(formData.fullName, cleanPhone, formData.whatsappNumber),
+                    createdAt: new Date().toISOString(),
+                    role: 'customer',
+                    source: 'order-taker-pos'
+                };
+
+                await sqliteService.run(
+                    'INSERT INTO customers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                    [generatedId, JSON.stringify(customerData), new Date().toISOString(), 'pending']
+                );
+
+                setSelectedCustomer(customerData as Customer);
+                setCustomerActionStatus('success');
+                setTimeout(() => setCustomerActionStatus('idle'), 3000);
+                setSearchCache({});
+            } else if (isMongoLocalEnabled) {
                 // ⚡ LOCAL-FIRST: MongoDB flow
                 const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
                 const baseUrl = `http://${targetIp}:3001`;
@@ -1764,7 +2916,73 @@ export default function OrderTaker() {
             let cleanWhatsapp = (formData.whatsappNumber || formData.phoneNumber).replace(/[\s-+]/g, '');
             if (cleanWhatsapp.startsWith('92')) cleanWhatsapp = '0' + cleanWhatsapp.slice(2);
 
-            if (isMongoLocalEnabled) {
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                // Check for uniqueness if changed
+                if (cleanPhone !== selectedCustomer.phoneNumber || cleanWhatsapp !== selectedCustomer.whatsappNumber) {
+                    const validations = [];
+                    if (cleanPhone !== selectedCustomer.phoneNumber) validations.push({ val: cleanPhone, label: 'Phone' });
+                    if (cleanWhatsapp !== selectedCustomer.whatsappNumber) validations.push({ val: cleanWhatsapp, label: 'WhatsApp' });
+
+                    for (const validation of validations) {
+                        const checkRows = await sqliteService.query(
+                            "SELECT id, data FROM customers WHERE data LIKE ?",
+                            [`%${validation.val}%`]
+                        );
+                        
+                        const conflict = checkRows.find((row: any) => {
+                            const c = JSON.parse(row.data);
+                            return (row.id !== selectedCustomer.id && c.id !== selectedCustomer.id) &&
+                                   (c.phoneNumber === validation.val || c.whatsappNumber === validation.val);
+                        });
+
+                        if (conflict) {
+                            const cData = JSON.parse(conflict.data);
+                            const name = cData.displayName || 'another user';
+                            setAlertModal({
+                                isOpen: true,
+                                title: 'Conflict',
+                                message: `${validation.label} Number (${validation.val}) is already used by "${name}".`,
+                                type: 'error'
+                            });
+                            setCustomerActionStatus('error');
+                            setTimeout(() => setCustomerActionStatus('idle'), 2000);
+                            return;
+                        }
+                    }
+                }
+
+                const currentAddresses = selectedCustomer.addresses || [];
+                let finalAddresses = [...currentAddresses];
+                if (formData.address) {
+                    const addressIndex = currentAddresses.findIndex((a: any) => a.address === formData.address);
+                    if (addressIndex === -1) {
+                        finalAddresses = [{ address: formData.address, isDefault: true }, ...currentAddresses.slice(0, 4)];
+                    }
+                }
+
+                const updateData: any = {
+                    ...selectedCustomer,
+                    displayName: formData.fullName,
+                    phoneNumber: cleanPhone,
+                    whatsappNumber: cleanWhatsapp,
+                    addresses: finalAddresses,
+                    searchKeywords: generateSearchKeywords(formData.fullName, cleanPhone, cleanWhatsapp),
+                    updatedAt: new Date().toISOString(),
+                };
+
+                await sqliteService.run(
+                    'INSERT INTO customers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [selectedCustomer.id, JSON.stringify(updateData), new Date().toISOString(), 'pending']
+                );
+
+                setSelectedCustomer(prev => prev ? ({ ...prev, ...updateData }) : null);
+                setCustomerActionStatus('success');
+                setTimeout(() => setCustomerActionStatus('idle'), 3000);
+                setSearchCache({});
+            } else if (isMongoLocalEnabled) {
                 // ⚡ LOCAL-FIRST: MongoDB flow
                 const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
                 const baseUrl = `http://${targetIp}:3001`;
@@ -1893,8 +3111,15 @@ export default function OrderTaker() {
         }
     }, [selectedCustomer, formData, db, setSelectedCustomer, setCustomerActionStatus, setSearchCache, setIsUpdatingCustomer, isMongoLocalEnabled, mongoIp, addNotification]);
 
-    const handlePlaceOrder = useCallback(async (confirmedStaff?: any, skipShopCheck = false) => {
+    const handlePlaceOrder = useCallback(async (
+        confirmedStaff?: any, 
+        skipShopCheck = false, 
+        overridePrintTarget?: 'customer' | 'kot' | 'all' | 'none',
+        bypassCheckout = false,
+        isPaidOverride?: boolean
+    ) => {
         if (cart.length === 0) return;
+        const finalIsPaid = isPaidOverride !== undefined ? isPaidOverride : isPaid;
 
         // Enforce branch selection: Cannot place order if "All" branch is selected
         if (!activeBranchId || activeBranchId === 'all') {
@@ -1922,11 +3147,11 @@ export default function OrderTaker() {
                 return;
             }
         }
-        // const startTime = performance.now();
+        // // const startTime = performance.now();
 
         if (orderType === 'dine_in' && stationConfig.requireTableForDineIn && tables.length > 0 && !tableNumber) { setAlertModal({ isOpen: true, title: 'Table Required', message: "Enter Table Number" }); return; }
         if (orderType === 'delivery' && !formData.address) { setAlertModal({ isOpen: true, title: 'Address Required', message: "Enter Address" }); return; }
-        if (subtotal < (settings?.minimumOrderAmount ?? 0)) { setAlertModal({ isOpen: true, title: 'Minimum Order', message: `Min ${settings?.minimumOrderAmount} required.` }); return; }
+        if (netSubtotal < (settings?.minimumOrderAmount ?? 0)) { setAlertModal({ isOpen: true, title: 'Minimum Order', message: `Min ${settings?.minimumOrderAmount} required.` }); return; }
 
         const cardAmountToCheck = isPartial ? Number(partialAmounts.card) : (paymentMethod === 'card' ? total : 0);
         if (cardAmountToCheck > 0 && !onlineAccountId) { setAlertModal({ isOpen: true, title: 'Receiving Account Required', message: "For online payments, please select the receiving bank account." }); return; }
@@ -1957,6 +3182,24 @@ export default function OrderTaker() {
                 message: `You do not have permission to place ${orderType.replace('_', ' ')} orders.`,
                 type: 'error'
             });
+            return;
+        }
+
+        // "Ask Everytime" Print Dispatcher Interception
+        if (printSettings.askEverytime && overridePrintTarget === undefined) {
+            setPendingOrderParams({ confirmedStaff: validatedStaff, skipShopCheck });
+            setShowPrintSelectionModal(true);
+            return;
+        }
+
+        // 💵 Cash Calculator Interception
+        const cashToReceive = isPartial ? Number(partialAmounts.cash) : (paymentMethod === 'cash' ? total : 0);
+        if (cashToReceive > 0 && !bypassCheckout && stationConfig.useCheckoutCalculator !== false) {
+            setCheckoutParams({ confirmedStaff: validatedStaff, skipShopCheck, overridePrintTarget });
+            setCashReceived('');
+            setCalculatedChange(0);
+            setCheckoutPhase('input');
+            setShowCheckoutModal(true);
             return;
         }
 
@@ -2016,6 +3259,57 @@ export default function OrderTaker() {
                     return null;
                 };
 
+                // Try SQLite Counter offline first
+                const trySqliteCounter = async (): Promise<string | null> => {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+                        const branchKey = branchIdForLocal;
+                        
+                        const rows = await sqliteService.query('SELECT data FROM counters WHERE id = ?', [branchKey]);
+                        let nextNum = 1;
+                        let lastResetAt = new Date().toISOString();
+                        let existingData: any = {};
+                        
+                        if (rows.length > 0) {
+                            existingData = JSON.parse(rows[0].data);
+                            const lastNum = typeof existingData.lastOrderNumber === 'number'
+                                ? existingData.lastOrderNumber
+                                : (typeof existingData.counter === 'number' ? existingData.counter : 0);
+                            nextNum = lastNum + 1;
+                            lastResetAt = existingData.lastResetAt || existingData.updatedAt || new Date().toISOString();
+                        } else {
+                            const localKey = `pos_local_counter_${branchKey}`;
+                            const localVal = parseInt(localStorage.getItem(localKey) || '0');
+                            if (localVal > 0) {
+                                nextNum = localVal + 1;
+                            }
+                        }
+                        
+                        // Dual safety update to localStorage
+                        const localKey = `pos_local_counter_${branchKey}`;
+                        localStorage.setItem(localKey, nextNum.toString());
+                        
+                        const updatedData = {
+                            ...existingData,
+                            id: branchKey,
+                            lastOrderNumber: nextNum,
+                            lastResetAt,
+                            updatedAt: new Date().toISOString()
+                        };
+                        
+                        await sqliteService.run(
+                            'INSERT INTO counters (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [branchKey, JSON.stringify(updatedData), new Date().toISOString(), 'synced']
+                        );
+                        
+                        return nextNum.toString();
+                    } catch (_err) {
+                        console.error('Failed to get/increment SQLite counter:', _err);
+                        return null;
+                    }
+                };
+
                 // Fallback to localStorage if everything else fails
                 const tryLocalStorage = () => {
                     const localKey = `pos_local_counter_${branchIdForLocal}`;
@@ -2024,8 +3318,13 @@ export default function OrderTaker() {
                     return `${sId}-${nextVal}`;
                 };
 
-                // Scenario 1: Local First or Mongo Local Mode -> Local Server is primary
-                if (isLocalFirst || isMongoLocalEnabled) {
+                // Scenario 1: Local First, Mongo Local, or SQLite Local Mode -> Local Server/SQLite is primary
+                if (isLocalFirst || isMongoLocalEnabled || isSqliteLocalEnabled) {
+                    if (isSqliteLocalEnabled) {
+                        const sqliteNum = await trySqliteCounter();
+                        if (sqliteNum) return sqliteNum;
+                        return tryLocalStorage();
+                    }
                     const localNum = await tryLocalServer();
                     if (localNum) return localNum;
                     
@@ -2062,10 +3361,15 @@ export default function OrderTaker() {
                             }, { merge: true });
                             return n.toString();
                         }),
-                        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 6000))
+                        new Promise<string>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 15000))
                     ]);
-                } catch (_err) {
-                    addNotification({ title: 'Cloud Sync Issue', message: 'Cloud counter failed. Falling back to local server for order numbering.', type: 'warning' });
+                } catch (_err: any) {
+                    console.error('Cloud counter transaction failed:', _err);
+                    addNotification({ 
+                        title: 'Cloud Sync Issue', 
+                        message: `Cloud counter failed: ${_err?.message || String(_err)}. Falling back to local server for order numbering.`, 
+                        type: 'warning' 
+                    });
                     const localNum = await tryLocalServer();
                     if (localNum) return localNum;
                     
@@ -2084,11 +3388,97 @@ export default function OrderTaker() {
             const cloudTimestamp = serverTimestamp();
             const finalTimestamp = cloudTimestamp;
 
+            // Calculate editHistory if we are editing an order
+            let editHistory: any[] = originalOrder?.editHistory ? [...originalOrder.editHistory] : [];
+            if (editingOrderId && originalOrder) {
+                // If it's the first edit (editHistory is empty), add the original state first
+                if (editHistory.length === 0) {
+                    editHistory.push({
+                        editedAt: originalOrder.createdAt 
+                            ? (typeof originalOrder.createdAt === 'string' ? originalOrder.createdAt : ((originalOrder.createdAt as any).toDate?.()?.toISOString() || new Date(((originalOrder.createdAt as any).seconds || Date.now() / 1000) * 1000).toISOString()))
+                            : new Date().toISOString(),
+                        editedBy: originalOrder.processedBy || { name: 'Original Order' },
+                        items: JSON.parse(JSON.stringify(originalOrder.items || [])),
+                        total: originalOrder.total || 0,
+                        subtotal: originalOrder.subtotal || 0,
+                        discount: originalOrder.discount || 0
+                    });
+                }
+                
+                // Add the current edit state
+                const currentMappedItems = cart.map(i => {
+                    const originalItem = originalOrder?.items?.find((oi: any) =>
+                        oi.id === i.id &&
+                        (oi.selectedVariant?.id === i.selectedVariant?.id) &&
+                        (oi.selectedFlavor?.id === i.selectedFlavor?.id)
+                    );
+                    const newQty = i.quantity;
+                    const oldQty = originalItem?.quantity || 0;
+                    const wasReady = originalItem?.isReady === true;
+                    const wasServed = originalItem?.isServed === true;
+                    const finalIsReady = newQty > oldQty ? false : (i.isReady || false);
+                    const finalIsServed = newQty > oldQty ? false : (i.isServed || false);
+                    const alreadyReady = originalItem?.readyQuantity || (wasReady ? oldQty : 0);
+                    const alreadyServed = originalItem?.servedQuantity || (wasServed ? oldQty : 0);
+                    return {
+                        id: i.id,
+                        title: i.title,
+                        price: i.price,
+                        quantity: newQty,
+                        costPrice: (i.costPrice || 0) + (i.subItems?.reduce((sum, si) => sum + (si.costPrice || 0), 0) || 0),
+                        imageUrl: i.imageUrl || "",
+                        category: i.category || "",
+                        selectedVariant: i.selectedVariant || null,
+                        selectedFlavor: i.selectedFlavor || null,
+                        sentToKitchenQty: originalItem?.sentToKitchenQty || 0,
+                        isReady: finalIsReady,
+                        readyQuantity: alreadyReady,
+                        inventoryDeducted: false,
+                        deductedQuantity: 0,
+                        isServed: finalIsServed,
+                        servedQuantity: alreadyServed,
+                        subItems: i.subItems ? JSON.parse(JSON.stringify(i.subItems)) : null,
+                        items: i.items ? JSON.parse(JSON.stringify(i.items)) : null,
+                        selectedSelections: i.selectedSelections ? JSON.parse(JSON.stringify(i.selectedSelections)) : null,
+                        notes: i.notes || i.instructions || "",
+                        instructions: i.instructions || i.notes || ""
+                    };
+                });
+
+                editHistory.push({
+                    editedAt: new Date().toISOString(),
+                    editedBy: {
+                        uid: staff.uid,
+                        name: staff.name,
+                        email: user?.email || '',
+                        role: role || 'staff'
+                    },
+                    items: currentMappedItems,
+                    total: total,
+                    subtotal: subtotal,
+                    discount: discount
+                });
+            }
+
+            const calculatedLedgerBalance = (function() {
+                if (!selectedCustomer) return undefined;
+                const newLedgerAmount = (paymentMethod === 'ledger' && !['cancelled', 'refunded', 'void'].includes(tempStatus || 'pending')) 
+                    ? total 
+                    : (isPartial ? (partialAmounts.ledger || 0) : 0);
+                if (editingOrderId && originalOrder) {
+                    const wasLedgerLiability = originalOrder.paymentMethod === 'ledger' && originalOrder.paymentStatus !== 'paid' && !['cancelled', 'refunded', 'void'].includes(originalOrder.status || '');
+                    const oldLedgerAmount = wasLedgerLiability ? (originalOrder.total || 0) : (originalOrder.paymentSplits?.ledger || 0);
+                    return (selectedCustomer.ledgerBalance || 0) + newLedgerAmount - oldLedgerAmount;
+                }
+                return (selectedCustomer.ledgerBalance || 0) + newLedgerAmount;
+            })();
+
             const baseOrderData = {
                 id: finalId,
                 contactInfo: { fullName: finalFullName, phoneNumber: finalPhone, whatsappNumber: finalWhatsapp },
                 shippingAddress: orderType === 'delivery' ? formData.address : (orderType === 'dine_in' ? `Table No: ${tableNumber}` : 'Pickup at Counter'),
                 uid: selectedCustomer?.id || originalOrder?.uid || null,
+                customerLedgerBalance: calculatedLedgerBalance,
                 items: cart.map(i => {
                     const originalItem = originalOrder?.items?.find((oi: any) =>
                         oi.id === i.id &&
@@ -2117,15 +3507,22 @@ export default function OrderTaker() {
                         category: i.category || "",
                         selectedVariant: i.selectedVariant || null,
                         selectedFlavor: i.selectedFlavor || null,
+                        sentToKitchenQty: originalItem?.sentToKitchenQty || 0,
                         isReady: finalIsReady,
                         readyQuantity: alreadyReady,
-                        inventoryDeducted: (editingOrderId && originalOrder?.inventoryProcessed) ? (i.inventoryDeducted || false) : false,
-                        deductedQuantity: (editingOrderId && originalOrder?.inventoryProcessed) ? (i.deductedQuantity ?? oldQty) : 0,
+                        inventoryDeducted: false,
+                        deductedQuantity: 0,
                         isServed: finalIsServed,
                         servedQuantity: alreadyServed,
                         subItems: i.subItems ? JSON.parse(JSON.stringify(i.subItems)) : null,
                         items: i.items ? JSON.parse(JSON.stringify(i.items)) : null,
-                        selectedSelections: i.selectedSelections ? JSON.parse(JSON.stringify(i.selectedSelections)) : null
+                        selectedSelections: i.selectedSelections ? JSON.parse(JSON.stringify(i.selectedSelections)) : null,
+                        notes: i.notes || i.instructions || "",
+                        instructions: i.instructions || i.notes || "",
+                        originalPrice: i.originalPrice !== undefined ? i.originalPrice : i.price,
+                        menuPrice: i.menuPrice !== undefined ? i.menuPrice : (i.originalPrice || i.price),
+                        cartDiscountType: i.cartDiscountType || null,
+                        cartDiscountValue: i.cartDiscountValue || 0
                     };
                 }),
                 categories: Array.from(new Set(cart.map(i => i.category).filter(Boolean))),
@@ -2135,11 +3532,13 @@ export default function OrderTaker() {
                 packagingCharges,
                 discount,
                 total,
+                kitchenInstructions: generalNote,
+                deliveryInstructions: generalNote,
                 manualDiscount: {
                     amount: manualAdjustments.discountAmount,
                     type: manualAdjustments.discountType
                 },
-                paymentStatus: (tempStatus && ['cancelled', 'refunded', 'void'].includes(tempStatus)) ? 'unpaid' : (isPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : (isPartial && partialAmounts.ledger > 0 ? 'partial_ledger' : 'unpaid'))),
+                paymentStatus: (tempStatus && ['cancelled', 'refunded', 'void'].includes(tempStatus)) ? 'unpaid' : (finalIsPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : (isPartial && partialAmounts.ledger > 0 ? 'partial_ledger' : 'unpaid'))),
                 paymentTiming: originalOrder?.paymentTiming || 'after',
                 sessionStartDate: (function() {
                     const globalTs = currentResetTimestamp;
@@ -2169,12 +3568,18 @@ export default function OrderTaker() {
                 isProvisional: String(confirmedNumber).includes('-'),
                 offlineRef: String(confirmedNumber).includes('-') ? confirmedNumber : null,
                 branchId: activeBranchId,
+                businessId: businessId || null,
                 businessDate: localBusinessDate || globalSettings?.businessDate || new Date().toISOString().split('T')[0],
-                isPrinted: !!printSettings.receipt[orderType as keyof typeof printSettings.receipt],
-                isKotPrinted: !!printSettings.kot[orderType as keyof typeof printSettings.kot],
+                isPrinted: overridePrintTarget !== undefined 
+                    ? (overridePrintTarget === 'customer' || overridePrintTarget === 'all')
+                    : !!printSettings.receipt[orderType as keyof typeof printSettings.receipt],
+                isKotPrinted: overridePrintTarget !== undefined 
+                    ? (overridePrintTarget === 'kot' || overridePrintTarget === 'all')
+                    : !!printSettings.kot[orderType as keyof typeof printSettings.kot],
                 deliveryPartnerId: selectedPartner?.id || null,
                 deliveryPartnerName: selectedPartner?.name || null,
-                status: tempStatus || originalOrder?.status || 'pending'
+                status: tempStatus || originalOrder?.status || 'pending',
+                editHistory: editingOrderId ? editHistory : (originalOrder?.editHistory || null)
             };
 
             // Staff Assignment (Automatic or Manual)
@@ -2194,8 +3599,12 @@ export default function OrderTaker() {
             (baseOrderData as any).assignedByEmail = staff.email;
 
             // Trigger Print & Clear UI (After confirmed number)
-            const sR = printSettings.receipt[orderType as keyof typeof printSettings.receipt];
-            const sK = printSettings.kot[orderType as keyof typeof printSettings.kot];
+            const sR = overridePrintTarget !== undefined 
+                ? (overridePrintTarget === 'customer' || overridePrintTarget === 'all')
+                : printSettings.receipt[orderType as keyof typeof printSettings.receipt];
+            const sK = overridePrintTarget !== undefined 
+                ? (overridePrintTarget === 'kot' || overridePrintTarget === 'all')
+                : printSettings.kot[orderType as keyof typeof printSettings.kot];
             const printObj = { ...baseOrderData, orderNumber: confirmedNumber, createdAt: new Date() };
 
             // Check if we should print (Always on new, Conditional on update)
@@ -2205,7 +3614,7 @@ export default function OrderTaker() {
             }
 
             // --- LOCAL FIRST / MONGO HYBRID LOGIC INTERCEPTION ---
-            if (isLocalFirst || isMongoLocalEnabled) {
+            if (isLocalFirst || isMongoLocalEnabled || isSqliteLocalEnabled) {
                 // Prepare common local data structure
                 const localOrderData = {
                     ...baseOrderData,
@@ -2213,7 +3622,7 @@ export default function OrderTaker() {
                     orderNumber: confirmedNumber,
                     status: editingOrderId && originalOrder ? (tempStatus || originalOrder.status) : (globalSettings?.defaultOrderStatus || (globalSettings?.orderVerification?.staff ? 'verifying' : 'pending')),
                     source: 'order-taker-pos',
-                    _source: 'mongo_local',
+                    _source: isSqliteLocalEnabled ? 'sqlite_local' : 'mongo_local',
                     processedBy: staff,
                     isProvisional: String(confirmedNumber).includes('-'),
                     sessionStartDate: baseOrderData.sessionStartDate 
@@ -2242,7 +3651,195 @@ export default function OrderTaker() {
                         }]
                 };
 
+                const trySqliteSave = async () => {
+                    if (isSqliteLocalEnabled) {
+                        try {
+                            const { sqliteService } = await import('../services/sqliteService');
+                            await sqliteService.initialize();
+                            const now = new Date().toISOString();
+                            const dataStr = JSON.stringify(localOrderData);
+                            await sqliteService.run(
+                                'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [localOrderData.id, dataStr, now, 'pending']
+                            );
+                            return 'sqlite';
+                        } catch (_err) {
+                            console.error('[SQLite Mode] Save Failed:', _err);
+                        }
+                    }
+                    return null;
+                };
 
+
+
+                const processFinanceSqlite = async () => {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && finalIsPaid ? baseOrderData.total : 0);
+                        const paymentChanged = originalOrder
+                            ? (originalOrder.paymentMethod !== baseOrderData.paymentMethod ||
+                               originalOrder.paymentStatus !== baseOrderData.paymentStatus ||
+                               originalOrder.total !== baseOrderData.total ||
+                               JSON.stringify(originalOrder.paymentSplits) !== JSON.stringify(baseOrderData.paymentSplits))
+                            : true;
+                        
+                        const isTerminalNow = (tempStatus || baseOrderData.status || localOrderData.status) === 'cancelled' || (tempStatus || baseOrderData.status || localOrderData.status) === 'void';
+
+                        // 1. Reversal logic if editing and payment changed, or if moving to terminal status
+                        if (editingOrderId && originalOrder) {
+                            const wasCard = originalOrder.paymentMethod === 'card';
+                            const wasPartial = originalOrder.isPartial === true;
+                            const wasCardAmount = wasPartial ? (originalOrder.paymentSplits?.card || 0) : (wasCard && originalOrder.paymentStatus === 'paid' ? (originalOrder.total || 0) : 0);
+
+                            if (wasCardAmount > 0 && (paymentChanged || isTerminalNow)) {
+                                // Find any income transactions associated with this order
+                                const txRows = await sqliteService.query('SELECT id, data FROM financetransactions');
+                                for (const row of txRows) {
+                                    const txData = JSON.parse(row.data);
+                                    if (txData.relatedOrderId === originalOrder.id && txData.type === 'income') {
+                                        if (txData.status === 'pending_verification') {
+                                            // Cancel transaction
+                                            const updatedTx = {
+                                                ...txData,
+                                                status: 'cancelled',
+                                                description: `[WASTED] ${txData.description} (Order #${originalOrder.orderNumber} ${isTerminalNow ? 'TERMINAL' : 'MODIFIED'})`
+                                            };
+                                            await sqliteService.run(
+                                                'UPDATE financetransactions SET data = ?, updatedAt = ?, syncStatus = ? WHERE id = ?',
+                                                [JSON.stringify(updatedTx), new Date().toISOString(), 'pending', row.id]
+                                            );
+                                        } else if (txData.status === 'posted') {
+                                            // Mark original transaction as reversed
+                                            const updatedTx = {
+                                                ...txData,
+                                                description: `${txData.description} [REVERSED/WASTED - ORDER MODIFIED/CANCELLED]`
+                                            };
+                                            await sqliteService.run(
+                                                'UPDATE financetransactions SET data = ?, updatedAt = ?, syncStatus = ? WHERE id = ?',
+                                                [JSON.stringify(updatedTx), new Date().toISOString(), 'pending', row.id]
+                                            );
+
+                                            // Create reversing expense transaction
+                                            const revId = `ftx_rev_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+                                            const revTx = {
+                                                id: revId,
+                                                type: 'expense',
+                                                voucherNo: `REV-EDIT-${Math.floor(Date.now() / 1000)}`,
+                                                category: 'Order Edit/Cancellation Reversal',
+                                                amount: txData.amount,
+                                                fromAccountId: txData.toAccountId,
+                                                accountName: txData.accountName,
+                                                date: new Date().toISOString(),
+                                                businessDate: localBusinessDate || globalSettings?.businessDate || new Date().toISOString().split('T')[0],
+                                                description: `[Order Incomplete - Voucher Wasted] Auto-reversal for Order #${originalOrder.orderNumber} (${isTerminalNow ? 'TERMINAL' : 'MODIFIED'})`,
+                                                reference: `REV-ORDER-${originalOrder.orderNumber}`,
+                                                relatedOrderId: originalOrder.id,
+                                                status: 'posted',
+                                                createdBy: name || 'System (Auto)',
+                                                source: 'pos',
+                                                branchId: txData.branchId || 'all',
+                                                branchIds: txData.branchIds || ['all']
+                                            };
+
+                                            await sqliteService.run(
+                                                'INSERT INTO financetransactions (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                                                [revId, JSON.stringify(revTx), new Date().toISOString(), 'pending']
+                                            );
+
+                                            // Revert account balance
+                                            if (txData.toAccountId) {
+                                                const accRows = await sqliteService.query('SELECT data FROM financeaccounts WHERE id = ?', [txData.toAccountId]);
+                                                if (accRows.length > 0) {
+                                                    const accData = JSON.parse(accRows[0].data);
+                                                    accData.balance = Number(accData.balance || 0) - Number(txData.amount);
+                                                    accData.updatedAt = new Date().toISOString();
+                                                    await sqliteService.run(
+                                                        'UPDATE financeaccounts SET data = ?, updatedAt = ?, syncStatus = ? WHERE id = ?',
+                                                        [JSON.stringify(accData), new Date().toISOString(), 'pending', txData.toAccountId]
+                                                    );
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 2. Add new transaction & update account balance
+                        if ((!editingOrderId || paymentChanged) && cardAmount > 0 && onlineAccountId && !isTerminalNow) {
+                            const selectedAccRows = await sqliteService.query('SELECT data FROM financeaccounts WHERE id = ?', [onlineAccountId]);
+                            let selectedAccName = 'Unknown';
+                            let selectedAcc = null;
+                            if (selectedAccRows.length > 0) {
+                                selectedAcc = JSON.parse(selectedAccRows[0].data);
+                                selectedAccName = selectedAcc.name || 'Unknown';
+                            }
+
+                            const targetBusinessDate = localBusinessDate || globalSettings?.businessDate || (currentResetTimestamp
+                                ? (typeof (currentResetTimestamp as any).toDate === 'function'
+                                    ? (currentResetTimestamp as any).toDate().toISOString().split('T')[0]
+                                    : new Date(currentResetTimestamp as any).toISOString().split('T')[0])
+                                : new Date().toISOString().split('T')[0]);
+
+                            const localTxId = `ftx_op_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+                            const txPayload = {
+                                id: localTxId,
+                                type: 'income',
+                                voucherNo: `OP-${confirmedNumber}`,
+                                category: 'Order Payment (Online)',
+                                amount: cardAmount,
+                                toAccountId: onlineAccountId,
+                                accountName: selectedAccName,
+                                date: new Date().toISOString(),
+                                businessDate: targetBusinessDate,
+                                description: `Online payment for Order #${confirmedNumber}`,
+                                reference: `ORDER-${confirmedNumber} | ${finalId}`,
+                                relatedOrderId: finalId,
+                                orderNumber: confirmedNumber,
+                                customerName: finalFullName,
+                                status: requireOnlineVerification ? 'pending_verification' : 'posted',
+                                createdBy: name || 'POS System',
+                                source: 'pos',
+                                branchId: activeBranchId || 'all',
+                                branchIds: activeBranchId ? [activeBranchId] : ['all']
+                            };
+
+                            // Save transaction locally to SQLite
+                            await sqliteService.run(
+                                'INSERT INTO financetransactions (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                                [localTxId, JSON.stringify(txPayload), new Date().toISOString(), 'pending']
+                            );
+
+                            if (requireOnlineVerification) {
+                                addNotification({
+                                    title: 'Finance Notification',
+                                    message: `Online payment of Rs. ${cardAmount} sent to Finance for verification.`,
+                                    type: 'info'
+                                });
+                            } else {
+                                // Update account balance locally in SQLite
+                                if (selectedAcc) {
+                                    selectedAcc.balance = Number(selectedAcc.balance || 0) + Number(cardAmount);
+                                    selectedAcc.updatedAt = new Date().toISOString();
+                                    await sqliteService.run(
+                                        'UPDATE financeaccounts SET data = ?, updatedAt = ?, syncStatus = ? WHERE id = ?',
+                                        [JSON.stringify(selectedAcc), new Date().toISOString(), 'pending', onlineAccountId]
+                                    );
+                                }
+
+                                addNotification({
+                                    title: 'Payment Verified',
+                                    message: `Online payment of Rs. ${cardAmount} recorded and ledger updated.`,
+                                    type: 'success'
+                                });
+                            }
+                        }
+                    } catch (financeErr) {
+                        console.error('[Finance] SQLite Transaction Process Failed:', financeErr);
+                    }
+                };
 
                 const tryServerSave = async () => {
                     // --- Try MongoDB mode first (independent protocol) ---
@@ -2304,7 +3901,8 @@ export default function OrderTaker() {
                 };
 
                 // --- OPTIMISTIC LOCAL SAVING ---
-                const serverSaveResult = await tryServerSave();
+                const sqliteSaveResult = await trySqliteSave();
+                const serverSaveResult = sqliteSaveResult || await tryServerSave();
                 let saved: boolean = !!serverSaveResult;
                 let usedFallback = false;
                 // Track which IP was used for inventory processing
@@ -2317,8 +3915,21 @@ export default function OrderTaker() {
                 }
                 
                 if (saved) {
-                    // --- NEW: Process Inventory locally (Background/Non-blocking) ---
-                    if (savedViaIp && !usedFallback) {
+                    if (serverSaveResult === 'sqlite') {
+                        const runSqliteInventory = async () => {
+                            try {
+                                if (editingOrderId && originalOrder) {
+                                    await revertOrderInventory(originalOrder, true);
+                                }
+                                await processOrderInventory(localOrderData);
+                            } catch (_err) {
+                                console.error('SQLite inventory processing failed:', _err);
+                            }
+                        };
+                        runSqliteInventory();
+                        // Process finance transaction in SQLite locally
+                        processFinanceSqlite();
+                    } else if (savedViaIp && !usedFallback) {
                         const runInventoryProcess = async () => {
                             try {
                                 const invPort = serverSaveResult === 'mongo' ? 3001 : 3001;
@@ -2328,7 +3939,7 @@ export default function OrderTaker() {
                                     await fetch(`http://${savedViaIp}:${invPort}/api/inventory/revert-order`, {
                                         method: 'POST',
                                         headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({ order: originalOrder })
+                                        body: JSON.stringify({ order: originalOrder, force: true })
                                     });
                                 }
 
@@ -2345,7 +3956,7 @@ export default function OrderTaker() {
                         runInventoryProcess(); // Execute without await
 
                         // --- NEW: Process Finance/Voucher locally (Background/Non-blocking) ---
-                        const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && isPaid ? baseOrderData.total : 0);
+                        const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && finalIsPaid ? baseOrderData.total : 0);
                         const paymentChanged = originalOrder
                             ? (originalOrder.paymentMethod !== baseOrderData.paymentMethod ||
                                originalOrder.paymentStatus !== baseOrderData.paymentStatus ||
@@ -2451,6 +4062,7 @@ export default function OrderTaker() {
                     setPaymentMethod(stationConfig.defaultPaymentMethod);
                     setIsPartial(false);
                     setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
+                    setGeneralNote('');
                     setOrderType(stationConfig.defaultOrderType);
                     clearManualAdjustments();
                     setDeductInfo(null);
@@ -2474,6 +4086,91 @@ export default function OrderTaker() {
             const oldUid = originalOrder?.uid;
             const newUid = baseOrderData.uid;
 
+            const updateLocalCustomerStats = async (customerId: string, ledgerDiff: number, orderCountDiff: number) => {
+                // --- SQLITE MODE ---
+                if (isSqliteLocalEnabled) {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        const rows = await sqliteService.query('SELECT data FROM customers WHERE id = ?', [customerId]);
+                        if (rows && rows.length > 0) {
+                            const customerData = JSON.parse(rows[0].data);
+                            if (ledgerDiff !== 0) {
+                                customerData.ledgerBalance = Number(customerData.ledgerBalance || 0) + Number(ledgerDiff);
+                            }
+                            if (orderCountDiff !== 0) {
+                                customerData.totalOrders = Number(customerData.totalOrders || 0) + Number(orderCountDiff);
+                            }
+                            customerData.updatedAt = new Date().toISOString();
+
+                            let syncStatus = 'pending';
+                            if (isSqliteCloudSyncEnabled && isOnline) {
+                                try {
+                                    const { doc, updateDoc, serverTimestamp } = await import('firebase/firestore');
+                                    const updatePayload: any = { updatedAt: serverTimestamp() };
+                                    if (ledgerDiff !== 0) {
+                                        updatePayload.ledgerBalance = increment(ledgerDiff);
+                                    }
+                                    if (orderCountDiff !== 0) {
+                                        updatePayload.totalOrders = increment(orderCountDiff);
+                                    }
+                                    await updateDoc(doc(db, 'users', customerId), updatePayload);
+                                    syncStatus = 'synced';
+                                } catch (fbErr) {
+                                    console.error('[updateLocalCustomerStats SQLite Cloud Sync failed]', fbErr);
+                                }
+                            }
+
+                            await sqliteService.run(
+                                'INSERT INTO customers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [customerId, JSON.stringify(customerData), customerData.updatedAt, syncStatus]
+                            );
+                            console.log(`Successfully updated local SQLite customer balance/count for ${customerId}`);
+                        } else {
+                            console.warn('Customer not found in local SQLite database:', customerId);
+                        }
+                    } catch (_err) {
+                        console.error('Failed to update local customer stats in SQLite:', _err);
+                    }
+                    return;
+                }
+
+                // --- MONGO MODE ---
+                if (!isMongoLocalEnabled) return;
+                try {
+                    const activeLocalIp = mongoIp || 'localhost';
+                    const targetIp = (activeLocalIp === 'localhost' || activeLocalIp === '127.0.0.1') ? '127.0.0.1' : activeLocalIp;
+                    const res = await fetch(`http://${targetIp}:3001/api/customers/${customerId}`);
+                    if (!res.ok) {
+                        console.warn('Customer not found on local MongoDB server:', customerId);
+                        return;
+                    }
+                    const data = await res.json();
+                    if (data.success && data.data) {
+                        const customer = data.data;
+                        const updatedPayload: any = {};
+                        if (ledgerDiff !== 0) {
+                            updatedPayload.ledgerBalance = Number(customer.ledgerBalance || 0) + Number(ledgerDiff);
+                        }
+                        if (orderCountDiff !== 0) {
+                            updatedPayload.totalOrders = Number(customer.totalOrders || 0) + Number(orderCountDiff);
+                        }
+                        
+                        if (Object.keys(updatedPayload).length > 0) {
+                            await fetch(`http://${targetIp}:3001/api/customers/${customerId}`, {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(updatedPayload)
+                            });
+                            console.log(`Successfully updated local MongoDB customer balance/count for ${customerId}`);
+                        }
+                    }
+                } catch (_err) {
+                    console.error('Failed to update local customer stats in MongoDB:', _err);
+                }
+            };
+
             // Definition of Ledger Liability: Method is ledger AND Status is NOT paid AND Status is NOT terminal
             const TERMINAL_STATUSES = ['cancelled', 'refunded', 'void'];
             const wasLedgerLiability = originalOrder?.paymentMethod === 'ledger' && originalOrder?.paymentStatus !== 'paid' && !TERMINAL_STATUSES.includes(originalOrder?.status || '');
@@ -2487,43 +4184,56 @@ export default function OrderTaker() {
                     const ledgerDiff = Number(newLedgerAmount) - Number(oldLedgerAmount);
 
                     if (ledgerDiff !== 0) {
-                        updateDoc(doc(db, 'users', newUid), {
-                            ledgerBalance: increment(ledgerDiff)
-                        }).catch(() => addNotification({ title: 'Ledger Update Failed', message: 'Failed to sync ledger balance for the customer.', type: 'error' }));
+                        if (isMongoLocalEnabled || isSqliteLocalEnabled) {
+                            updateLocalCustomerStats(newUid, ledgerDiff, 0);
+                        } else {
+                            updateDoc(doc(db, 'users', newUid), {
+                                ledgerBalance: increment(ledgerDiff)
+                            }).catch(() => addNotification({ title: 'Ledger Update Failed', message: 'Failed to sync ledger balance for the customer.', type: 'error' }));
+                        }
                     }
 
                     // If it's a NEW order (not editing), increment totalOrders
                     if (!editingOrderId) {
-                        updateDoc(doc(db, 'users', newUid), {
-                            totalOrders: increment(1)
-                        }).catch(() => addNotification({ title: 'Stats Sync Failed', message: 'Failed to update order count for the customer.', type: 'warning' }));
+                        if (isMongoLocalEnabled || isSqliteLocalEnabled) {
+                            updateLocalCustomerStats(newUid, 0, 1);
+                        } else {
+                            updateDoc(doc(db, 'users', newUid), {
+                                totalOrders: increment(1)
+                            }).catch(() => addNotification({ title: 'Stats Sync Failed', message: 'Failed to update order count for the customer.', type: 'warning' }));
+                        }
                     }
                 }
             } else {
                 // Case 2: Customer Swapped during Edit
                 // 2a. Revert old customer if they had a liability or order count
                 if (oldUid) {
-                    const updatePayload: any = {};
-                    if (wasLedgerLiability) updatePayload.ledgerBalance = increment(-(originalOrder?.total || 0));
-                    else if (originalOrder?.paymentSplits?.ledger) updatePayload.ledgerBalance = increment(-originalOrder.paymentSplits.ledger);
-
-                    // Since the order is being moved AWAY from this user, decrement their count
-                    updatePayload.totalOrders = increment(-1);
-
-                    updateDoc(doc(db, 'users', oldUid), updatePayload).catch(() => addNotification({ title: 'Reversion Failed', message: 'Failed to revert balance for the previous customer.', type: 'error' }));
+                    const ledgerDiff = wasLedgerLiability ? -(originalOrder?.total || 0) : (originalOrder?.paymentSplits?.ledger ? -originalOrder.paymentSplits.ledger : 0);
+                    if (isMongoLocalEnabled || isSqliteLocalEnabled) {
+                        updateLocalCustomerStats(oldUid, ledgerDiff, -1);
+                    } else {
+                        const updatePayload: any = {};
+                        if (wasLedgerLiability) updatePayload.ledgerBalance = increment(-(originalOrder?.total || 0));
+                        else if (originalOrder?.paymentSplits?.ledger) updatePayload.ledgerBalance = increment(-originalOrder.paymentSplits.ledger);
+                        updatePayload.totalOrders = increment(-1);
+                        updateDoc(doc(db, 'users', oldUid), updatePayload).catch(() => addNotification({ title: 'Reversion Failed', message: 'Failed to revert balance for the previous customer.', type: 'error' }));
+                    }
                 }
 
                 // 2b. Add to new customer
                 if (newUid) {
-                    const updatePayload: any = { totalOrders: increment(1) };
-                    if (isNowLedgerLiability) updatePayload.ledgerBalance = increment(baseOrderData.total || 0);
-                    else if (isPartial && partialAmounts.ledger > 0) updatePayload.ledgerBalance = increment(partialAmounts.ledger);
-
-                    updateDoc(doc(db, 'users', newUid), updatePayload).catch(() => addNotification({ title: 'Balance Sync Failed', message: 'Failed to update ledger balance for the new customer.', type: 'error' }));
+                    const ledgerDiff = isNowLedgerLiability ? (baseOrderData.total || 0) : (isPartial && partialAmounts.ledger > 0 ? partialAmounts.ledger : 0);
+                    if (isMongoLocalEnabled || isSqliteLocalEnabled) {
+                        updateLocalCustomerStats(newUid, ledgerDiff, 1);
+                    } else {
+                        const updatePayload: any = { totalOrders: increment(1) };
+                        if (isNowLedgerLiability) updatePayload.ledgerBalance = increment(baseOrderData.total || 0);
+                        else if (isPartial && partialAmounts.ledger > 0) updatePayload.ledgerBalance = increment(partialAmounts.ledger);
+                        updateDoc(doc(db, 'users', newUid), updatePayload).catch(() => addNotification({ title: 'Balance Sync Failed', message: 'Failed to update ledger balance for the new customer.', type: 'error' }));
+                    }
                 }
             }
 
-            // Wallet Balance (Cash drawer)
             // Wallet Balance (Cash drawer)
             if (user?.email) {
                 const wasCashPaid = originalOrder?.paymentStatus === 'paid' && originalOrder?.paymentMethod === 'cash';
@@ -2538,7 +4248,7 @@ export default function OrderTaker() {
 
                 if (walletDiff !== 0 && !deductInfo?.shouldDeduct && !deductInfo?.isRestore) {
                     const targetEmail = user.email.toLowerCase();
-                    if (!isMongoLocalEnabled) {
+                    if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
                         updateDoc(doc(db, 'admins', targetEmail), {
                             walletBalance: increment(walletDiff)
                         }).catch(() => addNotification({ title: 'Wallet Sync Failed', message: 'Failed to update staff wallet balance.', type: 'error' }));
@@ -2557,7 +4267,7 @@ export default function OrderTaker() {
                     }
 
                     // LOCAL SYNC
-                    if (isMongoLocalEnabled) {
+                    if (isMongoLocalEnabled || isSqliteLocalEnabled) {
                         updateLocalStaffWallet(targetEmail, walletDiff, walletDiff > 0 ? 'order_collection' : 'reversal', finalId, confirmedNumber, walletDiff > 0 ? `Payment received for order #${confirmedNumber}` : `Reversal of order #${confirmedNumber}`);
                     }
                 }
@@ -2572,7 +4282,7 @@ export default function OrderTaker() {
 
                 try {
                     // Update original payer's wallet balance
-                    if (!isMongoLocalEnabled) {
+                    if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
                         const staffRef = doc(db, 'admins', targetEmail);
                         updateDoc(staffRef, {
                             walletBalance: increment(isRestore ? amount : -amount)
@@ -2592,7 +4302,7 @@ export default function OrderTaker() {
                     }
 
                     // LOCAL SYNC
-                    if (isMongoLocalEnabled) {
+                    if (isMongoLocalEnabled || isSqliteLocalEnabled) {
                         updateLocalStaffWallet(targetEmail, isRestore ? amount : -amount, isRestore ? 'order_collection' : 'reversal', finalId, confirmedNumber, isRestore ? `Refund added back for restored order #${confirmedNumber}` : `Deduction for ${tempStatus || 'updated'} order #${confirmedNumber}`);
                     }
 
@@ -2612,6 +4322,60 @@ export default function OrderTaker() {
                 }
             }
 
+            // SMART STATUS LOGIC: 
+            // If editing and items haven't changed, keep the previous status.
+            let targetStatus = settings?.defaultOrderStatus || (settings?.orderVerification?.staff ? 'verifying' : 'pending');
+
+            if (editingOrderId && originalOrder) {
+                targetStatus = tempStatus || originalOrder.status;
+                
+                // If user didn't manually change status, check if items changed to potentially reset status
+                if (!tempStatus) {
+                    const itemsStructure = (list: any[]) => JSON.stringify(list.map(i => ({ id: i.id, q: i.quantity, v: i.selectedVariant?.id, f: i.selectedFlavor?.id })));
+                    const itemsChanged = itemsStructure(baseOrderData.items) !== itemsStructure(originalOrder.items || []);
+                    
+                    if (itemsChanged) {
+                        targetStatus = settings?.defaultOrderStatus || (settings?.orderVerification?.staff ? 'verifying' : 'pending');
+                    }
+                }
+            }
+
+            // Write local backup for Cloud Mode (to prevent losing orders if page is refreshed/closed)
+            if (!isLocalFirst && !isMongoLocalEnabled) {
+                try {
+                    const cleanDate = (val: any) => {
+                        if (!val) return new Date().toISOString();
+                        if (typeof val === 'string') return val;
+                        if (typeof val.toDate === 'function') return val.toDate().toISOString();
+                        if (val.seconds) return new Date(val.seconds * 1000).toISOString();
+                        return new Date(val).toISOString();
+                    };
+                    const backupOrderData = {
+                        ...baseOrderData,
+                        orderNumber: confirmedNumber,
+                        status: targetStatus,
+                        source: 'order-taker-pos',
+                        processedBy: staff,
+                        createdAt: cleanDate(editingOrderId ? originalOrder?.createdAt : null),
+                        sessionStartDate: baseOrderData.sessionStartDate ? cleanDate(baseOrderData.sessionStartDate) : null,
+                        updatedAt: new Date().toISOString(),
+                        isFallback: true,
+                        syncedToCloud: false,
+                        storedAt: new Date().toISOString()
+                    };
+                    if (onlineAccountId) {
+                        const selectedAcc = financeAccounts.find(a => a.id === onlineAccountId);
+                        if (selectedAcc) {
+                            (backupOrderData as any).receivingAccountId = onlineAccountId;
+                            (backupOrderData as any).receivingAccountName = selectedAcc.name;
+                        }
+                    }
+                    await BrowserDataService.saveOrder(backupOrderData);
+                } catch (_err) {
+                    console.warn('Cloud mode local PouchDB backup failed:', _err);
+                }
+            }
+
             // UI Reset & Clean-up
             setCart([]); setOrderSuccess(true); setTimeout(() => setOrderSuccess(false), 2000);
             setEditingOrderId(null); setOriginalOrder(null); setTableNumber('');
@@ -2623,6 +4387,7 @@ export default function OrderTaker() {
             setPaymentMethod(stationConfig.defaultPaymentMethod);
             setIsPartial(false);
             setPartialAmounts({ cash: 0, card: 0, ledger: 0 });
+            setGeneralNote('');
             setOrderType(stationConfig.defaultOrderType);
             clearManualAdjustments();
             setDeductInfo(null);
@@ -2631,27 +4396,13 @@ export default function OrderTaker() {
             // Save to DB in background
             const saveToDb = async () => {
                 if (isLocalFirst || isMongoLocalEnabled) return; // Node server handles sync in local/hybrid mode
+                if (isSqliteLocalEnabled && !isSqliteCloudSyncEnabled) {
+                    console.log("[SQLite Mode] Cloud sync is disabled. Saving order locally only.");
+                    return;
+                }
                 try {
                     const orderRef = doc(db, 'orders', finalId);
                     const orderSnapshot = orderRef;
-
-                    // SMART STATUS LOGIC: 
-                    // If editing and items haven't changed, keep the previous status.
-                    let targetStatus = settings?.defaultOrderStatus || (settings?.orderVerification?.staff ? 'verifying' : 'pending');
-
-                    if (editingOrderId && originalOrder) {
-                        targetStatus = tempStatus || originalOrder.status;
-                        
-                        // If user didn't manually change status, check if items changed to potentially reset status
-                        if (!tempStatus) {
-                            const itemsStructure = (list: any[]) => JSON.stringify(list.map(i => ({ id: i.id, q: i.quantity, v: i.selectedVariant?.id, f: i.selectedFlavor?.id })));
-                            const itemsChanged = itemsStructure(baseOrderData.items) !== itemsStructure(originalOrder.items || []);
-                            
-                            if (itemsChanged) {
-                                targetStatus = settings?.defaultOrderStatus || (settings?.orderVerification?.staff ? 'verifying' : 'pending');
-                            }
-                        }
-                    }
 
                     const finalOrderData: any = { ...baseOrderData, orderNumber: confirmedNumber, status: targetStatus, source: 'order-taker-pos', processedBy: staff };
 
@@ -2678,7 +4429,7 @@ export default function OrderTaker() {
                         user: timelineUser
                     }];
 
-                    const currentPaymentStatus = isPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : (isPartial && partialAmounts.ledger > 0 ? 'partial_ledger' : 'unpaid'));
+                    const currentPaymentStatus = finalIsPaid ? 'paid' : (paymentMethod === 'ledger' ? 'ledger' : (isPartial && partialAmounts.ledger > 0 ? 'partial_ledger' : 'unpaid'));
                     const currentPaymentMethod = isPartial ? 'split' : paymentMethod;
                     
                     const paymentChanged = editingOrderId ? (
@@ -2689,12 +4440,12 @@ export default function OrderTaker() {
                             Number(partialAmounts.card || 0) !== Number(originalOrder?.paymentSplits?.card || 0) ||
                             Number(partialAmounts.ledger || 0) !== Number(originalOrder?.paymentSplits?.ledger || 0)
                         )) ||
-                        (currentPaymentMethod === 'card' && isPaid && Number(finalOrderData.total || 0) !== Number(originalOrder?.total || 0))
+                        (currentPaymentMethod === 'card' && finalIsPaid && Number(finalOrderData.total || 0) !== Number(originalOrder?.total || 0))
                     ) : false;
 
                     if (editingOrderId) {
                         const targetActionNote = [];
-                        if (paymentChanged) targetActionNote.push(currentPaymentMethod === 'split' ? `Split Paid (Cash: ${partialAmounts.cash}, Card: ${partialAmounts.card})` : (isPaid ? `Paid via ${currentPaymentMethod}` : 'Reversed to Unpaid'));
+                        if (paymentChanged) targetActionNote.push(currentPaymentMethod === 'split' ? `Split Paid (Cash: ${partialAmounts.cash}, Card: ${partialAmounts.card})` : (finalIsPaid ? `Paid via ${currentPaymentMethod}` : 'Reversed to Unpaid'));
                         if (tempStatus && tempStatus !== originalOrder?.status) targetActionNote.push(`Status changed to ${tempStatus}`);
 
                         const timelineEntries: any[] = [{
@@ -2818,12 +4569,29 @@ export default function OrderTaker() {
                         }
 
                         await updateDoc(orderSnapshot, { ...finalOrderData, updatedAt: serverTimestamp(), timeline: arrayUnion(...timelineEntries) });
+                        
+                        // Immediately update inventory for cloud edited order
+                        try {
+                            const cloudOrderData = { ...finalOrderData, id: finalId };
+                            await revertOrderInventory(originalOrder, true);
+                            await processOrderInventory(cloudOrderData);
+                        } catch (invErr) {
+                            console.error('Failed to update cloud inventory on edit:', invErr);
+                        }
                     } else {
                         await setDoc(orderSnapshot, { ...finalOrderData, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), timeline: initialTimeline });
+                        
+                        // Immediately deduct inventory for cloud new order
+                        try {
+                            const cloudOrderData = { ...finalOrderData, id: finalId };
+                            await processOrderInventory(cloudOrderData);
+                        } catch (invErr) {
+                            console.error('Failed to deduct cloud inventory on order punch:', invErr);
+                        }
                     }
 
                     // FINANCE INTEGRATION: Re-evaluate and Create Pending Voucher for Online Payments
-                    const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && isPaid ? finalOrderData.total : 0);
+                    const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && finalIsPaid ? finalOrderData.total : 0);
                     const isTerminalNow = ['cancelled', 'refunded', 'void'].includes(tempStatus || (editingOrderId ? originalOrder?.status : null) || finalOrderData.status);
 
                     if (editingOrderId && paymentChanged && !isTerminalNow) {
@@ -2957,6 +4725,20 @@ export default function OrderTaker() {
                     // Mark as synced in local browser storage
                     await BrowserDataService.markAsSyncedToCloud(finalId);
 
+                    // Mark as synced in SQLite database if active
+                    if (isSqliteLocalEnabled) {
+                        try {
+                            const { sqliteService } = await import('../services/sqliteService');
+                            await sqliteService.initialize();
+                            await sqliteService.run(
+                                'UPDATE orders SET syncStatus = ? WHERE id = ?',
+                                ['synced', finalId]
+                            );
+                        } catch (sqliteErr) {
+                            console.error('Failed to update SQLite syncStatus to synced:', sqliteErr);
+                        }
+                    }
+
                     // 🛰️ DUAL-SYNC: Push to Local Server in background if online
                     if (isServerOnline && localServerIp) {
                         fetch(`http://${localServerIp}:3001/api/orders/cloud-sync`, {
@@ -2977,7 +4759,112 @@ export default function OrderTaker() {
             setIsPlacing(false);
             addNotification({ title: 'Order Failed', message: 'Order placement failed. Please check your connection.', type: 'error', persistent: false });
         }
-    }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments, defaultFinanceAccount, requireOnlineVerification]);
+    }, [cart, settings, role, orderType, stationConfig, tables, tableNumber, formData, subtotal, canAssignStaff, pendingStaffAssignment, assignToMe, deliveryMethodAccess, user, name, selectedCustomer, editingOrderId, originalOrder, db, tax, deliveryFee, packagingCharges, total, isPaid, paymentMethod, printSettings, handlePrint, addNotification, clearManualAdjustments, defaultFinanceAccount, requireOnlineVerification, showPrintSelectionModal, pendingOrderParams, generalNote, activeBranchId, globalSettings, localBusinessDate, currentResetTimestamp, onlineAccountId, isPartial, partialAmounts]);
+
+    const getQuickCashSuggestions = useCallback((totalVal: number) => {
+        const suggestions = new Set<number>();
+        suggestions.add(Math.ceil(totalVal));
+
+        const roundToNearest = (val: number, round: number) => Math.ceil(val / round) * round;
+        
+        if (totalVal > 0) {
+            if (totalVal < 50) suggestions.add(50);
+            if (totalVal < 100) suggestions.add(100);
+            if (totalVal < 500) suggestions.add(500);
+            if (totalVal < 1000) suggestions.add(1000);
+            if (totalVal < 5000) suggestions.add(5000);
+
+            const next100 = roundToNearest(totalVal, 100);
+            if (next100 > totalVal) suggestions.add(next100);
+
+            const next500 = roundToNearest(totalVal, 500);
+            if (next500 > totalVal) suggestions.add(next500);
+
+            const next1000 = roundToNearest(totalVal, 1000);
+            if (next1000 > totalVal) suggestions.add(next1000);
+        }
+        
+        return Array.from(suggestions)
+            .filter(val => val >= totalVal)
+            .sort((a, b) => a - b)
+            .slice(0, 5);
+    }, []);
+
+    const handleCloseCheckout = useCallback(() => {
+        setShowCheckoutModal(false);
+        setCheckoutPhase('input');
+        setCashReceived('');
+        setCalculatedChange(0);
+        setCheckoutParams(null);
+    }, []);
+
+    const handleConfirmCheckout = useCallback(() => {
+        const cashToReceive = isPartial ? Number(partialAmounts.cash) : (paymentMethod === 'cash' ? total : 0);
+        
+        // If cashReceived is empty/blank, place order as UNPAID
+        if (cashReceived.trim() === '') {
+            setIsPaid(false);
+            handleCloseCheckout();
+            handlePlaceOrder(
+                checkoutParams?.confirmedStaff,
+                checkoutParams?.skipShopCheck,
+                checkoutParams?.overridePrintTarget,
+                true, // bypassCheckout
+                false // isPaidOverride = false
+            );
+            return;
+        }
+
+        const cashVal = Number(cashReceived);
+        if (isNaN(cashVal) || cashVal < cashToReceive) {
+            return;
+        }
+
+        // Place order as PAID
+        setIsPaid(true);
+        setCalculatedChange(cashVal - cashToReceive);
+        setCheckoutPhase('success');
+        
+        handlePlaceOrder(
+            checkoutParams?.confirmedStaff,
+            checkoutParams?.skipShopCheck,
+            checkoutParams?.overridePrintTarget,
+            true, // bypassCheckout
+            true // isPaidOverride = true
+        );
+    }, [isPartial, partialAmounts, paymentMethod, total, cashReceived, checkoutParams, handlePlaceOrder, handleCloseCheckout]);
+
+    const handleNumpadPress = useCallback((value: string) => {
+        if (value === 'C') {
+            setCashReceived('');
+        } else if (value === 'back') {
+            setCashReceived(prev => prev.slice(0, -1));
+        } else {
+            setCashReceived(prev => {
+                if (prev === '0' && value === '0') return prev;
+                if (prev === '0') return value;
+                return prev + value;
+            });
+        }
+    }, []);
+
+    useEffect(() => {
+        if (showCheckoutModal) {
+            if (checkoutPhase === 'input') {
+                const timer = setTimeout(() => {
+                    cashInputRef.current?.focus();
+                    cashInputRef.current?.select();
+                }, 150);
+                return () => clearTimeout(timer);
+            } else if (checkoutPhase === 'success') {
+                const timer = setTimeout(() => {
+                    doneButtonRef.current?.focus();
+                }, 150);
+                return () => clearTimeout(timer);
+            }
+        }
+    }, [showCheckoutModal, checkoutPhase]);
+
     const handleUpdateOrderStatus = useCallback((newStatus: string) => {
         const statusesToConfirm = ['cancelled', 'refunded', 'void'];
         if (statusesToConfirm.includes(newStatus) && editingOrderId && originalOrder) {
@@ -3074,7 +4961,9 @@ export default function OrderTaker() {
         }
 
         const getCartItemKey = (i: any) => {
-            const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
+            const isOpenPriceItem = i.isOpenPrice || i.selectedVariant?.isOpenPrice;
+            const priceSuffix = isOpenPriceItem ? `-price-${i.price}` : '';
+            const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}${priceSuffix}`;
             if (i.subItems && i.subItems.length > 0) {
                 const subKey = i.subItems.map((si: any) => si.id).sort().join(',');
                 return `${base}-bundle-[${subKey}]`;
@@ -3137,7 +5026,9 @@ export default function OrderTaker() {
 
     const removeSubItemFromCart = useCallback((cartItemKey: string, subItemIndex: number) => {
         const getCartItemKey = (i: any) => {
-            const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
+            const isOpenPriceItem = i.isOpenPrice || i.selectedVariant?.isOpenPrice;
+            const priceSuffix = isOpenPriceItem ? `-price-${i.price}` : '';
+            const base = `${i.id}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}${priceSuffix}`;
             if (i.subItems && i.subItems.length > 0) {
                 const subKey = i.subItems.map((si: any) => si.id).sort().join(',');
                 return `${base}-bundle-[${subKey}]`;
@@ -3161,14 +5052,14 @@ export default function OrderTaker() {
 
             <div className={`
                 ${isFullScreen
-                    ? 'fixed inset-0 z-[100] bg-dark p-2 lg:p-6 flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px] h-[100dvh] w-screen overflow-hidden'
-                    : 'flex flex-col lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_400px] h-full lg:h-[calc(100vh-120px)] pb-10 lg:pb-0'
+                    ? `fixed inset-0 z-[100] bg-dark p-2 lg:p-6 flex flex-col ${features.scanCentricMode ? 'w-full' : 'lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_450px]'} h-[100dvh] w-screen overflow-hidden`
+                    : `flex flex-col ${features.scanCentricMode ? 'w-full' : 'lg:grid lg:grid-cols-[1fr_350px] xxl:grid-cols-[1fr_400px]'} h-full lg:h-[calc(100vh-120px)] pb-10 lg:pb-0`
                 }
                 gap-2 lg:gap-6 animate-in fade-in slide-in-from-bottom-4 duration-700 w-full max-w-full overflow-hidden no-scrollbar no-print
             `}>
 
                 {/* Products Side */}
-                <div className={`flex-1 lg:flex-none flex flex-col gap-2 lg:gap-6 overflow-hidden px-2 lg:px-0 min-w-0 ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'} relative`}>
+                <div className={`flex-1 ${features.scanCentricMode ? 'h-full min-h-0 overflow-hidden' : 'lg:flex-none overflow-x-hidden overflow-y-auto'} flex flex-col gap-2 lg:gap-6 px-2 lg:px-0 min-w-0 max-w-full ${activeTab === 'cart' ? 'hidden lg:flex' : 'flex'} relative`}>
                     
 
                     {!stationConfig.hideHeader ? (
@@ -3207,7 +5098,11 @@ export default function OrderTaker() {
                             onUpdateCustomer={handleUpdateCustomer}
                             isUpdatingCustomer={isUpdatingCustomer}
                             customerActionStatus={customerActionStatus}
+                            onOpenCustomerEditModal={() => setShowCustomerEditModal(true)}
+                            onOpenLedgerModal={() => setShowLedgerModal(true)}
                             onShowWallet={() => setShowWalletModal(true)}
+                            isCustomerModalOpen={isCustomerModalOpen}
+                            setIsCustomerModalOpen={setIsCustomerModalOpen}
                             canAssignStaff={canAssignStaff}
                             deliveryPartners={deliveryPartners}
                             selectedPartner={selectedPartner}
@@ -3216,78 +5111,265 @@ export default function OrderTaker() {
                     ) : (
                         <button onClick={() => setShowStationSettings(true)} className="absolute top-2 right-2 z-50 size-10 bg-primary/20 backdrop-blur-md border border-primary/20 rounded-full flex items-center justify-center text-primary hover:bg-primary/30 transition-all cursor-pointer shadow-xl shadow-primary/10" title="Open Station Settings (Header Hidden)"><SettingsIcon size={20} className="animate-pulse" /></button>
                     )}
-                    <ProductMenu
-                        categories={filteredCategories}
-                        selectedCategory={selectedCategory}
-                        setSelectedCategory={setSelectedCategory}
-                        filteredItems={filteredItems}
-                        addToCart={addToCart}
-                        hideCategories={stationConfig.hideCategories}
-                        gridColumns={stationConfig.gridColumns}
-                        itemCardDesign={stationConfig.itemCardDesign || 'classic'}
-                        hasCustomizableItems={hasCustomizableItems}
-                        selectedPartner={selectedPartner}
-                    />
+                    {/* Multiple Order Windows (Tabs) */}
+                    <div className="flex items-center gap-2 w-full overflow-hidden">
+                        <div className="grid grid-cols-[minmax(0,1fr)] flex-1 overflow-hidden relative group">
+                            {/* Left Scroll Arrow */}
+                            {showTabsLeftArrow && (
+                                <div className="absolute left-0 inset-y-0 z-10 hidden lg:flex items-center">
+                                    <div className="absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-surface to-transparent pointer-events-none" />
+                                    <button
+                                        onClick={() => scrollTabs('left')}
+                                        className="relative size-6 lg:size-8 bg-surface border border-border-subtle rounded-full flex items-center justify-center text-text-muted hover:text-primary hover:border-primary shadow-xl transition-all cursor-pointer ml-1"
+                                    >
+                                        <ChevronLeft className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
+                                    </button>
+                                </div>
+                            )}
+
+                            <div
+                                ref={tabsScrollRef}
+                                className="w-full flex items-center gap-1 lg:gap-2 overflow-x-auto pb-1 lg:pb-1.5 shrink-0 select-none no-scrollbar bg-dark/20 p-1 lg:p-2 rounded-xl lg:rounded-2xl border border-border-subtle/50 touch-pan-x scroll-smooth"
+                            >
+                                {tabs.map((tab, idx) => {
+                                    const isActive = tab.id === activeTabId;
+                                    const info = getTabInfo(tab.id, idx);
+                                    return (
+                                        <div
+                                            key={tab.id}
+                                            onClick={() => switchTab(tab.id)}
+                                            className={`flex items-center gap-1 lg:gap-2 px-2 py-0.5 lg:px-3.5 lg:py-2 rounded-lg lg:rounded-xl border transition-all text-[9px] lg:text-xs font-bold cursor-pointer select-none shrink-0 whitespace-nowrap ${
+                                                isActive
+                                                    ? 'bg-primary text-black border-primary shadow-lg shadow-primary/10'
+                                                    : 'bg-surface border-border-subtle text-text-muted hover:text-text-main hover:border-border-hover hover:bg-surface-lighter'
+                                            }`}
+                                        >
+                                            <span className="tracking-tight uppercase truncate max-w-[80px] lg:max-w-none">
+                                                {info.name}
+                                                {info.total > 0 && ` (${formatPrice(info.total)})`}
+                                            </span>
+                                            {info.count > 0 && (
+                                                <span className={`size-3 lg:size-4.5 rounded-full flex items-center justify-center text-[7px] lg:text-[9px] font-black leading-none ${
+                                                    isActive ? 'bg-black text-primary' : 'bg-primary text-black'
+                                                }`}>
+                                                    {info.count}
+                                                </span>
+                                            )}
+                                            {tabs.length > 1 && (
+                                                <button
+                                                    onClick={(e) => handleCloseTab(tab.id, e)}
+                                                    className={`size-3 lg:size-4 rounded flex items-center justify-center transition-all text-[9px] lg:text-xs font-bold cursor-pointer ${
+                                                        isActive 
+                                                            ? 'hover:bg-black/20 text-black/60 hover:text-black' 
+                                                            : 'hover:bg-surface-light text-text-muted hover:text-red-500'
+                                                    }`}
+                                                    title="Close Order Window"
+                                                >
+                                                    &times;
+                                                </button>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                                <button
+                                    onClick={handleAddTab}
+                                    className="flex items-center justify-center size-6 lg:size-8 rounded-lg lg:rounded-xl bg-surface-light hover:bg-surface-lighter border border-border-subtle text-text-main hover:text-primary transition-all cursor-pointer active:scale-95 shrink-0"
+                                    title="New Order Window"
+                                >
+                                    <Plus size={10} className="lg:w-3.5 lg:h-3.5" />
+                                </button>
+                            </div>
+
+                            {/* Right Scroll Arrow */}
+                            {showTabsRightArrow && (
+                                <div className="absolute right-0 inset-y-0 z-10 hidden lg:flex items-center">
+                                    <div className="absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-surface to-transparent pointer-events-none" />
+                                    <button
+                                        onClick={() => scrollTabs('right')}
+                                        className="relative size-6 lg:size-8 bg-surface border border-border-subtle rounded-full flex items-center justify-center text-text-muted hover:text-primary hover:border-primary shadow-xl transition-all cursor-pointer mr-1"
+                                    >
+                                        <ChevronRight className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {swappingItem && (
+                        <div className="bg-green-500/10 border-2 border-green-500/30 rounded-2xl p-3 sm:p-4 flex items-center justify-between animate-pulse">
+                            <div className="flex items-center gap-2.5">
+                                <div className="size-8 rounded-lg bg-green-500/20 flex items-center justify-center text-green-500">
+                                    <Utensils size={16} />
+                                </div>
+                                <div>
+                                    <p className="text-xs sm:text-sm font-bold text-text-main">
+                                        Swapping item <span className="text-primary font-mono font-black">"{swappingItem.originalProductTitle}"</span>
+                                    </p>
+                                    <p className="text-[10px] text-text-muted">
+                                        Select any item from the menu categories below to replace it.
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => setSwappingItem(null)}
+                                className="px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30 rounded-xl text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all"
+                            >
+                                Cancel Swap
+                            </button>
+                        </div>
+                    )}
+
+                    {features.scanCentricMode ? (
+                        <ScanCentricProductMenu
+                            filteredItems={filteredItems}
+                            addToCart={addToCart}
+                            selectedPartner={selectedPartner}
+                            cart={cart}
+                            updateQuantity={updateQuantity}
+                            onOpenItemDiscountModal={(key) => {
+                                const item = cart.find(i => getCartItemKey(i) === key);
+                                if (item) setDiscountingCartItem({ key, item });
+                            }}
+                            canAddDiscount={canAddDiscount}
+                            onUpdateItemPriceMode={handleUpdateItemPriceMode}
+
+                            // Checkout & Bottom Bar Props
+                            onClearCart={handleClearCart}
+                            subtotal={subtotal}
+                            tax={tax}
+                            taxPercentage={settings?.taxPercentage ?? 0}
+                            deliveryFee={deliveryFee}
+                            packagingCharges={packagingCharges}
+                            discount={discount}
+                            discountAmount={manualAdjustments.discountAmount}
+                            discountType={manualAdjustments.discountType}
+                            total={total}
+                            handlePlaceOrder={handlePlaceOrder}
+                            isPlacing={isPlacing}
+                            orderSuccess={orderSuccess}
+                            isPaid={isPaid}
+                            setIsPaid={setIsPaid}
+                            paymentMethod={paymentMethod}
+                            setPaymentMethod={setPaymentMethod}
+                            isPartial={isPartial}
+                            setIsPartial={setIsPartial}
+                            partialAmounts={partialAmounts}
+                            setPartialAmounts={setPartialAmounts}
+                            selectedCustomer={selectedCustomer}
+                            isEditing={!!editingOrderId}
+                            onCancelEdit={handleCancelEdit}
+                            onOpenPrintSettings={() => setShowPrintSettings(true)}
+                            stationConfig={stationConfig}
+                            assignToMe={assignToMe}
+                            setAssignToMe={setAssignToMe}
+                            pendingStaffAssignment={pendingStaffAssignment}
+                            onChangeStaff={() => setShowAssignStaffModal(true)}
+                            onOpenAdjustments={() => setShowChargeAdjustmentModal(true)}
+                            isManualTax={manualAdjustments.tax !== null}
+                            isManualDelivery={manualAdjustments.deliveryFee !== null}
+                            isManualPackaging={manualAdjustments.packagingCharges !== null}
+                            financeAccounts={financeAccounts}
+                            onlineAccountId={onlineAccountId}
+                            setOnlineAccountId={setOnlineAccountId}
+                            canProcessOnlinePayments={permissions?.includes('online_payment') || role === 'superadmin'}
+                            originalOrderStatus={tempStatus || originalOrder?.status}
+                            onUpdateOrderStatus={handleUpdateOrderStatus}
+                            canUpdateOrderStatus={canUpdateOrderStatus}
+                            allowedStatusUpdates={allowedStatusUpdates}
+                            generalNote={generalNote}
+                            onChangeGeneralNote={setGeneralNote}
+                        />
+                    ) : (
+                        <ProductMenu
+                            categories={filteredCategories}
+                            selectedCategory={selectedCategory}
+                            setSelectedCategory={setSelectedCategory}
+                            filteredItems={filteredItems}
+                            addToCart={addToCart}
+                            hideCategories={stationConfig.hideCategories}
+                            gridColumns={stationConfig.gridColumns}
+                            itemCardDesign={stationConfig.itemCardDesign || 'classic'}
+                            hasCustomizableItems={hasCustomizableItems}
+                            selectedPartner={selectedPartner}
+                        />
+                    )}
                 </div>
-                <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
-                    <CartSection
-                        cart={cart}
-                        onClearCart={handleClearCart}
-                        updateQuantity={updateQuantity}
-                        orderType={orderType}
-                        tableNumber={tableNumber}
-                        subtotal={subtotal}
-                        tax={tax}
-                        taxPercentage={settings?.taxPercentage ?? 0}
-                        deliveryFee={deliveryFee}
-                        packagingCharges={packagingCharges}
-                        total={total}
-                        handlePlaceOrder={handlePlaceOrder}
-                        isPlacing={isPlacing}
-                        orderSuccess={orderSuccess}
-                        isPaid={isPaid}
-                        setIsPaid={setIsPaid}
-                        paymentMethod={paymentMethod}
-                        setPaymentMethod={setPaymentMethod}
-                        isPartial={isPartial}
-                        setIsPartial={setIsPartial}
-                        partialAmounts={partialAmounts}
-                        setPartialAmounts={setPartialAmounts}
-                        selectedCustomer={selectedCustomer}
-                        isEditing={!!editingOrderId}
-                        onCancelEdit={handleCancelEdit}
-                        onOpenPrintSettings={() => setShowPrintSettings(true)}
-                        stationConfig={stationConfig}
-                        assignToMe={assignToMe}
-                        setAssignToMe={setAssignToMe}
-                        pendingStaffAssignment={pendingStaffAssignment}
-                        onChangeStaff={() => setShowAssignStaffModal(true)}
-                        onOpenAdjustments={() => setShowChargeAdjustmentModal(true)}
-                        isManualTax={manualAdjustments.tax !== null}
-                        isManualDelivery={manualAdjustments.deliveryFee !== null}
-                        isManualPackaging={manualAdjustments.packagingCharges !== null}
-                        discount={discount}
-                        discountAmount={manualAdjustments.discountAmount}
-                        discountType={manualAdjustments.discountType}
-                        financeAccounts={financeAccounts}
-                        onlineAccountId={onlineAccountId}
-                        setOnlineAccountId={setOnlineAccountId}
-                        canProcessOnlinePayments={permissions?.includes('online_payment') || role === 'superadmin'}
-                        canUpdateOrderStatus={canUpdateOrderStatus}
-                        originalOrderStatus={tempStatus || originalOrder?.status}
-                        onUpdateOrderStatus={handleUpdateOrderStatus}
-                        allowedStatusUpdates={allowedStatusUpdates}
-                        allowedQuantityReductionStatuses={allowedQuantityReductionStatuses}
-                        originalOrderItems={originalOrder?.items}
-                        customizingItem={customizingItem}
-                        onFinishCustomization={finishCustomization}
-                        onCancelCustomization={cancelCustomization}
-                        onRemoveBuildingSubItem={removeSubItemFromBuilding}
-                        onEditBundle={editCartBundle}
-                        onRemoveSubItem={removeSubItemFromCart}
-                        onEditDeal={editCartDeal}
-                    />
-                </div>
+
+                {!features.scanCentricMode && (
+                    <div className={`flex-1 lg:flex-none w-full lg:w-auto bg-surface rounded-2xl lg:rounded-[2.5rem] border border-border-subtle flex flex-col overflow-hidden shadow-2xl relative ${activeTab === 'menu' ? 'hidden lg:flex' : 'flex'}`}>
+                        <CartSection
+                            cart={cart}
+                            onClearCart={handleClearCart}
+                            updateQuantity={updateQuantity}
+                            orderType={orderType}
+                            tableNumber={tableNumber}
+                            subtotal={subtotal}
+                            tax={tax}
+                            taxPercentage={settings?.taxPercentage ?? 0}
+                            deliveryFee={deliveryFee}
+                            packagingCharges={packagingCharges}
+                            total={total}
+                            handlePlaceOrder={handlePlaceOrder}
+                            isPlacing={isPlacing}
+                            orderSuccess={orderSuccess}
+                            isPaid={isPaid}
+                            setIsPaid={setIsPaid}
+                            paymentMethod={paymentMethod}
+                            setPaymentMethod={setPaymentMethod}
+                            isPartial={isPartial}
+                            setIsPartial={setIsPartial}
+                            partialAmounts={partialAmounts}
+                            setPartialAmounts={setPartialAmounts}
+                            selectedCustomer={selectedCustomer}
+                            isEditing={!!editingOrderId}
+                            onCancelEdit={handleCancelEdit}
+                            onOpenPrintSettings={() => setShowPrintSettings(true)}
+                            stationConfig={stationConfig}
+                            assignToMe={assignToMe}
+                            setAssignToMe={setAssignToMe}
+                            pendingStaffAssignment={pendingStaffAssignment}
+                            updateCartItemNote={updateCartItemNote}
+                            generalNote={generalNote}
+                            onChangeGeneralNote={setGeneralNote}
+                            onChangeStaff={() => setShowAssignStaffModal(true)}
+                            onOpenAdjustments={() => setShowChargeAdjustmentModal(true)}
+                            isManualTax={manualAdjustments.tax !== null}
+                            isManualDelivery={manualAdjustments.deliveryFee !== null}
+                            isManualPackaging={manualAdjustments.packagingCharges !== null}
+                            discount={discount}
+                            discountAmount={manualAdjustments.discountAmount}
+                            discountType={manualAdjustments.discountType}
+                            financeAccounts={financeAccounts}
+                            onlineAccountId={onlineAccountId}
+                            setOnlineAccountId={setOnlineAccountId}
+                            canProcessOnlinePayments={permissions?.includes('online_payment') || role === 'superadmin'}
+                            canUpdateOrderStatus={canUpdateOrderStatus}
+                            originalOrderStatus={tempStatus || originalOrder?.status}
+                            onUpdateOrderStatus={handleUpdateOrderStatus}
+                            allowedStatusUpdates={allowedStatusUpdates}
+                            allowedQuantityReductionStatuses={allowedQuantityReductionStatuses}
+                            originalOrderItems={originalOrder?.items}
+                            customizingItem={customizingItem}
+                            onFinishCustomization={finishCustomization}
+                            onCancelCustomization={cancelCustomization}
+                            onRemoveBuildingSubItem={removeSubItemFromBuilding}
+                            onEditBundle={editCartBundle}
+                            onRemoveSubItem={removeSubItemFromCart}
+                            onEditDeal={editCartDeal}
+                            onSwapItem={(cartItemKey, itemIndex, originalProductTitle, originalPrice) => {
+                                setSwappingItem({ cartItemKey, itemIndex, originalProductTitle, originalPrice });
+                            }}
+                            onOpenItemDiscountModal={(key) => {
+                                const item = cart.find(i => getCartItemKey(i) === key);
+                                if (item) setDiscountingCartItem({ key, item });
+                            }}
+                            canAddDiscount={canAddDiscount}
+                            globalPriceMode={globalPriceMode}
+                            onApplyGlobalPriceMode={handleApplyGlobalPriceMode}
+                            onUpdateItemPriceMode={handleUpdateItemPriceMode}
+                        />
+                    </div>
+                )}
             </div>
             {isPrinting && lastPlacedOrder && (
                 <OrderReceipts
@@ -3299,6 +5381,19 @@ export default function OrderTaker() {
                 />
             )}
             <PrintSettingsModal isOpen={showPrintSettings} onClose={() => setShowPrintSettings(false)} settings={printSettings} onSave={handleSavePrintSettings} />
+            <PrintSelectionModal
+                isOpen={showPrintSelectionModal}
+                onClose={() => {
+                    setShowPrintSelectionModal(false);
+                    setPendingOrderParams(null);
+                }}
+                onSelect={(choice) => {
+                    setShowPrintSelectionModal(false);
+                    const params = pendingOrderParams || {};
+                    setPendingOrderParams(null);
+                    handlePlaceOrder(params.confirmedStaff, params.skipShopCheck, choice);
+                }}
+            />
             {showActiveOrdersModal && (
                 <ActiveOrdersModal
                     orders={activeOrders}
@@ -3483,6 +5578,229 @@ export default function OrderTaker() {
             <StationSettingsModal isOpen={showStationSettings} onClose={() => setShowStationSettings(false)} config={stationConfig} onSave={handleSaveStationConfig} deliveryMethodAccess={deliveryMethodAccess} />
             <ShortcutsHelpModal isOpen={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
             {variantSelectionItem && <VariantSelectionModal item={variantSelectionItem} onClose={() => setVariantSelectionItem(null)} onSelect={(v, f, q) => variantSelectionItem && addToCart(variantSelectionItem, v, f, q)} cart={cart} customizingItem={customizingItem} selectedPartner={selectedPartner} />}
+            {openPriceItem && (
+                <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
+                    <div className="bg-surface border border-border-subtle w-full max-w-sm rounded-3xl p-6 shadow-2xl relative">
+                        <h3 className="text-lg font-black text-text-main uppercase tracking-widest mb-1">
+                            Enter Custom Price
+                        </h3>
+                        <p className="text-xs text-text-muted mb-4 uppercase font-bold tracking-wider">
+                            {openPriceItem.item.title} {openPriceItem.variant ? `(${openPriceItem.variant.label})` : ''}
+                        </p>
+                        <input
+                            autoFocus
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            placeholder="Enter price..."
+                            value={customPriceVal}
+                            onChange={(e) => setCustomPriceVal(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    const priceNum = parseFloat(customPriceVal);
+                                    if (!isNaN(priceNum) && priceNum >= 0) {
+                                        addToCart(
+                                            openPriceItem.item,
+                                            openPriceItem.variant,
+                                            openPriceItem.flavor,
+                                            openPriceItem.quantity,
+                                            openPriceItem.clearSearch,
+                                            priceNum
+                                        );
+                                        setOpenPriceItem(null);
+                                    }
+                                } else if (e.key === 'Escape') {
+                                    setOpenPriceItem(null);
+                                }
+                            }}
+                            className="w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 text-text-main text-lg font-mono focus:ring-1 focus:ring-primary outline-none text-center mb-6"
+                        />
+                        <div className="flex gap-3">
+                            <button
+                                onClick={() => setOpenPriceItem(null)}
+                                className="flex-1 py-3 rounded-xl bg-surface-lighter border border-border-subtle text-text-muted hover:text-text-main font-bold uppercase tracking-wider text-[10px] cursor-pointer"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={() => {
+                                    const priceNum = parseFloat(customPriceVal);
+                                    if (!isNaN(priceNum) && priceNum >= 0) {
+                                        addToCart(
+                                            openPriceItem.item,
+                                            openPriceItem.variant,
+                                            openPriceItem.flavor,
+                                            openPriceItem.quantity,
+                                            openPriceItem.clearSearch,
+                                            priceNum
+                                        );
+                                        setOpenPriceItem(null);
+                                    }
+                                }}
+                                className="flex-1 py-3 rounded-xl bg-primary text-black font-black uppercase tracking-wider text-[10px] hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-lg shadow-primary/20"
+                            >
+                                Add to Cart
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {discountingCartItem && (() => {
+                const item = discountingCartItem.item;
+                const menuPrice = item.menuPrice !== undefined ? item.menuPrice : item.price;
+                const discountValNum = parseFloat(discountModalVal) || 0;
+                let calculatedDiscount = 0;
+                if (discountModalType === 'percentage') {
+                    calculatedDiscount = menuPrice * (discountValNum / 100);
+                } else {
+                    calculatedDiscount = discountValNum;
+                }
+                calculatedDiscount = Math.min(menuPrice, Math.max(0, calculatedDiscount));
+                const finalPrice = Math.max(0, menuPrice - calculatedDiscount);
+
+                const presets = discountModalType === 'percentage' 
+                    ? [5, 10, 15, 20, 25, 50] 
+                    : [10, 20, 50, 100, 200, 500];
+
+                return (
+                    <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md" onClick={() => setDiscountingCartItem(null)}>
+                        <div className="bg-surface border border-border-subtle w-full max-w-sm rounded-3xl p-6 shadow-2xl relative text-text-main" onClick={(e) => e.stopPropagation()}>
+                            <button
+                                onClick={() => setDiscountingCartItem(null)}
+                                className="absolute top-4 right-4 size-7 rounded-full bg-surface-lighter border border-border-subtle flex items-center justify-center text-text-muted hover:text-text-main hover:border-red-500/50 hover:bg-red-500/10 transition-all cursor-pointer"
+                            >
+                                <X size={14} />
+                            </button>
+                            <h3 className="text-lg font-black text-text-main uppercase tracking-widest mb-1 flex items-center gap-2">
+                                <Tag className="w-5 h-5 text-primary" /> Item Discount
+                            </h3>
+                            <p className="text-xs text-text-muted mb-4 uppercase font-bold tracking-wider truncate">
+                                {item.title} {item.selectedVariant ? `(${item.selectedVariant.label})` : ''}
+                            </p>
+
+                            {/* Type Toggle */}
+                            <div className="flex bg-surface-lighter p-1 rounded-xl border border-border-subtle/50 mb-4">
+                                <button
+                                    onClick={() => {
+                                        setDiscountModalType('percentage');
+                                        setDiscountModalVal('');
+                                    }}
+                                    className={`flex-1 py-2 text-center text-xs font-black uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
+                                        discountModalType === 'percentage'
+                                        ? 'bg-primary text-black shadow-md'
+                                            : 'text-text-muted hover:text-text-main'
+                                    }`}
+                                >
+                                    Percentage (%)
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setDiscountModalType('fixed');
+                                        setDiscountModalVal('');
+                                    }}
+                                    className={`flex-1 py-2 text-center text-xs font-black uppercase tracking-wider rounded-lg transition-all cursor-pointer ${
+                                        discountModalType === 'fixed'
+                                            ? 'bg-primary text-black shadow-md'
+                                            : 'text-text-muted hover:text-text-main'
+                                    }`}
+                                >
+                                    Fixed Amount
+                                </button>
+                            </div>
+
+                            {/* Input Field */}
+                            <div className="relative mb-4">
+                                <input
+                                    autoFocus
+                                    type="number"
+                                    min="0"
+                                    placeholder={discountModalType === 'percentage' ? 'Enter percentage...' : 'Enter discount amount...'}
+                                    value={discountModalVal}
+                                    onChange={(e) => setDiscountModalVal(e.target.value)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                            updateCartItemDiscount(discountingCartItem.key, discountModalType, discountValNum);
+                                            setDiscountingCartItem(null);
+                                        } else if (e.key === 'Escape') {
+                                            setDiscountingCartItem(null);
+                                        }
+                                    }}
+                                    className={`w-full bg-surface-lighter border border-border-subtle rounded-xl py-3 px-4 ${
+                                        discountModalType === 'percentage' ? 'pr-12' : ''
+                                    } text-text-main text-lg font-mono focus:ring-1 focus:ring-primary outline-none text-center`}
+                                />
+                                {discountModalType === 'percentage' && (
+                                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-text-muted font-bold">
+                                        %
+                                    </span>
+                                )}
+                            </div>
+
+                            {/* Presets */}
+                            <div className="grid grid-cols-3 gap-2 mb-6">
+                                {presets.map((preset) => (
+                                    <button
+                                        key={preset}
+                                        onClick={() => setDiscountModalVal(preset.toString())}
+                                        className="py-2 bg-surface-light border border-border-subtle rounded-xl text-[10px] font-black uppercase text-text-main hover:border-primary/50 cursor-pointer hover:bg-primary/5 active:scale-95 transition-all"
+                                    >
+                                        {discountModalType === 'percentage' ? `${preset}%` : preset}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* Summary Details */}
+                            <div className="bg-surface-lighter border border-border-subtle/50 rounded-2xl p-4 space-y-2 mb-6 text-xs font-bold uppercase tracking-wider">
+                                <div className="flex justify-between text-text-muted">
+                                    <span>Base Price</span>
+                                    <span className="font-mono text-text-main">{menuPrice.toFixed(0)}</span>
+                                </div>
+                                <div className="flex justify-between text-red-500">
+                                    <span>Discount</span>
+                                    <span className="font-mono">-{calculatedDiscount.toFixed(0)}</span>
+                                </div>
+                                <div className="h-[1px] bg-border-subtle/50" />
+                                <div className="flex justify-between text-green-500 font-extrabold text-sm">
+                                    <span>Final Price</span>
+                                    <span className="font-mono">{finalPrice.toFixed(0)}</span>
+                                </div>
+                            </div>
+
+                            {/* Actions */}
+                            <div className="flex flex-col gap-2">
+                                <div className="flex gap-2">
+                                    <button
+                                        onClick={() => setDiscountingCartItem(null)}
+                                        className="flex-1 py-3 rounded-xl bg-surface-lighter border border-border-subtle text-text-muted hover:text-text-main font-bold uppercase tracking-wider text-[10px] cursor-pointer"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        onClick={() => {
+                                            updateCartItemDiscount(discountingCartItem.key, discountModalType, discountValNum);
+                                            setDiscountingCartItem(null);
+                                        }}
+                                        className="flex-[2] py-3 rounded-xl bg-primary text-black font-black uppercase tracking-wider text-[10px] hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-lg shadow-primary/20 flex items-center justify-center gap-1.5"
+                                    >
+                                        <Check size={12} /> Apply Discount
+                                    </button>
+                                </div>
+                                {item.cartDiscountValue !== undefined && item.cartDiscountValue > 0 && (
+                                    <button
+                                        onClick={() => {
+                                            updateCartItemDiscount(discountingCartItem.key, null, 0);
+                                            setDiscountingCartItem(null);
+                                        }}
+                                        className="w-full py-2.5 rounded-xl border border-red-500/20 text-red-500 hover:bg-red-500/20 hover:text-white transition-all text-[9px] font-black uppercase tracking-wider cursor-pointer bg-red-500/5"
+                                    >
+                                        Clear Discount
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                );
+            })()}
             {alertModal.isOpen && (
                 <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-dark/95 backdrop-blur-xl animate-in fade-in duration-300">
                     <div className="w-full max-w-sm bg-surface border border-border-subtle rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300">
@@ -3543,12 +5861,281 @@ export default function OrderTaker() {
                     selectedPartner={selectedPartner}
                 />
             )}
-            <WebsiteOrderAlertModal
+            {showCustomerEditModal && selectedCustomer && (
+                <CustomerEditModal
+                    customer={selectedCustomer}
+                    onClose={() => setShowCustomerEditModal(false)}
+                    onSuccess={(updatedData) => {
+                        setSelectedCustomer(prev => prev ? ({ ...prev, ...updatedData }) : null);
+                        setFormData(prev => ({
+                            ...prev,
+                            fullName: updatedData.displayName || prev.fullName,
+                            phoneNumber: updatedData.phoneNumber || prev.phoneNumber,
+                            whatsappNumber: updatedData.whatsappNumber || prev.whatsappNumber
+                        }));
+                        setSearchCache({});
+                    }}
+                />
+            )}
+            {showLedgerModal && selectedCustomer && (
+                <LedgerSettlementModal
+                    customer={selectedCustomer}
+                    onClose={() => setShowLedgerModal(false)}
+                    onSuccess={(amount) => {
+                        setSelectedCustomer(prev => prev ? ({ ...prev, ledgerBalance: (prev.ledgerBalance || 0) - amount }) : null);
+                        setSearchCache({});
+                    }}
+                />
+            )}
+             <WebsiteOrderAlertModal
                 pendingOrders={pendingWebsiteOrders}
                 onAccept={(id) => window.dispatchEvent(new CustomEvent('notification-action', { detail: { type: 'accept_order', payload: { orderId: id } } }))}
                 onCancel={(id) => window.dispatchEvent(new CustomEvent('notification-action', { detail: { type: 'cancel_order', payload: { orderId: id } } }))}
-                onPrint={(id) => window.dispatchEvent(new CustomEvent('notification-action', { detail: { type: 'print_order', payload: { orderId: id } } }))}
+                onPrint={(id, target) => window.dispatchEvent(new CustomEvent('notification-action', { detail: { type: 'print_order', payload: { orderId: id, target } } }))}
+                onViewDetails={handleViewWebsiteOrderDetails}
             />
+
+            {selectedOrder && (
+                <OrderDetailsModal
+                    order={selectedOrder}
+                    onClose={() => setSelectedOrder(null)}
+                    canAddDiscount={canAddDiscount}
+                />
+            )}
+
+            {showCheckoutModal && (
+                <div 
+                    className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[150] flex items-center justify-center p-4 animate-in fade-in duration-200"
+                    onKeyDown={e => { if (e.key === 'Escape') handleCloseCheckout(); }}
+                >
+                    <form 
+                        onSubmit={e => {
+                            e.preventDefault();
+                            if (checkoutPhase === 'input') {
+                                handleConfirmCheckout();
+                            } else {
+                                handleCloseCheckout();
+                            }
+                        }}
+                        className="bg-surface border border-border-subtle w-full max-w-md md:max-w-3xl rounded-3xl p-6 sm:p-8 shadow-2xl flex flex-col gap-5 animate-in zoom-in-95 duration-200 relative overflow-hidden"
+                    >
+                        {checkoutPhase === 'input' ? (
+                            <>
+                                <div className="flex justify-between items-center">
+                                    <div className="flex items-center gap-3">
+                                        <div className="size-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary animate-pulse">
+                                            <HandCoins size={20} />
+                                        </div>
+                                        <div>
+                                            <h3 className="text-base sm:text-lg font-black text-text-main uppercase tracking-tight">Checkout Calculator</h3>
+                                            <p className="text-[10px] text-text-muted">Enter cash received from the customer</p>
+                                        </div>
+                                    </div>
+                                    <button 
+                                        type="button" 
+                                        onClick={handleCloseCheckout}
+                                        className="p-1.5 hover:bg-surface-light text-text-muted hover:text-text-main rounded-lg transition-colors cursor-pointer"
+                                    >
+                                        <X size={18} />
+                                    </button>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    {/* Left Column: Cash Details & Results */}
+                                    <div className="flex flex-col gap-4">
+                                        {/* Cash Due */}
+                                        <div className="p-4 bg-surface-lighter border border-border-subtle rounded-2xl flex justify-between items-center">
+                                            <span className="text-xs font-bold text-text-muted uppercase tracking-wider">Cash Due</span>
+                                            <span className="text-2xl font-black font-mono text-text-main">
+                                                {(isPartial ? Number(partialAmounts.cash) : total).toFixed(0)}
+                                            </span>
+                                        </div>
+
+                                        {/* Cash Received Input */}
+                                        <div className="space-y-2">
+                                            <div className="flex justify-between items-center ml-1">
+                                                <label className="text-[10px] font-bold text-text-muted uppercase tracking-widest">Cash Received</label>
+                                                <span className="text-[8px] text-text-muted uppercase tracking-wider font-extrabold bg-surface-light px-2 py-0.5 rounded-md">
+                                                    Unpaid if empty
+                                                </span>
+                                            </div>
+                                            <input
+                                                ref={cashInputRef}
+                                                type="number"
+                                                placeholder="0"
+                                                className="w-full bg-surface-lighter border border-border-subtle rounded-2xl py-3.5 px-5 text-xl sm:text-2xl font-mono font-black text-text-main outline-none focus:ring-1 focus:ring-primary text-center"
+                                                value={cashReceived}
+                                                onChange={e => setCashReceived(e.target.value)}
+                                                step="any"
+                                            />
+                                        </div>
+
+
+
+                                        {/* Change Due / Remaining Display */}
+                                        {(() => {
+                                            const cashToReceive = isPartial ? Number(partialAmounts.cash) : total;
+                                            const enteredStr = cashReceived.trim();
+                                            
+                                            if (enteredStr !== '') {
+                                                const entered = Number(enteredStr);
+                                                if (!isNaN(entered) && entered < cashToReceive) {
+                                                    const remaining = cashToReceive - entered;
+                                                    return (
+                                                        <div className="p-4 bg-red-500/5 border border-red-500/20 rounded-2xl flex justify-between items-center">
+                                                            <span className="text-xs font-bold text-red-500 uppercase tracking-wider">Remaining Amount</span>
+                                                            <span className="text-2xl font-black font-mono text-red-500 animate-pulse">
+                                                                {remaining.toFixed(0)}
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                }
+                                            }
+
+                                            const enteredVal = enteredStr !== '' ? Number(enteredStr) : cashToReceive;
+                                            const change = !isNaN(enteredVal) && enteredVal > cashToReceive ? enteredVal - cashToReceive : 0;
+                                            return (
+                                                <div className="p-4 bg-surface-lighter border border-border-subtle rounded-2xl flex justify-between items-center">
+                                                    <span className="text-xs font-bold text-text-muted uppercase tracking-wider">Change Due</span>
+                                                    <span className={`text-2xl font-black font-mono ${change > 0 ? 'text-green-500' : 'text-text-muted'}`}>
+                                                        {change.toFixed(0)}
+                                                    </span>
+                                                </div>
+                                            );
+                                        })()}
+
+                                        {/* Action Buttons (Desktop layout inside Left pane) */}
+                                        <div className="hidden md:grid grid-cols-2 gap-3 mt-auto pt-2">
+                                            <button
+                                                type="button"
+                                                onClick={handleCloseCheckout}
+                                                className="py-3.5 px-4 bg-surface-light hover:bg-surface-lighter text-text-muted rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer text-center border border-border-subtle"
+                                            >
+                                                Cancel (Esc)
+                                            </button>
+                                            <button
+                                                type="submit"
+                                                disabled={cashReceived.trim() !== '' && Number(cashReceived) < (isPartial ? Number(partialAmounts.cash) : total)}
+                                                className={`py-3.5 px-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all text-center shadow-lg ${
+                                                    cashReceived.trim() !== '' && Number(cashReceived) < (isPartial ? Number(partialAmounts.cash) : total)
+                                                        ? 'bg-surface-lighter text-text-muted cursor-not-allowed border border-border-subtle shadow-none'
+                                                        : 'bg-primary text-black hover:scale-[1.02] active:scale-95 cursor-pointer shadow-primary/10'
+                                                }`}
+                                            >
+                                                Place Order (Enter)
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* Right Column: Touch Numpad */}
+                                    <div className="flex flex-col gap-4 justify-between">
+                                        {/* Quick Cash Buttons */}
+                                        <div className="flex flex-col gap-2">
+                                            <span className="text-[9px] font-bold text-text-muted uppercase tracking-widest ml-1">Quick Select</span>
+                                            <div className="grid grid-cols-5 gap-1.5">
+                                                {getQuickCashSuggestions(isPartial ? Number(partialAmounts.cash) : total).map(amount => (
+                                                    <button
+                                                        key={amount}
+                                                        type="button"
+                                                        onClick={() => setCashReceived(amount.toString())}
+                                                        className={`py-2 px-1 rounded-xl text-[10px] font-black border transition-all cursor-pointer text-center truncate ${
+                                                            Number(cashReceived) === amount
+                                                                ? 'bg-primary text-black border-primary'
+                                                                : 'bg-surface-lighter hover:bg-surface-light border-border-subtle text-text-main'
+                                                        }`}
+                                                    >
+                                                        {amount === (isPartial ? Number(partialAmounts.cash) : total) ? 'Exact' : amount}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-col gap-2">
+                                            <span className="text-[9px] font-bold text-text-muted uppercase tracking-widest ml-1">Numpad</span>
+                                            <div className="grid grid-cols-3 gap-2">
+                                                {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'].map((val) => {
+                                                    const isAction = val === 'C' || val === '⌫';
+                                                    return (
+                                                        <button
+                                                            key={val}
+                                                            type="button"
+                                                            onClick={() => handleNumpadPress(val === '⌫' ? 'back' : val)}
+                                                            className={`py-3 text-lg font-black rounded-2xl border transition-all cursor-pointer select-none flex items-center justify-center active:scale-95 ${
+                                                                isAction
+                                                                    ? val === 'C'
+                                                                        ? 'bg-red-500/10 hover:bg-red-500/20 border-red-500/20 text-red-500'
+                                                                        : 'bg-surface-lighter hover:bg-surface-light border-border-subtle text-text-muted'
+                                                                    : 'bg-surface-lighter hover:bg-surface-light border-border-subtle text-text-main'
+                                                            }`}
+                                                        >
+                                                            {val}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+
+                                        {/* Action Buttons (Mobile layout inside Right pane) */}
+                                        <div className="grid md:hidden grid-cols-2 gap-3 mt-2">
+                                            <button
+                                                type="button"
+                                                onClick={handleCloseCheckout}
+                                                className="py-3 px-4 bg-surface-light hover:bg-surface-lighter text-text-muted rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer text-center border border-border-subtle"
+                                            >
+                                                Cancel (Esc)
+                                            </button>
+                                            <button
+                                                type="submit"
+                                                disabled={cashReceived.trim() !== '' && Number(cashReceived) < (isPartial ? Number(partialAmounts.cash) : total)}
+                                                className={`py-3 px-4 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all text-center shadow-lg ${
+                                                    cashReceived.trim() !== '' && Number(cashReceived) < (isPartial ? Number(partialAmounts.cash) : total)
+                                                        ? 'bg-surface-lighter text-text-muted cursor-not-allowed border border-border-subtle shadow-none'
+                                                        : 'bg-primary text-black hover:scale-[1.02] active:scale-95 cursor-pointer shadow-primary/10'
+                                                }`}
+                                            >
+                                                Place Order (Enter)
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </>
+                        ) : (
+                            <div className="flex flex-col items-center gap-4 text-center py-4 max-w-md mx-auto w-full animate-in fade-in zoom-in-95 duration-200">
+                                <div className="size-16 rounded-full bg-green-500/10 text-green-500 flex items-center justify-center animate-bounce">
+                                    <CheckCircle2 size={36} />
+                                </div>
+                                <div>
+                                    <h3 className="text-lg font-black text-text-main uppercase tracking-tight">Order Placed Successfully!</h3>
+                                    <p className="text-[10px] text-text-muted mt-1">Please return change to the customer</p>
+                                </div>
+
+                                <div className="w-full grid grid-cols-2 gap-3 mt-4">
+                                    <div className="p-3 bg-surface-lighter border border-border-subtle rounded-2xl flex flex-col gap-1 text-center">
+                                        <span className="text-[9px] font-bold text-text-muted uppercase tracking-widest">Cash Received</span>
+                                        <span className="text-lg font-bold font-mono text-text-main">
+                                            {Number(cashReceived || (isPartial ? Number(partialAmounts.cash) : total)).toFixed(0)}
+                                        </span>
+                                    </div>
+                                    <div className="p-3 bg-green-500/5 border border-green-500/20 rounded-2xl flex flex-col gap-1 text-center">
+                                        <span className="text-[9px] font-bold text-green-500 uppercase tracking-widest">Change Due</span>
+                                        <span className="text-lg font-black font-mono text-green-500">
+                                            {calculatedChange.toFixed(0)}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <button
+                                    ref={doneButtonRef}
+                                    type="submit"
+                                    className="w-full mt-4 py-3.5 bg-primary text-black rounded-xl text-[10px] font-black uppercase tracking-[0.2em] hover:scale-[1.02] active:scale-95 transition-all cursor-pointer shadow-lg shadow-primary/10"
+                                >
+                                    Done (Enter)
+                                </button>
+                            </div>
+                        )}
+                    </form>
+                </div>
+            )}
         </>
     );
 }

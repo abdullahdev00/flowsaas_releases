@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useState, useEffect, type FormEvent } from 'react';
 import { db } from '../../firebase';
-import { collection, addDoc, updateDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { X, ArrowLeftRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useMenuStore } from '../../store/useMenuStore';
@@ -14,10 +14,22 @@ interface CategoryModalProps {
 }
 
 export default function CategoryModal({ onClose, editingCategory, categories }: CategoryModalProps) {
-    const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
+    const { activeBranchId, businessId } = useAuth();
     const [loading, setLoading] = useState(false);
     const [showConflictConfirm, setShowConflictConfirm] = useState(false);
     const [conflictInfo, setConflictInfo] = useState<{ target: any; newOrder: number; currentOrder: number } | null>(null);
+
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
 
     const maxOrder = categories.length + (editingCategory ? 0 : 1);
 
@@ -72,7 +84,7 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
 
     const executeSubmit = async (finalOrder: number, conflictData?: any) => {
         setLoading(true);
-        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
 
         try {
             const timestamp = serverTimestamp();
@@ -92,9 +104,90 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
                 order: finalOrder,
                 branchIds: finalBranchIds,
                 branchId: formData.showOnAllBranches ? 'all' : (finalBranchIds[0] || (activeBranchId !== 'all' ? activeBranchId : '')),
-                businessId: isFirebaseLegacy ? null : (editingCategory?.businessId || businessId),
-                firebaseLegacy: isFirebaseLegacy,
+                businessId: editingCategory?.businessId || businessId,
             };
+
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    // 1. Swap conflicting category in SQLite and Firestore (if online + sync active)
+                    if (conflictData) {
+                        const targetId = conflictData.target.id;
+                        const rows = await sqliteService.query('SELECT data FROM categories WHERE id = ?', [targetId]);
+                        if (rows.length > 0) {
+                            const targetData = JSON.parse(rows[0].data);
+                            targetData.order = conflictData.currentOrder;
+                            targetData.updatedAt = new Date().toISOString();
+
+                            let conflictSyncStatus = 'pending';
+                            if (isSqliteCloudSyncEnabled && isOnline) {
+                                try {
+                                    await updateDoc(doc(db, 'categories', targetId), {
+                                        order: conflictData.currentOrder,
+                                        updatedAt: serverTimestamp()
+                                    });
+                                    conflictSyncStatus = 'synced';
+                                } catch (fbErr) {
+                                    console.error('[Categories SQLite Swap Sync] Firestore swap failed:', fbErr);
+                                }
+                            }
+
+                            await sqliteService.run(
+                                'INSERT INTO categories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [targetId, JSON.stringify(targetData), new Date().toISOString(), conflictSyncStatus]
+                            );
+                        }
+                    }
+
+                    // 2. Insert or update the current category
+                    const categoryId = editingCategory?.id || `category_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                    const localCategoryData = {
+                        id: categoryId,
+                        ...categoryData,
+                        updatedAt: new Date().toISOString(),
+                        createdAt: editingCategory?.createdAt || new Date().toISOString()
+                    };
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const fbData = {
+                                ...categoryData,
+                                updatedAt: serverTimestamp()
+                            };
+                            if (editingCategory) {
+                                await updateDoc(doc(db, 'categories', editingCategory.id), fbData);
+                            } else {
+                                await setDoc(doc(db, 'categories', categoryId), {
+                                    ...fbData,
+                                    createdAt: serverTimestamp()
+                                });
+                            }
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Categories SQLite Sync] Firestore save failed, leaving pending:', fbErr);
+                        }
+                    }
+
+                    await sqliteService.run(
+                        'INSERT INTO categories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [categoryId, JSON.stringify(localCategoryData), new Date().toISOString(), syncStatus]
+                    );
+
+                    // Trigger immediate sync/refetch
+                    useMenuStore.getState().sync('menu-page', activeBranchId, businessId, false, true);
+
+                    onClose();
+                    return;
+                } catch (err: any) {
+                    console.error("Local SQLite category save failed:", err);
+                    alert(`Failed to save category locally: ${err.message}`);
+                    setLoading(false);
+                    return;
+                }
+            }
 
             if (isMongoLocalEnabled) {
                 try {
@@ -139,13 +232,25 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
                         }
 
                         useMenuStore.setState({ categories: newCategories });
+
+                        // Trigger immediate sync
+                        useMenuStore.getState().sync('menu-page', activeBranchId, businessId, false, true);
                     }
-                } catch (err) {
-                    console.error("Local category save failed, falling back to Firebase:", err);
+                } catch (err: any) {
+                    console.error("Local category save failed:", err);
+                    alert(`Failed to save category locally: ${err.message || 'Local server offline'}`);
+                    setLoading(false);
+                    return;
+                }
+
+                if (!savedLocally) {
+                    alert("Local server returned failure.");
+                    setLoading(false);
+                    return;
                 }
             }
 
-            if (!savedLocally) {
+            if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
                 // If conflict exists, swap the other category first
                 if (conflictData) {
                     await updateDoc(doc(db, 'categories', conflictData.target.id), {

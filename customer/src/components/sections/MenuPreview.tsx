@@ -61,6 +61,7 @@ export default function MenuPreview() {
                         image={item.imageUrl}
                         isAvailable={item.isAvailable}
                         variants={item.variants}
+                        variant="grid"
                         onAdd={(variant) => addItem(item, 1, variant)}
                     />
                 ))}

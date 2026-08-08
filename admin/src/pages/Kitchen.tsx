@@ -22,7 +22,6 @@ import OrderReceipts from '../components/orders/OrderReceipts';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { isPrinterActive } from '../utils/printer';
 import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
-import { processOrderInventory } from '../utils/inventory_control';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { monitor } from '../utils/firestore_monitor';
 import { Eye } from 'lucide-react';
@@ -69,6 +68,8 @@ export default function Kitchen() {
     const isMongoLocalEnabled = useLocalServerStore(state => state.isMongoLocalEnabled);
     const isMongoOnline = useLocalServerStore(state => state.isMongoOnline);
     const mongoIp = useLocalServerStore(state => state.mongoIp);
+    const isSqliteLocalEnabled = useLocalServerStore(state => state.isSqliteLocalEnabled);
+    const isSqliteCloudSyncEnabled = useLocalServerStore(state => state.isSqliteCloudSyncEnabled);
 
     // Unified local mode check
     const isLocalMode = (isLocalFirst && isServerOnline && localServerIp) || (isMongoLocalEnabled && isMongoOnline);
@@ -326,7 +327,46 @@ export default function Kitchen() {
             const targetMongoIp = mongoIp || 'localhost';
             const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
 
-            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    
+                    const updatedOrder = {
+                        ...currentOrder,
+                        ...updateData,
+                        timeline: [...(currentOrder.timeline || []), timelineEvent]
+                    };
+                    
+                    // Optimistic update in store
+                    useOrderStore.getState().updateLocalOrder(orderId, { 
+                        ...updateData, 
+                        timeline: [...(currentOrder.timeline || []), timelineEvent] 
+                    });
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const fbUpdate = {
+                                ...updateData,
+                                updatedAt: serverTimestamp(),
+                                timeline: arrayUnion(timelineEvent)
+                            };
+                            await updateDoc(doc(db, 'orders', orderId), fbUpdate);
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Kitchen SQLite Sync] Firestore upload failed, leaving pending:', fbErr);
+                        }
+                    }
+                    
+                    await sqliteService.run(
+                        'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                    );
+                } catch (sqliteErr) {
+                    console.error('[Kitchen SQLite] Local save failed:', sqliteErr);
+                }
+            } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
                     const currentTimeline = currentOrder.timeline || [];
                     const updatedTimeline = [...currentTimeline, timelineEvent];
@@ -355,16 +395,10 @@ export default function Kitchen() {
             }
             monitor.log('kitchen', 'write', 1, 'orders');
 
-            // Trigger inventory deduction on Ready or Completed
-            if (isReadyNow || newStatus === 'cooking') {
-                const refreshedOrder = { ...currentOrder, ...updateData, items: projectedItems };
-                processOrderInventory(refreshedOrder).catch(_err => {
-                    addNotification({ title: 'Inventory Error', message: 'Failed to process inventory deduction', type: 'error' });
-                });
-            }
+
 
             if (isReadyNow) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
-        } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Status Update Failed', message: err.message, type: 'error' }); }
+        } catch (_err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Status Update Failed', message: _err.message, type: 'error' }); }
     };
 
     const toggleItemReady = async (orderId: string, itemIdx: number) => {
@@ -423,7 +457,46 @@ export default function Kitchen() {
             const targetMongoIp = mongoIp || 'localhost';
             const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
 
-            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    
+                    const updatedOrder = {
+                        ...order,
+                        ...updateData,
+                        timeline: [...(order.timeline || []), timelineEvent]
+                    };
+                    
+                    // Optimistic update in store
+                    useOrderStore.getState().updateLocalOrder(orderId, { 
+                        ...updateData, 
+                        timeline: [...(order.timeline || []), timelineEvent] 
+                    });
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const fbUpdate = {
+                                ...updateData,
+                                updatedAt: serverTimestamp(),
+                                timeline: arrayUnion(timelineEvent)
+                            };
+                            await updateDoc(doc(db, 'orders', orderId), fbUpdate);
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Kitchen SQLite Sync] Firestore upload failed, leaving pending:', fbErr);
+                        }
+                    }
+                    
+                    await sqliteService.run(
+                        'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                    );
+                } catch (sqliteErr) {
+                    console.error('[Kitchen SQLite] Local save failed:', sqliteErr);
+                }
+            } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
                     const currentTimeline = order.timeline || [];
                     const updatedTimeline = [...currentTimeline, timelineEvent];
@@ -452,10 +525,7 @@ export default function Kitchen() {
             }
             monitor.log('kitchen', 'write', 1, 'orders');
 
-            // Trigger inventory deduction if anything was marked ready or order moved to cooking/ready
-            processOrderInventory({ ...order, ...updateData }).catch(_err => {
-                addNotification({ title: 'Inventory Error', message: 'Failed to process inventory deduction', type: 'error' });
-            });
+
 
             if (allReady) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
         } catch (_err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Toggle Failed', message: _err.message, type: 'error' }); }
@@ -516,7 +586,46 @@ export default function Kitchen() {
             const targetMongoIp = mongoIp || 'localhost';
             const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
 
-            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    
+                    const updatedOrder = {
+                        ...orderData,
+                        ...updateData,
+                        timeline: [...(orderData.timeline || []), timelineEvent]
+                    };
+                    
+                    // Optimistic update in store
+                    useOrderStore.getState().updateLocalOrder(orderId, { 
+                        ...updateData, 
+                        timeline: [...(orderData.timeline || []), timelineEvent] 
+                    });
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const fbUpdate = {
+                                ...updateData,
+                                updatedAt: serverTimestamp(),
+                                timeline: arrayUnion(timelineEvent)
+                            };
+                            await updateDoc(doc(db, 'orders', orderId), fbUpdate);
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Kitchen SQLite Sync] Firestore upload failed, leaving pending:', fbErr);
+                        }
+                    }
+                    
+                    await sqliteService.run(
+                        'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                    );
+                } catch (sqliteErr) {
+                    console.error('[Kitchen SQLite] Local save failed:', sqliteErr);
+                }
+            } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
                     const currentTimeline = orderData.timeline || [];
                     const updatedTimeline = [...currentTimeline, timelineEvent];
@@ -545,13 +654,10 @@ export default function Kitchen() {
             }
             monitor.log('kitchen', 'write', 1, 'orders');
 
-            // Trigger inventory deduction
-            processOrderInventory({ ...orderData, ...updateData }).catch(_err => {
-                addNotification({ title: 'Inventory Error', message: 'Failed to process inventory deduction', type: 'error' });
-            });
+
 
             if (allReady) setTimeout(() => setGhostOrders(prev => prev.filter(o => o.id !== orderId)), 1500);
-        } catch (err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Finish Action Failed', message: err.message, type: 'error' }); }
+        } catch (_err: any) { setGhostOrders(prev => prev.filter(o => o.id !== orderId)); addNotification({ title: 'Finish Action Failed', message: _err.message, type: 'error' }); }
     };
 
     const visibleOrders = useMemo(() => {

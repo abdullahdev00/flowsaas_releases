@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useConfig } from '../context/ConfigContext';
+import { usePlan } from '../context/PlanContext';
 import { PrintingService } from '../services/printing/PrintingService';
 import { ReceiptGenerator } from '../services/printing/ReceiptGenerator';
 import { usePrinterStore } from '../store/usePrinterStore';
@@ -14,10 +15,14 @@ import { useNotificationStore } from '../store/useNotificationStore';
  */
 export const useThermalPrint = () => {
     const { features, settings, branding, receiptSettings } = useConfig();
+    const { plan } = usePlan();
+    const isRestaurant = !plan?.businessType || plan?.businessType.toLowerCase() === 'restaurant';
     const { getPrintersByRole } = usePrinterStore();
     const [isPrinting, setIsPrinting] = useState(false);
     const [lastOrder, setLastOrder] = useState<any>(null);
     const [activePrintType, setActivePrintType] = useState<'customer' | 'kot' | 'all'>('all');
+    const [isPrintingSummary, setIsPrintingSummary] = useState(false);
+    const [lastSummary, setLastSummary] = useState<any>(null);
     const { addNotification } = useNotificationStore();
 
     const printingService = PrintingService.getInstance();
@@ -97,7 +102,7 @@ export const useThermalPrint = () => {
             }
 
             // 2. Handle Station KOTs (Kitchen, Bar, Pizza, Bakery, Grill)
-            if (type === 'kot' || type === 'all') {
+            if (isRestaurant && (type === 'kot' || type === 'all')) {
                 const stationRoles: ('kitchen' | 'bar' | 'pizza' | 'bakery' | 'grill')[] = 
                     ['kitchen', 'bar', 'pizza', 'bakery', 'grill'];
 
@@ -108,7 +113,7 @@ export const useThermalPrint = () => {
                     for (const printer of printers) {
                         const printData = ReceiptGenerator.generateKOT(
                             order, 
-                            { width: printer.width }, 
+                            { width: printer.width, receiptSettings }, 
                             role,
                             usePrinterStore.getState().categoryMappings
                         );
@@ -150,12 +155,82 @@ export const useThermalPrint = () => {
         }
     };
 
+    const printSalesSummary = async (summaryData: any) => {
+        if (!summaryData) return;
+
+        const triggerBrowserPrint = async () => {
+            setLastSummary(summaryData);
+            setIsPrintingSummary(true);
+
+            await new Promise<void>(resolve => {
+                setTimeout(() => {
+                    let isResolved = false;
+                    const cleanup = () => {
+                        if (isResolved) return;
+                        isResolved = true;
+                        setTimeout(() => {
+                            setIsPrintingSummary(false);
+                            setLastSummary(null);
+                        }, 15000);
+                        window.removeEventListener('afterprint', cleanup);
+                        resolve();
+                    };
+                    window.addEventListener('afterprint', cleanup);
+                    window.print();
+                    setTimeout(cleanup, 10000);
+                }, 800);
+            });
+        };
+
+        const { isPrintBridgeOnline, isServerOnline, isMongoLocalEnabled } = 
+            (await import('../store/useLocalServerStore')).useLocalServerStore.getState();
+        const allSavedPrinters = usePrinterStore.getState().savedPrinters;
+        const hasLocalPrinters = allSavedPrinters.some(p => p.type === 'local');
+        const isAnyServerReady = isPrintBridgeOnline || isServerOnline || isMongoLocalEnabled;
+        const canUsePrintBridge = hasLocalPrinters && isAnyServerReady;
+
+        if (!features.directPrinting && !canUsePrintBridge) {
+            await triggerBrowserPrint();
+            return;
+        }
+
+        setIsPrintingSummary(true);
+        setLastSummary(summaryData);
+
+        try {
+            const results: boolean[] = [];
+            const counterPrinters = getPrintersByRole('counter');
+            for (const printer of counterPrinters) {
+                const printData = ReceiptGenerator.generateSalesSummary(summaryData, settings, branding, {
+                    width: printer.width,
+                    receiptSettings
+                });
+                results.push(await printingService.printRaw(printData, printer as any));
+            }
+
+            const failedCount = results.filter(r => !r).length;
+            if (failedCount > 0 || results.length === 0) {
+                console.warn('Some direct summary printers failed or none found, falling back to browser print');
+                await triggerBrowserPrint();
+            } else {
+                setIsPrintingSummary(false);
+                setLastSummary(null);
+            }
+        } catch (error) {
+            console.error('Direct summary printing error, falling back to browser print:', error);
+            await triggerBrowserPrint();
+        }
+    };
+
 
     return {
         isPrinting,
         lastOrder,
         activePrintType,
-        printOrder
+        printOrder,
+        isPrintingSummary,
+        lastSummary,
+        printSalesSummary
     };
 };
 

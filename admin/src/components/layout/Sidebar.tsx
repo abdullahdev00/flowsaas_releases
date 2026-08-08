@@ -1,13 +1,15 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useConfig } from '../../context/ConfigContext';
+import { usePlan } from '../../context/PlanContext';
 import { usePWAStore } from '../../store/usePWAStore';
 import {
     LayoutDashboard, ScrollText, ChefHat, Truck, MonitorSmartphone, Armchair,
     UtensilsCrossed, Package2, Wallet, Tag, Ticket, Users,
-    UserCog, LineChart, Settings, Tv, Database, ShieldCheck,
-    X, Download, ChevronRight, BookUser, Receipt, Landmark, Building2, Terminal
+    UserCog, LineChart, Settings, Tv, ShieldCheck,
+    X, Download, ChevronRight, BookUser, Receipt, Landmark, Building2, Terminal, Barcode
 } from 'lucide-react';
+import { getSidebarOverrides } from '../../config/sidebarConfig';
 
 
 interface SidebarProps {
@@ -22,6 +24,7 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
     const { role, permissions, isDeveloper } = useAuth();
     const { features } = useConfig();
+    const { plan } = usePlan();
     const { deferredPrompt, isInstallable, clearPrompt } = usePWAStore();
 
     const handleInstallClick = async () => {
@@ -40,7 +43,8 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         { id: 'kitchen', label: 'Kitchen', path: '/kitchen', icon: <ChefHat size={24} /> },
         { id: 'dispatch', label: 'Dispatch', path: '/dispatch', icon: <Truck size={24} /> },
         { id: 'tables', label: 'Tables', path: '/tables', icon: <Armchair size={24} /> },
-        { id: 'menu', label: 'Menu Management', path: '/menu-managment', icon: <UtensilsCrossed size={24} /> },
+        { id: 'menu', label: 'Menu Management', path: '/menu-managment', icon: <UtensilsCrossed size={24} />, permission: 'menu-managment' },
+        { id: 'barcode-printer', label: 'Barcode Printer', path: '/barcode-printer', icon: <Barcode size={24} />, feature: 'barcodePrinting', permission: 'barcode-printer' },
         { id: 'deals', label: 'Deals', path: '/deals', icon: <Tag size={24} /> },
         { id: 'coupons', label: 'Coupons', path: '/coupons', icon: <Ticket size={24} /> },
         { id: 'inventory', label: 'Inventory', path: '/inventory', icon: <Package2 size={24} /> },
@@ -53,25 +57,33 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
         { id: 'display-settings', label: 'TV Display', path: '/display-settings', icon: <Tv size={24} /> },
         { id: 'tax-management', label: 'Tax Compliance', path: '/tax-management', icon: <ShieldCheck size={24} /> },
          { id: 'settings', label: 'Settings', path: '/settings', icon: <Settings size={24} /> },
-         { id: 'delivery-partners', label: 'Delivery Partners', path: '/delivery-partners', icon: <Truck size={24} />, feature: 'marketplace', permission: 'settings' },
+         { id: 'delivery-partners', label: 'Delivery Partners', path: '/delivery-partners', icon: <Truck size={24} />, feature: 'marketplace', permission: 'delivery-partners' },
          { id: 'receipt-settings', label: 'Receipt Settings', path: '/receipt-settings', icon: <Receipt size={24} /> },
          { id: 'branches', label: 'Branches', path: '/branches', icon: <Building2 size={24} /> },
-        { id: 'health', label: 'DB Health', path: '/health', icon: <Database size={24} /> },
         { id: 'plan-activation', label: 'Plan Activation', path: '/plan-activation', icon: <Terminal size={24} />, developerOnly: true },
     ];
 
 
     const filteredNavItems = navItems.filter(item => {
-        const isSuperAdmin = role?.toLowerCase() === 'superadmin';
+        const requiredPermission = (item as any).permission || item.id;
         
-        // Check Feature Toggle First
+        // 1. Check Plan Permissions First (applies to everyone including superadmin, EXCEPT isDeveloper)
+        if (plan?.allowedPermissions && !isDeveloper) {
+            if (!plan.allowedPermissions.includes(requiredPermission)) {
+                return false;
+            }
+        }
+
+        // 2. Check Feature Toggle
         if ((item as any).feature && !features[(item as any).feature as keyof typeof features]) {
             return false;
         }
 
-        if ((item as any).developerOnly) return isDeveloper && isSuperAdmin;
+        if ((item as any).developerOnly) return isDeveloper;
+        
+        const isSuperAdmin = role?.toLowerCase() === 'superadmin';
         if (isSuperAdmin) return true;
-        const requiredPermission = (item as any).permission || item.id;
+        
         return permissions.includes(requiredPermission);
     });
 
@@ -104,36 +116,43 @@ export default function Sidebar({ isCollapsed, setIsCollapsed, isMobileOpen, set
 
             {/* Nav Items */}
             <nav className="flex-1 py-6 px-3 flex flex-col gap-2 overflow-y-auto no-scrollbar overflow-x-hidden">
-                {filteredNavItems.map((item) => {
-                    const isActive = location.pathname === item.path;
-                    return (
-                        <Link
-                            key={item.path}
-                            to={item.path}
-                            target={(item as any).isExternal ? "_blank" : undefined}
-                            rel={(item as any).isExternal ? "noopener noreferrer" : undefined}
-                            onClick={() => setIsMobileOpen(false)}
-                            className={`relative flex items-center gap-4 p-3 rounded-xl transition-all group overflow-hidden shrink-0 ${isActive
-                                ? 'bg-primary text-white shadow-lg shadow-primary/20'
-                                : 'text-text-muted hover:text-text-main hover:bg-surface-light'
-                                }`}
-                            title={!isExpanded ? item.label : ''}
-                        >
-                            <span className={`text-2xl transition-colors ${isActive ? 'font-bold' : 'group-hover:text-primary'
-                                }`}>
-                                {item.icon}
-                            </span>
-                            {isExpanded && (
-                                <span className="font-bold text-sm tracking-wide whitespace-nowrap transition-opacity duration-300">
-                                    {item.label}
+                {(() => {
+                    const overrides = getSidebarOverrides(plan?.businessType, features?.scanCentricMode);
+                    return filteredNavItems.map((item) => {
+                        const isActive = location.pathname === item.path;
+                        const override = overrides[item.id];
+                        const label = override?.label || item.label;
+                        const icon = override?.icon || item.icon;
+                        
+                        return (
+                            <Link
+                                key={item.path}
+                                to={item.path}
+                                target={(item as any).isExternal ? "_blank" : undefined}
+                                rel={(item as any).isExternal ? "noopener noreferrer" : undefined}
+                                onClick={() => setIsMobileOpen(false)}
+                                className={`relative flex items-center gap-4 p-3 rounded-xl transition-all group overflow-hidden shrink-0 ${isActive
+                                    ? 'bg-primary text-white shadow-lg shadow-primary/20'
+                                    : 'text-text-muted hover:text-text-main hover:bg-surface-light'
+                                    }`}
+                                title={!isExpanded ? label : ''}
+                            >
+                                <span className={`text-2xl transition-colors ${isActive ? 'font-bold' : 'group-hover:text-primary'
+                                    }`}>
+                                    {icon}
                                 </span>
-                            )}
-                            {isActive && !isExpanded && (
-                                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-white rounded-r-full"></div>
-                            )}
-                        </Link>
-                    );
-                })}
+                                {isExpanded && (
+                                    <span className="font-bold text-sm tracking-wide whitespace-nowrap transition-opacity duration-300">
+                                        {label}
+                                    </span>
+                                )}
+                                {isActive && !isExpanded && (
+                                    <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-white rounded-r-full"></div>
+                                )}
+                            </Link>
+                        );
+                    });
+                })()}
             </nav>
 
             {/* PWA Install Button */}

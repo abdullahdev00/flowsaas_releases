@@ -56,7 +56,7 @@ let cachedFilter: TimeFilter = 'all';
 export default function StaffCashReconciliation({ staffList, loading, onRefresh }: StaffCashReconciliationProps) {
     const { user: currentUser, role: currentRole, name: currentName, businessId, isFirebaseLegacy } = useAuth();
     const { branding } = useConfig();
-    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
+    const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
     const [settlements, setSettlements] = useState<any[]>(cachedSettlements || []);
     const [isSettling, setIsSettling] = useState<string | null>(null);
     const [partialAmounts, setPartialAmounts] = useState<Record<string, string>>({});
@@ -91,6 +91,53 @@ export default function StaffCashReconciliation({ staffList, loading, onRefresh 
     useEffect(() => {
         // Only fetch if not cached or filter changed
         if (cachedSettlements && filter === cachedFilter) return;
+
+        if (isSqliteLocalEnabled) {
+            const fetchSqliteSettlements = async () => {
+                try {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+                    
+                    const rows = await sqliteService.query('SELECT data FROM cashsettlements');
+                    let list = rows.map(r => JSON.parse(r.data));
+                    
+                    if (filter !== 'all') {
+                        const now = new Date();
+                        let start: Date, end: Date;
+                        if (filter === 'today') {
+                            start = startOfDay(now);
+                            end = endOfDay(now);
+                        } else if (filter === 'yesterday') {
+                            const yesterday = subDays(now, 1);
+                            start = startOfDay(yesterday);
+                            end = endOfDay(yesterday);
+                        } else if (filter === 'week') {
+                            start = startOfDay(subDays(now, 7));
+                            end = endOfDay(now);
+                        }
+                        
+                        list = list.filter(s => {
+                            const sDate = new Date(s.settledAt);
+                            return sDate >= start && sDate <= end;
+                        });
+                    }
+                    
+                    list.sort((a, b) => new Date(b.settledAt).getTime() - new Date(a.settledAt).getTime());
+                    
+                    const paginated = list.slice(0, 10);
+                    setSettlements(paginated);
+                    cachedSettlements = paginated;
+                    const last = paginated.length > 0 ? paginated[paginated.length - 1] : null;
+                    setLastDoc(last);
+                    cachedFilter = filter;
+                    setHasMore(list.length > 10);
+                } catch (err) {
+                    console.error("SQLite settlements fetch error:", err);
+                }
+            };
+            fetchSqliteSettlements();
+            return;
+        }
 
         if (isMongoLocalEnabled) {
             const fetchLocalSettlements = async () => {
@@ -164,11 +211,60 @@ export default function StaffCashReconciliation({ staffList, loading, onRefresh 
             setHasMore(snapshot.docs.length === 10);
         });
         return () => unsubscribe();
-    }, [filter, isMongoLocalEnabled, businessId, localServerUrl, isFirebaseLegacy]);
+    }, [filter, isMongoLocalEnabled, businessId, localServerUrl, isFirebaseLegacy, isSqliteLocalEnabled]);
 
     const handleLoadMore = async () => {
         if (!lastDoc || isFetchingMore) return;
         setIsFetchingMore(true);
+
+        if (isSqliteLocalEnabled) {
+            try {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+                
+                const rows = await sqliteService.query('SELECT data FROM cashsettlements');
+                let list = rows.map(r => JSON.parse(r.data));
+                
+                if (filter !== 'all') {
+                    const now = new Date();
+                    let start: Date, end: Date;
+                    if (filter === 'today') {
+                        start = startOfDay(now);
+                        end = endOfDay(now);
+                    } else if (filter === 'yesterday') {
+                        const yesterday = subDays(now, 1);
+                        start = startOfDay(yesterday);
+                        end = endOfDay(yesterday);
+                    } else if (filter === 'week') {
+                        start = startOfDay(subDays(now, 7));
+                        end = endOfDay(now);
+                    }
+                    
+                    list = list.filter(s => {
+                        const sDate = new Date(s.settledAt);
+                        return sDate >= start && sDate <= end;
+                    });
+                }
+                
+                list.sort((a, b) => new Date(b.settledAt).getTime() - new Date(a.settledAt).getTime());
+                
+                const lastIndex = list.findIndex(s => s.id === lastDoc.id);
+                if (lastIndex !== -1) {
+                    const nextList = list.slice(lastIndex + 1, lastIndex + 11);
+                    const newList = [...settlements, ...nextList];
+                    setSettlements(newList);
+                    cachedSettlements = newList;
+                    const last = nextList.length > 0 ? nextList[nextList.length - 1] : null;
+                    setLastDoc(last);
+                    setHasMore(list.length > lastIndex + 11);
+                }
+            } catch (error) {
+                console.error("SQLite load more error:", error);
+            } finally {
+                setIsFetchingMore(false);
+            }
+            return;
+        }
 
         if (isMongoLocalEnabled) {
             try {
@@ -259,7 +355,19 @@ export default function StaffCashReconciliation({ staffList, loading, onRefresh 
         if (!confirmModal.logId) return;
         setIsFetchingMore(true);
         try {
-            if (isMongoLocalEnabled) {
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+                await sqliteService.run('DELETE FROM cashsettlements WHERE id = ?', [confirmModal.logId]);
+                
+                if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                    try {
+                        await deleteDoc(doc(db, 'cash_settlements', confirmModal.logId));
+                    } catch (fbErr) {
+                        console.error('[Settlement Delete Sync] Firestore delete failed:', fbErr);
+                    }
+                }
+            } else if (isMongoLocalEnabled) {
                 const res = await fetch(`${localServerUrl}/api/cash_settlements/${confirmModal.logId}`, {
                     method: 'DELETE'
                 });
@@ -289,7 +397,26 @@ export default function StaffCashReconciliation({ staffList, loading, onRefresh 
     const performClear = async () => {
         setIsClearingHistory(true);
         try {
-            if (isMongoLocalEnabled) {
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+                await sqliteService.run('DELETE FROM cashsettlements');
+                
+                if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                    try {
+                        const baseConstraints: any[] = [];
+                        if (businessId) baseConstraints.push(where('businessId', '==', businessId));
+                        
+                        const q = query(collection(db, 'cash_settlements'), ...baseConstraints, limit(500));
+                        const snapshot = await getDocs(q);
+                        const batch = writeBatch(db);
+                        snapshot.docs.forEach((doc) => batch.delete(doc.ref));
+                        await batch.commit();
+                    } catch (fbErr) {
+                        console.error('[Settlement Clear Sync] Firestore clear failed:', fbErr);
+                    }
+                }
+            } else if (isMongoLocalEnabled) {
                 const res = await fetch(`${localServerUrl}/api/cash_settlements`, {
                     method: 'DELETE'
                 });
@@ -341,7 +468,172 @@ export default function StaffCashReconciliation({ staffList, loading, onRefresh 
         setConfirmModal(prev => ({ ...prev, isOpen: false }));
 
         try {
-            if (isMongoLocalEnabled) {
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+
+                const settlementId = `settle_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                const settlementData = {
+                    id: settlementId,
+                    staffId: staff.id,
+                    staffName: staff.displayName || staff.email || 'Unnamed Staff',
+                    staffEmail: staff.email,
+                    amount: amount,
+                    settledAt: new Date().toISOString(),
+                    settledBy: {
+                        uid: currentUser?.uid,
+                        name: (currentName === 'Admin' && currentRole === 'superadmin') ? 'Super Admin' : (currentName || 'Admin')
+                    },
+                    status: 'completed',
+                    ...(businessId ? { businessId } : {})
+                };
+
+                await sqliteService.transaction(async (dbInstance) => {
+                    // 1. Fetch current staff wallet balance
+                    const staffRes = await dbInstance.query('SELECT data FROM admins WHERE id = ?', [staff.id]);
+                    const staffRows = staffRes.values || [];
+                    if (staffRows.length === 0) throw new Error("Staff member not found locally");
+                    const currentStaffData = JSON.parse(staffRows[0].data);
+                    
+                    const currentBalance = currentStaffData.walletBalance || 0;
+                    const finalDecrement = Math.min(amount, currentBalance);
+                    currentStaffData.walletBalance = currentBalance - finalDecrement;
+                    currentStaffData.lastSettledAt = new Date().toISOString();
+
+                    const initialSyncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+
+                    // Update staff record
+                    await dbInstance.run(
+                        'UPDATE admins SET data = ?, updatedAt = ? WHERE id = ?',
+                        [JSON.stringify(currentStaffData), new Date().toISOString(), staff.id]
+                    );
+
+                    // 2. Add settlement record
+                    await dbInstance.run(
+                        'INSERT INTO cashsettlements (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                        [settlementId, JSON.stringify(settlementData), new Date().toISOString(), initialSyncStatus]
+                    );
+
+                    // 3. Add wallet log for staff
+                    const walletLogStaffId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                    const walletLogStaffData = {
+                        id: walletLogStaffId,
+                        staffId: staff.id,
+                        type: 'settlement',
+                        amount: -finalDecrement,
+                        settlementId: settlementId,
+                        timestamp: new Date().toISOString(),
+                        note: `Handed over cash to ${currentName || 'Admin'}`,
+                        performedBy: { uid: currentUser?.uid, name: currentName || 'Admin' },
+                        ...(businessId ? { businessId } : {})
+                    };
+                    await dbInstance.run(
+                        'INSERT INTO walletlogs (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                        [walletLogStaffId, JSON.stringify(walletLogStaffData), new Date().toISOString(), initialSyncStatus]
+                    );
+
+                    // 4. Add wallet log for collector (if not superadmin)
+                    if (currentUser?.email && currentRole !== 'superadmin') {
+                        const adminEmail = currentUser.email.toLowerCase();
+                        const adminRes = await dbInstance.query('SELECT data FROM admins WHERE id = ?', [adminEmail]);
+                        const adminRows = adminRes.values || [];
+                        if (adminRows.length > 0) {
+                            const adminData = JSON.parse(adminRows[0].data);
+                            const adminBalance = adminData.walletBalance || 0;
+                            adminData.walletBalance = adminBalance + finalDecrement;
+                            
+                            await dbInstance.run(
+                                'UPDATE admins SET data = ?, updatedAt = ? WHERE id = ?',
+                                [JSON.stringify(adminData), new Date().toISOString(), adminEmail]
+                            );
+
+                            const walletLogCollectorId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                            const walletLogCollectorData = {
+                                id: walletLogCollectorId,
+                                staffId: adminEmail,
+                                type: 'collection',
+                                amount: finalDecrement,
+                                settlementId: settlementId,
+                                timestamp: new Date().toISOString(),
+                                note: `Collected cash from ${staff.displayName || staff.email}`,
+                                performedBy: { uid: currentUser?.uid, name: currentName || 'Admin' },
+                                ...(businessId ? { businessId } : {})
+                            };
+                            await dbInstance.run(
+                                'INSERT INTO walletlogs (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                                [walletLogCollectorId, JSON.stringify(walletLogCollectorData), new Date().toISOString(), initialSyncStatus]
+                            );
+                        }
+                    }
+                });
+
+                // Sync directly to Firestore if online
+                if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                    try {
+                        const { doc, writeBatch, Timestamp } = await import('firebase/firestore');
+                        const batch = writeBatch(db);
+
+                        // Upload settlement
+                        const fbSettleData: any = { ...settlementData };
+                        fbSettleData.settledAt = Timestamp.now();
+                        batch.set(doc(db, 'cash_settlements', settlementId), fbSettleData);
+
+                        // Upload staff updates
+                        const finalDecrement = Math.min(amount, staff.walletBalance || 0);
+                        const staffRef = doc(db, 'admins', staff.id);
+                        batch.update(staffRef, {
+                            walletBalance: increment(-finalDecrement),
+                            lastSettledAt: serverTimestamp()
+                        });
+
+                        // Upload staff wallet log
+                        const walletLogStaffId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                        batch.set(doc(db, 'wallet_logs', walletLogStaffId), {
+                            staffId: staff.id,
+                            type: 'settlement',
+                            amount: -finalDecrement,
+                            settlementId: settlementId,
+                            timestamp: serverTimestamp(),
+                            note: `Handed over cash to ${currentName || 'Admin'}`,
+                            performedBy: { uid: currentUser?.uid, name: currentName || 'Admin' },
+                            ...(businessId ? { businessId } : {})
+                        });
+
+                        // Upload collector updates
+                        if (currentUser?.email && currentRole !== 'superadmin') {
+                            const adminEmail = currentUser.email.toLowerCase();
+                            batch.update(doc(db, 'admins', adminEmail), {
+                                walletBalance: increment(finalDecrement)
+                            });
+
+                            const walletLogCollectorId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                            batch.set(doc(db, 'wallet_logs', walletLogCollectorId), {
+                                staffId: adminEmail,
+                                type: 'collection',
+                                amount: finalDecrement,
+                                settlementId: settlementId,
+                                timestamp: serverTimestamp(),
+                                note: `Collected cash from ${staff.displayName || staff.email}`,
+                                performedBy: { uid: currentUser?.uid, name: currentName || 'Admin' },
+                                ...(businessId ? { businessId } : {})
+                            });
+                        }
+
+                        await batch.commit();
+
+                        const syncDate = new Date().toISOString();
+                        await sqliteService.run('UPDATE cashsettlements SET syncStatus = ?, updatedAt = ? WHERE id = ?', ['synced', syncDate, settlementId]);
+                        await sqliteService.run('UPDATE walletlogs SET syncStatus = ?, updatedAt = ? WHERE syncStatus = ?', ['synced', syncDate, 'pending']);
+                    } catch (fbErr) {
+                        console.error('[Settlement SQLite Cloud Sync failed]', fbErr);
+                    }
+                }
+
+                // Update UI state immediately
+                setSettlements(prev => [settlementData, ...prev].slice(0, 10));
+
+                if (onRefresh) onRefresh();
+            } else if (isMongoLocalEnabled) {
                 const payload = {
                     staffId: staff.id,
                     staffName: staff.displayName || staff.email || 'Unnamed Staff',

@@ -1,7 +1,7 @@
 import { useState, type FC } from 'react';
 import type { MenuItem, Variant, Flavor } from '../../../types/menu';
-import { useCartStore } from '../../../store/useCartStore';
-import { X, Check } from 'lucide-react';
+import { useCartStore, getCartItemId } from '../../../store/useCartStore';
+import { X, Check, Plus, Minus } from 'lucide-react';
 
 interface VariantSelectionModalProps {
     item: MenuItem;
@@ -11,6 +11,8 @@ interface VariantSelectionModalProps {
 
 const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, onSelect }) => {
     const cart = useCartStore(state => state.items);
+    const updateQuantity = useCartStore(state => state.updateQuantity);
+
     const [selectedVariant, setSelectedVariant] = useState<Variant | undefined>(
         item.variants && item.variants.length > 0 ? item.variants.find(v => v.isAvailable) : undefined
     );
@@ -19,77 +21,110 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
     );
 
     const getVariantCount = (variantId: string) => {
-        const cartItem = cart.find(i => i.id === item.id && i.selectedVariant?.id === variantId);
-        return cartItem?.quantity || 0;
+        return cart
+            .filter(i => i.id === item.id && i.selectedVariant?.id === variantId)
+            .reduce((sum, i) => sum + i.quantity, 0);
     };
 
     const getFlavorCount = (flavorId: string) => {
-        const cartItem = cart.find(i => i.id === item.id && i.selectedFlavor?.id === flavorId);
-        return cartItem?.quantity || 0;
+        return cart
+            .filter(i => i.id === item.id && i.selectedFlavor?.id === flavorId)
+            .reduce((sum, i) => sum + i.quantity, 0);
     };
 
-    const handleConfirm = () => {
-        if (item.variants && item.variants.length > 0 && !selectedVariant) return;
-        if (item.flavors && item.flavors.length > 0 && !selectedFlavor) return;
-        onSelect(selectedVariant, selectedFlavor);
+    const getTotalCount = () => {
+        return cart
+            .filter(i => i.id === item.id)
+            .reduce((sum, i) => sum + i.quantity, 0);
     };
+
+    const handleVariantClick = (variant: Variant) => {
+        if (!variant.isAvailable) return;
+        setSelectedVariant(variant);
+        onSelect(variant, selectedFlavor);
+    };
+
+    const handleFlavorClick = (flavor: Flavor) => {
+        if (!flavor.isAvailable) return;
+        setSelectedFlavor(flavor);
+    };
+
+    const handleDecrementVariant = (variantId: string, e: React.MouseEvent) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const cartItem = cart.find(i => i.id === item.id && i.selectedVariant?.id === variantId);
+        if (cartItem) {
+            const cartItemId = getCartItemId(cartItem, cartItem.selectedVariant, cartItem.selectedFlavor, cartItem.selectedSelections);
+            updateQuantity(cartItemId, cartItem.quantity - 1);
+        }
+    };
+
+    const totalInCart = getTotalCount();
 
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/60 backdrop-blur-md" onClick={onClose}></div>
-            <div className="relative bg-surface border border-white/10 w-full max-w-sm rounded-[2.5rem] overflow-hidden shadow-2xl flex flex-col animate-in zoom-in-95 fade-in duration-300">
-                <div className="p-8 border-b border-white/5 flex justify-between items-center bg-surface">
+            <div className="absolute inset-0 bg-black/30 backdrop-blur-sm transition-opacity" onClick={onClose}></div>
+            <div className="relative bg-surface border border-main/10 w-full max-w-sm rounded-[2rem] overflow-hidden shadow-2xl flex flex-col animate-in zoom-in-95 fade-in duration-300">
+                <div className="px-6 py-4 border-b border-main/10 flex justify-between items-center bg-surface">
                     <div>
-                        <h2 className="text-xl font-bold text-main tracking-tight italic uppercase">Select Options</h2>
-                        <p className="text-[10px] text-primary font-black uppercase tracking-widest mt-1 opacity-70">{item.title}</p>
+                        <h2 className="text-base font-black text-main tracking-tight italic uppercase">Select Options</h2>
+                        <p className="text-[10px] text-primary font-bold uppercase tracking-widest mt-0.5 opacity-80">{item.title}</p>
                     </div>
-                    <button onClick={onClose} className="size-10 rounded-full hover:bg-white/5 flex items-center justify-center text-muted transition-colors cursor-pointer border border-white/5">
-                        <X size={18} />
+                    <button onClick={onClose} className="size-8 rounded-full hover:bg-surface-light flex items-center justify-center text-muted transition-colors cursor-pointer border border-main/10">
+                        <X size={16} />
                     </button>
                 </div>
 
-                <div className="p-6 space-y-6 max-h-[60vh] overflow-y-auto custom-scrollbar">
+                <div className="p-5 space-y-5 max-h-[60vh] overflow-y-auto custom-scrollbar">
                     {/* Variants Section */}
                     {item.variants && item.variants.length > 0 && (
-                        <div className="space-y-3">
-                            <h3 className="text-[10px] font-black text-white/50 uppercase tracking-widest ml-1 italic">Choose Size / Variant</h3>
+                        <div className="space-y-2.5">
+                            <h3 className="text-[10px] font-black text-muted uppercase tracking-widest ml-1 italic">Choose Size / Variant</h3>
                             <div className="grid grid-cols-1 gap-2">
                                 {item.variants.map((variant) => {
                                     const count = getVariantCount(variant.id);
                                     const isSelected = selectedVariant?.id === variant.id;
                                     return (
-                                        <button
+                                        <div
                                             key={variant.id}
-                                            disabled={!variant.isAvailable}
-                                            onClick={(e) => {
-                                                e.preventDefault();
-                                                setSelectedVariant(variant);
-                                            }}
-                                            className={`w-full relative flex items-center justify-between p-4 rounded-2xl transition-all duration-300 group overflow-hidden ${!variant.isAvailable
-                                                ? 'bg-dark/5 border border-white/5 opacity-40 cursor-not-allowed'
+                                            onClick={() => handleVariantClick(variant)}
+                                            className={`w-full relative flex items-center justify-between p-3.5 rounded-xl transition-all duration-300 group overflow-hidden ${!variant.isAvailable
+                                                ? 'bg-surface-light/50 border border-main/5 opacity-40 cursor-not-allowed'
                                                 : isSelected 
-                                                    ? 'bg-primary/10 border-primary cursor-pointer'
-                                                    : 'bg-darker border border-white/5 hover:border-primary/50 hover:bg-primary/5 cursor-pointer'
+                                                    ? 'bg-primary/10 border-primary cursor-pointer shadow-sm'
+                                                    : 'bg-surface-light border border-main/10 hover:border-primary/50 hover:bg-primary/5 cursor-pointer'
                                                 }`}
                                         >
                                             {count > 0 && (
-                                                <div className="absolute top-0 right-0 bg-primary text-black text-[9px] font-black px-3 py-1 rounded-bl-xl shadow-lg animate-in zoom-in duration-300">
-                                                    {count} IN CART
+                                                <div className="absolute top-0 right-0 bg-primary text-black text-[9px] font-black px-2.5 py-0.5 rounded-bl-lg shadow-md animate-in zoom-in duration-300 flex items-center gap-1">
+                                                    <span>{count} IN CART</span>
                                                 </div>
                                             )}
                                             <div className="flex flex-col items-start pr-8">
-                                                <span className={`font-bold uppercase tracking-widest text-[11px] italic transition-colors ${!variant.isAvailable ? 'text-muted' : isSelected ? 'text-primary' : 'text-main group-hover:text-primary'}`}>{variant.label}</span>
-                                                {!variant.isAvailable && <span className="text-[8px] font-black text-red-500 uppercase mt-1 tracking-tighter italic">Temporarily Out</span>}
-                                            </div>
-                                            <div className="flex items-center gap-3">
-                                                <span className={`font-mono font-bold text-sm ${variant.isAvailable ? 'text-primary' : 'text-muted'}`}>{variant.price.toFixed(0)}</span>
-                                                {isSelected && (
-                                                    <div className="size-5 shrink-0 rounded-full bg-primary flex items-center justify-center text-black">
-                                                        <Check size={12} strokeWidth={4} />
-                                                    </div>
+                                                <span className={`font-bold uppercase tracking-widest text-[11px] italic transition-colors ${!variant.isAvailable ? 'text-muted' : isSelected ? 'text-primary font-black' : 'text-main group-hover:text-primary'}`}>{variant.label}</span>
+                                                {!variant.isAvailable ? (
+                                                    <span className="text-[8px] font-black text-danger uppercase mt-0.5 tracking-tighter italic">Temporarily Out</span>
+                                                ) : (
+                                                    <span className="text-[8px] font-bold text-muted/60 uppercase mt-0.5 tracking-tighter italic">Tap to add</span>
                                                 )}
                                             </div>
-                                        </button>
+                                            <div className="flex items-center gap-2">
+                                                {count > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => handleDecrementVariant(variant.id, e)}
+                                                        className="size-6 rounded-full bg-surface border border-main/20 text-main flex items-center justify-center hover:bg-danger hover:text-white hover:border-danger transition-all cursor-pointer z-10"
+                                                        title="Remove one"
+                                                    >
+                                                        <Minus size={10} strokeWidth={3} />
+                                                    </button>
+                                                )}
+                                                <span className={`font-mono font-bold text-xs ${variant.isAvailable ? 'text-primary' : 'text-muted'}`}>{variant.price.toFixed(0)}</span>
+                                                <div className={`size-6 rounded-full flex items-center justify-center transition-all ${count > 0 ? 'bg-primary text-black' : 'bg-surface-light border border-main/10 text-muted group-hover:bg-primary group-hover:text-black group-hover:border-primary'}`}>
+                                                    <Plus size={12} strokeWidth={3} />
+                                                </div>
+                                            </div>
+                                        </div>
                                     );
                                 })}
                             </div>
@@ -98,8 +133,8 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
 
                     {/* Flavors Section */}
                     {item.flavors && item.flavors.length > 0 && (
-                        <div className="space-y-3">
-                            <h3 className="text-[10px] font-black text-white/50 uppercase tracking-widest ml-1 italic">Choose Flavor</h3>
+                        <div className="space-y-2.5">
+                            <h3 className="text-[10px] font-black text-muted uppercase tracking-widest ml-1 italic">Choose Flavor</h3>
                             <div className="grid grid-cols-2 gap-2">
                                 {item.flavors.map((flavor) => {
                                     const count = getFlavorCount(flavor.id);
@@ -110,21 +145,21 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                                             disabled={!flavor.isAvailable}
                                             onClick={(e) => {
                                                 e.preventDefault();
-                                                setSelectedFlavor(flavor);
+                                                handleFlavorClick(flavor);
                                             }}
-                                            className={`relative flex items-center justify-between p-3 rounded-2xl transition-all duration-300 group overflow-hidden ${!flavor.isAvailable
-                                                ? 'bg-dark/5 border border-white/5 opacity-40 cursor-not-allowed'
+                                            className={`relative flex items-center justify-between p-3 rounded-xl transition-all duration-300 group overflow-hidden ${!flavor.isAvailable
+                                                ? 'bg-surface-light/50 border border-main/5 opacity-40 cursor-not-allowed'
                                                 : isSelected 
-                                                    ? 'bg-primary/10 border-primary cursor-pointer'
-                                                    : 'bg-darker border border-white/5 hover:border-primary/50 hover:bg-primary/5 cursor-pointer'
+                                                    ? 'bg-primary/10 border-primary cursor-pointer shadow-sm'
+                                                    : 'bg-surface-light border border-main/10 hover:border-primary/50 hover:bg-primary/5 cursor-pointer'
                                                 }`}
                                         >
                                             {count > 0 && (
-                                                <div className="absolute top-0 right-0 bg-primary text-black text-[8px] font-black px-2 py-0.5 rounded-bl-xl shadow-lg animate-in zoom-in duration-300">
+                                                <div className="absolute top-0 right-0 bg-primary text-black text-[8px] font-black px-2 py-0.5 rounded-bl-lg shadow-md animate-in zoom-in duration-300">
                                                     {count} IN CART
                                                 </div>
                                             )}
-                                            <span className={`font-bold uppercase tracking-widest text-[10px] italic transition-colors truncate text-left ${!flavor.isAvailable ? 'text-muted' : isSelected ? 'text-primary' : 'text-main group-hover:text-primary'}`}>{flavor.label}</span>
+                                            <span className={`font-bold uppercase tracking-widest text-[10px] italic transition-colors truncate text-left ${!flavor.isAvailable ? 'text-muted' : isSelected ? 'text-primary font-black' : 'text-main group-hover:text-primary'}`}>{flavor.label}</span>
                                             {isSelected && (
                                                 <div className="size-4 shrink-0 rounded-full bg-primary flex items-center justify-center text-black ml-2">
                                                     <Check size={10} strokeWidth={4} />
@@ -138,14 +173,14 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                     )}
                 </div>
 
-                <div className="p-6 bg-black/40 border-t border-white/5 flex flex-col gap-4">
+                <div className="p-5 bg-surface-light border-t border-main/10 flex flex-col gap-3">
                     <button
-                        onClick={handleConfirm}
-                        className="w-full h-12 rounded-full bg-primary text-black text-[11px] font-black uppercase tracking-[0.2em] shadow-lg shadow-primary/20 hover:bg-primary-light hover:scale-[1.02] transition-all cursor-pointer italic"
+                        onClick={onClose}
+                        className="w-full h-11 rounded-full bg-primary text-black text-[11px] font-black uppercase tracking-[0.2em] shadow-lg shadow-primary/20 hover:bg-primary-light hover:scale-[1.02] transition-all cursor-pointer italic flex items-center justify-center gap-2"
                     >
-                        Confirm Selection
+                        <Check size={16} strokeWidth={3} />
+                        {totalInCart > 0 ? `DONE (${totalInCart} IN CART)` : 'CLOSE'}
                     </button>
-                    <p className="text-[9px] text-muted font-black uppercase tracking-[0.2em] italic text-center">Crafted for your perfect taste</p>
                 </div>
             </div>
         </div>

@@ -292,13 +292,14 @@ export default function Menu() {
                                         image={item.imageUrl}
                                         isAvailable={item.isAvailable}
                                         variants={item.variants}
+                                        flavors={item.flavors}
                                         variant={layout}
-                                        onAdd={(variant) => {
+                                        onAdd={(variant, flavor) => {
                                             if (settings && !settings.isOpen) {
                                                 alert("Sorry, we are currently closed.");
                                                 return;
                                             }
-                                            addItem(item, 1, variant);
+                                            addItem(item, 1, variant, undefined, flavor);
                                         }}
                                     />
                                 ))}
@@ -313,15 +314,15 @@ export default function Menu() {
 
 function SectionHeader({ title }: { title: string }) {
     return (
-        <div className="flex items-center gap-4 mb-10 border-b border-white/5 pb-6 overflow-hidden">
+        <div className="flex items-center gap-4 mb-10 border-b border-dark/10 pb-6 overflow-hidden">
             <div className="flex flex-col">
                 <h2 className="text-2xl md:text-4xl font-black text-main tracking-tight uppercase italic shrink-0 whitespace-nowrap">{title}</h2>
                 <div className="flex items-center gap-2 mt-1">
                     <div className="h-0.5 w-8 bg-primary shadow-[0_0_8px_rgba(212,175,55,0.4)]" />
-                    <span className="text-[7px] font-black text-muted uppercase tracking-[0.3em] italic opacity-40">Hafiz Sons Signature</span>
+                    <span className="text-[7px] font-black text-muted uppercase tracking-[0.3em] italic opacity-60">Hafiz Sons Signature</span>
                 </div>
             </div>
-            <div className="flex-1 h-px bg-gradient-to-r from-primary/20 via-white/5 to-transparent"></div>
+            <div className="flex-1 h-px bg-gradient-to-r from-primary/20 via-dark/10 to-transparent"></div>
             <div className="size-1.5 rounded-full bg-primary/20 border border-primary/20 hidden md:block"></div>
         </div>
     );

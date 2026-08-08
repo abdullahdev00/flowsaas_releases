@@ -1,6 +1,7 @@
 import { Timestamp } from 'firebase/firestore';
-import { Phone, TrendingDown, TrendingUp, User, Edit2, Trash2, Globe, Store, PlusCircle, CreditCard } from 'lucide-react';
+import { Phone, TrendingDown, TrendingUp, User, Edit2, Trash2, Globe, Store, PlusCircle, CreditCard, Server } from 'lucide-react';
 import { useMenuStore } from '../../store/useMenuStore';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 interface Supplier {
     id: string;
@@ -25,6 +26,8 @@ interface SupplierCardProps {
 export default function SupplierCard({ supplier, onClick, onEdit, onDelete, onAddTransaction }: SupplierCardProps) {
     const isPayable = supplier.currentBalance > 0;
     const isAdvance = supplier.currentBalance < 0;
+    const { isMongoLocalEnabled } = useLocalServerStore();
+    const isSynced = (supplier as any).isSynced !== false && (supplier as any).sync !== false && (supplier as any).synced !== false;
 
     return (
         <div
@@ -59,8 +62,16 @@ export default function SupplierCard({ supplier, onClick, onEdit, onDelete, onAd
                         <User size={24} />
                     </div>
                     <div className="flex-1 min-w-0">
-                        <h3 className="font-black text-sm text-text-main uppercase tracking-tight leading-loose group-hover:text-primary transition-colors pr-16 truncate" title={supplier.name}>
-                            {supplier.name}
+                        <h3 className="font-black text-sm text-text-main uppercase tracking-tight leading-loose group-hover:text-primary transition-colors pr-16 truncate flex items-center gap-1.5" title={supplier.name}>
+                            <span>{supplier.name}</span>
+                            {isMongoLocalEnabled && (
+                                <span
+                                    title={isSynced ? 'Synced to Cloud' : 'Sync Pending'}
+                                    className={`shrink-0 ${isSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                >
+                                    <Server size={12} />
+                                </span>
+                            )}
                         </h3>
                         {supplier.category && (
                             <div className="flex items-center gap-2">

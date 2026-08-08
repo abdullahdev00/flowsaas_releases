@@ -9,8 +9,9 @@ import { useLocalServerStore } from '../store/useLocalServerStore';
 import CustomerDetailsModal from '../components/customers/CustomerDetailsModal';
 import CustomerEditModal from '../components/customers/CustomerEditModal';
 import CustomerAddModal from '../components/customers/CustomerAddModal';
-import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText, CloudDownload } from 'lucide-react';
+import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText, Server, Upload } from 'lucide-react';
 import LedgerSettlementModal from '../components/customers/LedgerSettlementModal';
+import DataImportModal from '../components/common/DataImportModal';
 import { generateCustomerListPDF } from '../services/pdf/customerListReport';
 
 const CUSTOMERS_CACHE_KEY = 'admin_customers_cache';
@@ -40,16 +41,29 @@ export default function Customers() {
     const [showStats, setShowStats] = useState(true);
     const [searchCache, setSearchCache] = useState<Record<string, any[]>>({});
     const [isAddingCustomer, setIsAddingCustomer] = useState(false);
-    const [isSyncing, setIsSyncing] = useState(false);
+    const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
     const [pageSize, setPageSize] = useState(() => {
         return Number(localStorage.getItem('admin_customers_page_size')) || 20;
     });
 
     const { searchQuery } = useSearch();
-    const { branding, settings: configSettings } = useConfig();
+    const { branding, settings: configSettings, features } = useConfig();
     const { activeBranchId } = useAuth();
-    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
+
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
     const restaurantName = configSettings?.restaurantName || branding.restaurantName || "Our Restaurant";
 
     // Smart IP resolution for Mongo mode
@@ -60,9 +74,62 @@ export default function Customers() {
         return isLocal ? '127.0.0.1' : mongoIp;
     };
 
+    const fetchSqliteUsers = async (size = pageSize) => {
+        if (searchQuery.trim()) return; // Don't overwrite search results
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+            const rows = await sqliteService.query('SELECT id, data FROM customers');
+            const allData = rows.map((r: any) => {
+                const parsed = JSON.parse(r.data);
+                return {
+                    ...parsed,
+                    id: parsed.id || r.id,
+                    createdAt: parsed.createdAt ? { seconds: Math.floor(new Date(parsed.createdAt).getTime() / 1000) } : null
+                };
+            });
+            // Sort by createdAt date descending
+            const sortedData = allData.sort((a: any, b: any) => {
+                const dateA = a.createdAt?.seconds || 0;
+                const dateB = b.createdAt?.seconds || 0;
+                return dateB - dateA;
+            });
+            
+            // Limit to size for active presentation
+            const sliced = sortedData.slice(0, size);
+            setUsers(sliced);
+            setHasMore(allData.length > size);
+            setLastDoc(null);
+            localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(sliced));
+            setLoading(false);
+        } catch (err) {
+            console.error('SQLite customer fetch error:', err);
+            setLoading(false);
+        }
+    };
+
+    const fetchSqliteOrders = async () => {
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+            const rows = await sqliteService.query('SELECT id, data FROM orders');
+            const allOrders = rows.map((r: any) => ({ id: r.id, ...JSON.parse(r.data) }));
+            setOrders(allOrders);
+            localStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(allOrders));
+        } catch (err) {
+            console.error('SQLite orders fetch error:', err);
+        }
+    };
+
     const fetchInitialUsers = async (size = pageSize) => {
         setLoading(true);
         try {
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                await fetchSqliteUsers(size);
+                return;
+            }
+
             // --- MONGO MODE ---
             if (isMongoLocalEnabled) {
                 const ip = getTargetIp();
@@ -108,30 +175,46 @@ export default function Customers() {
     };
 
     useEffect(() => {
-        const qConstraints: any[] = [
-            orderBy('createdAt', 'desc'),
-            limit(500)
-        ];
-        if (activeBranchId && activeBranchId !== 'all') {
-            qConstraints.push(where('branchId', '==', activeBranchId));
+        let unsubscribeOrders = () => {};
+        if (!isSqliteLocalEnabled) {
+            const qConstraints: any[] = [
+                orderBy('createdAt', 'desc'),
+                limit(500)
+            ];
+            if (activeBranchId && activeBranchId !== 'all') {
+                qConstraints.push(where('branchId', '==', activeBranchId));
+            }
+
+            const ordersQuery = query(
+                collection(db, 'orders'),
+                ...qConstraints
+            );
+            unsubscribeOrders = onSnapshot(ordersQuery, (snapshot) => {
+                const orderData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                setOrders(orderData);
+                localStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(orderData));
+            });
         }
 
-        const ordersQuery = query(
-            collection(db, 'orders'),
-            ...qConstraints
-        );
-        const unsubscribeOrders = onSnapshot(ordersQuery, (snapshot) => {
-            const orderData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setOrders(orderData);
-            localStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(orderData));
-        });
+        // --- SQLITE MODE ---
+        if (isSqliteLocalEnabled) {
+            fetchSqliteUsers();
+            fetchSqliteOrders();
+            const interval = setInterval(() => {
+                fetchSqliteUsers();
+                fetchSqliteOrders();
+            }, 5000);
+            return () => {
+                clearInterval(interval);
+            };
+        }
 
         fetchInitialUsers();
 
         return () => {
             unsubscribeOrders();
         };
-    }, [activeBranchId]);
+    }, [activeBranchId, isSqliteLocalEnabled, pageSize]);
 
     useEffect(() => {
         const queryStr = searchQuery.trim();
@@ -149,6 +232,28 @@ export default function Customers() {
 
             setIsSearching(true);
             try {
+                // --- SQLITE MODE SEARCH ---
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const wild = `%${queryStr}%`;
+                    const rows = await sqliteService.query(
+                        "SELECT id, data FROM customers WHERE id LIKE ? OR data LIKE ? LIMIT 50",
+                        [wild, wild]
+                    );
+                    const results = rows.map((row: any) => {
+                        const parsed = JSON.parse(row.data);
+                        return {
+                            ...parsed,
+                            id: parsed.id || row.id,
+                            createdAt: parsed.createdAt ? { seconds: Math.floor(new Date(parsed.createdAt).getTime() / 1000) } : null
+                        };
+                    });
+                    setUsers(results);
+                    setSearchCache(prev => ({ ...prev, [queryStr]: results }));
+                    return;
+                }
+
                 // --- MONGO MODE SEARCH ---
                 if (isMongoLocalEnabled) {
                     const ip = getTargetIp();
@@ -226,9 +331,17 @@ export default function Customers() {
 
         const timer = setTimeout(executeSearch, 400);
         return () => clearTimeout(timer);
-    }, [searchQuery, isMongoLocalEnabled, mongoIp]);
+    }, [searchQuery, isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled]);
 
     const loadMore = async () => {
+        // --- SQLITE MODE ---
+        if (isSqliteLocalEnabled) {
+            const currentCount = users.length;
+            const newSize = currentCount + pageSize;
+            await fetchSqliteUsers(newSize);
+            return;
+        }
+
         // In Mongo mode, "load more" just loads a bigger batch
         if (isMongoLocalEnabled) {
             const ip = getTargetIp();
@@ -270,6 +383,31 @@ export default function Customers() {
         setConfirmLoadAll(false);
         setIsFetchingAll(true);
         try {
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+                const rows = await sqliteService.query('SELECT id, data FROM customers');
+                const allData = rows.map((r: any) => {
+                    const parsed = JSON.parse(r.data);
+                    return {
+                        ...parsed,
+                        id: parsed.id || r.id,
+                        createdAt: parsed.createdAt ? { seconds: Math.floor(new Date(parsed.createdAt).getTime() / 1000) } : null
+                    };
+                });
+                const sortedData = allData.sort((a: any, b: any) => {
+                    const dateA = a.createdAt?.seconds || 0;
+                    const dateB = b.createdAt?.seconds || 0;
+                    return dateB - dateA;
+                });
+                setUsers(sortedData);
+                setHasMore(false);
+                setLastDoc(null);
+                localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(sortedData.slice(0, 100)));
+                return;
+            }
+
             // --- MONGO MODE ---
             if (isMongoLocalEnabled) {
                 const ip = getTargetIp();
@@ -440,35 +578,6 @@ export default function Customers() {
         doc.save(`Customer_Directory_${new Date().toLocaleDateString().replace(/\//g, '-')}.pdf`);
     };
 
-    const handleSyncFromCloud = async () => {
-        if (!isMongoLocalEnabled) return;
-        if (!window.confirm("Are you sure you want to pull ALL customers from Firebase to the local MongoDB? This will overwrite local data for existing customers.")) return;
-        
-        setIsSyncing(true);
-        try {
-            const usersRef = collection(db, 'users');
-            const snapshot = await getDocs(query(usersRef));
-            const allUsers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            
-            const ip = getTargetIp();
-            const res = await fetch(`http://${ip}:3001/api/sync/customers`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ customers: allUsers })
-            });
-            
-            if (!res.ok) throw new Error('Sync failed');
-            const data = await res.json();
-            alert(`Successfully synced ${data.count} customers to MongoDB. (Upserted: ${data.upserted}, Modified: ${data.modified})`);
-            
-            fetchInitialUsers(pageSize);
-        } catch (err: any) {
-            console.error("Sync error:", err);
-            alert("Failed to sync: " + err.message);
-        } finally {
-            setIsSyncing(false);
-        }
-    };
 
     if (loading) {
         return (
@@ -513,14 +622,13 @@ export default function Customers() {
                         <FileDown className="w-4 h-4 text-green-500" />
                         CSV
                     </button>
-                    {isMongoLocalEnabled && (
+                    {features?.dataImport !== false && (
                         <button
-                            onClick={handleSyncFromCloud}
-                            disabled={isSyncing}
-                            className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-500 text-[10px] font-black uppercase tracking-widest hover:bg-blue-500/20 transition-all cursor-pointer shadow-lg disabled:opacity-50"
+                            onClick={() => setIsImportModalOpen(true)}
+                            className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-surface-light border border-primary/30 text-primary text-[10px] font-black uppercase tracking-widest hover:bg-primary/10 hover:border-primary transition-all cursor-pointer shadow-lg"
                         >
-                            {isSyncing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudDownload className="w-4 h-4" />}
-                            {isSyncing ? 'Syncing...' : 'Sync Local'}
+                            <Upload className="w-4 h-4" />
+                            Import Data
                         </button>
                     )}
                     <button
@@ -532,6 +640,13 @@ export default function Customers() {
                     </button>
                 </div>
             </div>
+
+            <DataImportModal
+                isOpen={isImportModalOpen}
+                onClose={() => setIsImportModalOpen(false)}
+                targetEntity="customers"
+                onImportSuccess={() => fetchInitialUsers()}
+            />
 
             {/* Hyper-Responsive Stats Grid */}
             {showStats && (
@@ -652,6 +767,7 @@ export default function Customers() {
                                     isLedgerEnabled={customer.isLedgerEnabled}
                                     status={customer.status}
                                     statusType={customer.statusType}
+                                    isSynced={customer.isSynced !== false && customer.sync !== false && customer.synced !== false}
                                     onView={() => setSelectedCustomer(customer)}
                                     onEdit={() => setEditingCustomer(customer)}
                                     onDelete={() => setConfirmDelete({ isOpen: true, id: customer.id, name: customer.displayName || 'Anonymous Customer' })}
@@ -704,7 +820,17 @@ export default function Customers() {
                                             )}
                                         </div>
                                         <div className="min-w-0">
-                                            <p className="text-text-main font-black text-sm uppercase truncate tracking-tight">{customer.displayName || 'Anonymous Customer'}</p>
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <p className="text-text-main font-black text-sm uppercase truncate tracking-tight">{customer.displayName || 'Anonymous Customer'}</p>
+                                                {isMongoLocalEnabled && (
+                                                    <span
+                                                        title={customer.isSynced !== false && customer.sync !== false && customer.synced !== false ? 'Synced to Cloud' : 'Sync Pending'}
+                                                        className={`shrink-0 ${customer.isSynced !== false && customer.sync !== false && customer.synced !== false ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                                    >
+                                                        <Server size={10} />
+                                                    </span>
+                                                )}
+                                            </div>
                                             <p className="text-text-muted text-[8px] font-black uppercase tracking-widest mt-1">Joined: {customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'N/A'}</p>
                                         </div>
                                     </div>
@@ -870,6 +996,25 @@ export default function Customers() {
                 onConfirm={async () => {
                     setIsDeleting(true);
                     try {
+                        // --- SQLITE MODE ---
+                        if (isSqliteLocalEnabled) {
+                            const { sqliteService } = await import('../services/sqliteService');
+                            await sqliteService.initialize();
+
+                            if (isSqliteCloudSyncEnabled && isOnline) {
+                                try {
+                                    await deleteDoc(doc(db, 'users', confirmDelete.id));
+                                } catch (fbErr) {
+                                    console.error('[Customer Delete Cloud Sync failed]', fbErr);
+                                }
+                            }
+
+                            await sqliteService.run('DELETE FROM customers WHERE id = ?', [confirmDelete.id]);
+                            setUsers(prev => prev.filter(u => u.id !== confirmDelete.id));
+                            setConfirmDelete({ isOpen: false, id: '', name: '' });
+                            return;
+                        }
+
                         // --- MONGO MODE ---
                         if (isMongoLocalEnabled) {
                             const ip = getTargetIp();
@@ -931,8 +1076,9 @@ function CustomerStatCard({ icon, iconSmall, label, value, trend, isPrimaryValue
 }
 
 function CustomerRow({
-    initials, image, name, joinDate, email, phone, orders, lastOrder, spent, ledgerBalance, isLedgerEnabled, status, statusType, onView, onEdit, onDelete, onSettle
+    initials, image, name, joinDate, email, phone, orders, lastOrder, spent, ledgerBalance, isLedgerEnabled, status, statusType, onView, onEdit, onDelete, onSettle, isSynced
 }: any) {
+    const { isMongoLocalEnabled } = useLocalServerStore();
     const statusClasses: any = {
         vip: 'bg-primary/10 text-primary border-primary/20',
         active: 'bg-green-500/10 text-green-500 border-green-500/20',
@@ -959,7 +1105,17 @@ function CustomerRow({
                         <div className="absolute inset-0 bg-primary/5 opacity-0 group-hover:opacity-100 transition-opacity"></div>
                     </div>
                     <div className="min-w-0">
-                        <p className="text-text-main font-black text-sm uppercase tracking-tight group-hover:text-primary transition-colors truncate">{name}</p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-text-main font-black text-sm uppercase tracking-tight group-hover:text-primary transition-colors truncate">{name}</p>
+                            {isMongoLocalEnabled && (
+                                <span
+                                    title={isSynced ? 'Synced to Cloud' : 'Sync Pending'}
+                                    className={`shrink-0 ${isSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                >
+                                    <Server size={10} />
+                                </span>
+                            )}
+                        </div>
                         <p className="text-text-body text-[9px] font-black uppercase tracking-widest mt-1">{joinDate}</p>
                     </div>
                 </div>

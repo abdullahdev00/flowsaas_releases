@@ -7,6 +7,9 @@ import { useNotificationStore } from '../../store/useNotificationStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { useMenuStore } from '../../store/useMenuStore';
 import { ReceiptGenerator } from '../../services/printing/ReceiptGenerator';
+import { VideoIconButton } from '../common/VideoIconButton';
+import { usePlan } from '../../context/PlanContext';
+
 
 interface PrinterConfigModalProps {
   isOpen: boolean;
@@ -14,6 +17,8 @@ interface PrinterConfigModalProps {
 }
 
 export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, onClose }) => {
+  const { plan } = usePlan();
+  const isRestaurant = !plan?.businessType || plan?.businessType.toLowerCase() === 'restaurant';
   const [isScanning, setIsScanning] = useState(false);
   const [ipAddress, setIpAddress] = useState('');
   const [printerName, setPrinterName] = useState('');
@@ -163,12 +168,16 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
               <p className="text-[9px] text-text-muted font-bold tracking-[0.1em] uppercase opacity-70">Printer Ecosystem Control</p>
             </div>
           </div>
-          <button 
-            onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center hover:bg-surface-light rounded-full transition-all active:scale-95 text-text-muted hover:text-text-main border border-transparent hover:border-border-subtle"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <VideoIconButton videoId="printer_setup_guide" size="sm" title="Printer Connection Tutorial Video" />
+            <button 
+              onClick={onClose}
+              className="w-8 h-8 flex items-center justify-center hover:bg-surface-light rounded-full transition-all active:scale-95 text-text-muted hover:text-text-main border border-transparent hover:border-border-subtle"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
         </div>
 
         {/* Navigation Tabs */}
@@ -286,7 +295,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
                         <div className="grid grid-cols-2 gap-2">
                           {[
                             { id: 'counter', label: 'Counter/Receipt' },
-                            { id: 'kitchen', label: 'Kitchen/KOT' }
+                            ...(isRestaurant ? [{ id: 'kitchen', label: 'Kitchen/KOT' }] : [])
                           ].map(role => (
                             <button
                               key={role.id}

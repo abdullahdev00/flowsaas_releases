@@ -26,7 +26,7 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
     const [isConfirmingClear, setIsConfirmingClear] = useState(false);
     const { user, role } = useAuth();
     const { branding, settings: siteSettings } = useConfig();
-    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
     
     const restaurantName = siteSettings?.restaurantName || branding.restaurantName || "Our Restaurant";
 
@@ -51,6 +51,44 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
     const fetchData = async () => {
         setFetchingData(true);
         try {
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+
+                // 1. Fetch orders from SQLite and filter locally
+                const orderRows = await sqliteService.query('SELECT id, data FROM orders');
+                const ordersList = orderRows.map((r: any) => ({ id: r.id, ...JSON.parse(r.data) }))
+                    .filter((o: any) =>
+                        (o.uid === customer.id || (customer.phoneNumber && o.contactInfo?.phoneNumber === customer.phoneNumber)) &&
+                        (o.paymentStatus === 'ledger' || o.paymentStatus === 'partial_ledger')
+                    );
+                setUnpaidOrders(ordersList);
+
+                // 2. Fetch ledger settlements from SQLite and filter locally
+                const settlementRows = await sqliteService.query('SELECT id, data FROM ledgersettlements');
+                const settlementsList = settlementRows.map((r: any) => {
+                    const parsed = JSON.parse(r.data);
+                    return {
+                        ...parsed,
+                        id: parsed.id || r.id,
+                        at: parsed.at ? {
+                            toDate: () => new Date(parsed.at),
+                            seconds: Math.floor(new Date(parsed.at).getTime() / 1000)
+                        } : null
+                    };
+                })
+                .filter((s: any) => s.customerId === customer.id)
+                .sort((a: any, b: any) => {
+                    const dateA = a.at ? a.at.seconds : 0;
+                    const dateB = b.at ? b.at.seconds : 0;
+                    return dateB - dateA;
+                });
+                setSettlements(settlementsList);
+                return;
+            }
+
+            // --- MONGO MODE ---
             if (isMongoLocalEnabled) {
                 const ip = getTargetIp();
                 const baseUrl = `http://${ip}:3001/api`;
@@ -141,6 +179,156 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
 
         setLoading(true);
         try {
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+
+                const now = new Date().toISOString();
+                const settlementId = `settle_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                const adminEmail = user?.email?.toLowerCase();
+
+                await sqliteService.transaction(async (dbInstance) => {
+                    // 1. Get current customer and update balance
+                    const customerRows = await dbInstance.query('SELECT data FROM customers WHERE id = ?', [customer.id]);
+                    const cRows = customerRows.values || [];
+                    if (cRows.length > 0) {
+                        const custData = JSON.parse(cRows[0].data);
+                        const currentBal = custData.ledgerBalance || 0;
+                        custData.ledgerBalance = currentBal - settleAmount;
+                        custData.updatedAt = now;
+
+                        await dbInstance.run(
+                            'INSERT INTO customers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [customer.id, JSON.stringify(custData), now, 'pending']
+                        );
+                    }
+
+                    // 2. Increment Admin Wallet if not superadmin and email is present
+                    if (adminEmail && role !== 'superadmin') {
+                        const adminRows = await dbInstance.query('SELECT data FROM admins WHERE id = ?', [adminEmail]);
+                        const aRows = adminRows.values || [];
+                        if (aRows.length > 0) {
+                            const adminData = JSON.parse(aRows[0].data);
+                            const currentWallet = adminData.walletBalance || 0;
+                            adminData.walletBalance = currentWallet + settleAmount;
+                            adminData.updatedAt = now;
+
+                            await dbInstance.run(
+                                'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [adminEmail, JSON.stringify(adminData), now, 'pending']
+                            );
+                        }
+                    }
+
+                    // 3. Update orders if provided
+                    if (orderIds && orderIds.length > 0) {
+                        for (const id of orderIds) {
+                            const orderRows = await dbInstance.query('SELECT data FROM orders WHERE id = ?', [id]);
+                            const oRows = orderRows.values || [];
+                            if (oRows.length > 0) {
+                                const oData = JSON.parse(oRows[0].data);
+                                oData.paymentStatus = 'paid';
+                                oData.updatedAt = now;
+
+                                await dbInstance.run(
+                                    'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                    [id, JSON.stringify(oData), now, 'pending']
+                                );
+                            }
+                        }
+                    }
+
+                    // 4. Save settlement transaction
+                    const settlementData = {
+                        id: settlementId,
+                        customerId: customer.id,
+                        customerName: customer.displayName,
+                        amount: settleAmount,
+                        orderIds: orderIds || [],
+                        settledBy: {
+                            uid: user?.uid,
+                            name: user?.displayName || adminEmail,
+                            email: adminEmail
+                        },
+                        at: now,
+                        type: orderIds ? 'order_settlement' : 'manual_settlement',
+                        status: 'completed'
+                    };
+
+                    await dbInstance.run(
+                        'INSERT INTO ledgersettlements (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                        [settlementId, JSON.stringify(settlementData), now, 'pending']
+                    );
+                });
+
+                // Cloud sync replication if online
+                if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                    try {
+                        const { doc, runTransaction, increment, Timestamp } = await import('firebase/firestore');
+                        const customerRef = doc(db, 'users', customer.id);
+                        const settlementRef = doc(collection(db, 'ledger_settlements'), settlementId);
+
+                        await runTransaction(db, async (fbTx) => {
+                            fbTx.update(customerRef, {
+                                ledgerBalance: increment(-settleAmount)
+                            });
+
+                            if (adminEmail && role !== 'superadmin') {
+                                const adminRef = doc(db, 'admins', adminEmail);
+                                fbTx.update(adminRef, {
+                                    walletBalance: increment(settleAmount)
+                                });
+                            }
+
+                            if (orderIds && orderIds.length > 0) {
+                                orderIds.forEach(id => {
+                                    const oRef = doc(db, 'orders', id);
+                                    fbTx.update(oRef, { paymentStatus: 'paid' });
+                                });
+                            }
+
+                            fbTx.set(settlementRef, {
+                                customerId: customer.id,
+                                customerName: customer.displayName,
+                                amount: settleAmount,
+                                orderIds: orderIds || [],
+                                settledBy: {
+                                    uid: user?.uid,
+                                    name: user?.displayName || adminEmail,
+                                    email: adminEmail
+                                },
+                                at: Timestamp.now(),
+                                type: orderIds ? 'order_settlement' : 'manual_settlement',
+                                status: 'completed'
+                            });
+                        });
+
+                        // Mark as synced locally
+                        await sqliteService.run('UPDATE ledgersettlements SET syncStatus = ? WHERE id = ?', ['synced', settlementId]);
+                        await sqliteService.run('UPDATE customers SET syncStatus = ? WHERE id = ?', ['synced', customer.id]);
+                        if (adminEmail && role !== 'superadmin') {
+                            await sqliteService.run('UPDATE admins SET syncStatus = ? WHERE id = ?', ['synced', adminEmail]);
+                        }
+                        if (orderIds && orderIds.length > 0) {
+                            for (const id of orderIds) {
+                                await sqliteService.run('UPDATE orders SET syncStatus = ? WHERE id = ?', ['synced', id]);
+                            }
+                        }
+                    } catch (fbErr) {
+                        console.error('[LedgerSettle SQLite Cloud Sync failed]', fbErr);
+                    }
+                }
+
+                setStatus('success');
+                setTimeout(() => {
+                    onSuccess(settleAmount);
+                    onClose();
+                }, 1500);
+                return;
+            }
+
+            // --- MONGO MODE ---
             if (isMongoLocalEnabled) {
                 const ip = getTargetIp();
                 const baseUrl = `http://${ip}:3001/api`;
@@ -242,6 +430,36 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
     const handleConfirmClear = async () => {
         setLoading(true);
         try {
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+
+                await sqliteService.transaction(async (dbInstance) => {
+                    for (const s of settlements) {
+                        await dbInstance.run('DELETE FROM ledgersettlements WHERE id = ?', [s.id]);
+                    }
+                });
+
+                if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                    try {
+                        const { doc, writeBatch } = await import('firebase/firestore');
+                        const batch = writeBatch(db);
+                        settlements.forEach(s => {
+                            batch.delete(doc(db, 'ledger_settlements', s.id));
+                        });
+                        await batch.commit();
+                    } catch (fbErr) {
+                        console.error('Cloud delete ledger settlements failed:', fbErr);
+                    }
+                }
+
+                setSettlements([]);
+                setIsConfirmingClear(false);
+                return;
+            }
+
+            // --- MONGO MODE ---
             if (isMongoLocalEnabled) {
                 const ip = getTargetIp();
                 const baseUrl = `http://${ip}:3001/api`;

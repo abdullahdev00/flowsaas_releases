@@ -1,18 +1,11 @@
-const nodeCrypto = require('crypto');
-if (typeof globalThis.crypto === 'undefined') {
-    globalThis.crypto = nodeCrypto.webcrypto || nodeCrypto;
-}
-const mongoose = require('mongoose');
-const express = require('express');
-const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
-const os = require('os');
+const Module = require('module');
 
 const isPkg = typeof process.pkg !== 'undefined';
 const rootDir = isPkg ? path.dirname(process.execPath) : __dirname;
-
 const logFile = path.join(rootDir, 'local-server-log.txt');
+
 function logToFile(msg) {
     const timestamp = new Date().toISOString();
     const formattedMsg = `[${timestamp}] ${msg}\n`;
@@ -23,12 +16,130 @@ function logToFile(msg) {
     }
 }
 
+// Global Exception Loggers
+process.on('uncaughtException', (err) => {
+    logToFile('FATAL UNCAUGHT EXCEPTION: ' + (err.stack || err.message || err));
+    process.exit(1);
+});
+process.on('unhandledRejection', (reason, promise) => {
+    logToFile('FATAL UNHANDLED REJECTION: ' + (reason?.stack || reason || ''));
+});
+
+// Interceptor for loading native sqlite3 bindings in pkg executable
+const originalRequire = Module.prototype.require;
+Module.prototype.require = function (id) {
+    if (id === 'bindings' && typeof process.pkg !== 'undefined') {
+        return function (bindingName) {
+            if (bindingName === 'node_sqlite3.node') {
+                const externalPath = path.join(rootDir, 'node_modules', 'sqlite3', 'build', 'Release', 'node_sqlite3.node');
+                return originalRequire.call(this, externalPath);
+            }
+            return originalRequire.call(this, id)(bindingName);
+        };
+    }
+    return originalRequire.apply(this, arguments);
+};
+
+const nodeCrypto = require('crypto');
+if (typeof globalThis.crypto === 'undefined') {
+    globalThis.crypto = nodeCrypto.webcrypto || nodeCrypto;
+}
+const mongoose = require('mongoose');
+
+// Load cached tunnel URL from file on startup if present to prevent empty tunnel state on boot
+const cachedTunnelFilePath = path.join(rootDir, 'tunnel-url.txt');
+if (fs.existsSync(cachedTunnelFilePath)) {
+  try {
+    const savedUrl = fs.readFileSync(cachedTunnelFilePath, 'utf8').trim();
+    if (savedUrl) {
+      global.activeTunnelUrl = savedUrl;
+      console.log(`🔗 [Startup] Restored cached tunnel URL from file: ${savedUrl}`);
+    }
+  } catch (e) {
+    console.warn('⚠️ [Startup] Could not read tunnel-url.txt:', e.message);
+  }
+}
+
+// --- Server-Sent Events (SSE) Client Storage & Broadcast ---
+const sseClients = new Set();
+
+function broadcastSyncNeeded() {
+    console.log(`[SSE] Broadcasting 'sync-needed' to ${sseClients.size} clients`);
+    const data = JSON.stringify({ type: 'sync-needed', timestamp: Date.now() });
+    for (const res of sseClients) {
+        try {
+            res.write(`data: ${data}\n\n`);
+            if (typeof res.flush === 'function') res.flush();
+        } catch (e) {
+            console.error('[SSE] Failed to write to client, removing:', e.message);
+            sseClients.delete(res);
+        }
+    }
+}
+
+// Register a global plugin to intercept database mutations and broadcast SSE notifications
+mongoose.plugin((schema) => {
+    // Intercept single document saves
+    schema.post('save', function(doc) {
+        // If the document is marked as synced (isSynced: true), do not trigger another sync cycle
+        if (doc && doc.isSynced === true) {
+            return;
+        }
+        broadcastSyncNeeded();
+    });
+
+    // Intercept bulk insertions
+    schema.post('insertMany', function(docs) {
+        // If all docs are already synced (e.g., pulled from cloud), don't trigger sync-needed
+        if (Array.isArray(docs) && docs.every(d => d && d.isSynced === true)) {
+            return;
+        }
+        broadcastSyncNeeded();
+    });
+
+    // Intercept queries that update or delete
+    const queryHooks = [
+        'updateOne',
+        'updateMany',
+        'findOneAndUpdate',
+        'findOneAndDelete',
+        'deleteOne',
+        'deleteMany',
+        'remove'
+    ];
+    queryHooks.forEach((hook) => {
+        schema.post(hook, function() {
+            const update = typeof this.getUpdate === 'function' ? this.getUpdate() : null;
+            if (update) {
+                // If it is setting isSynced to true, do not broadcast sync-needed
+                if (update.$set && update.$set.isSynced === true) {
+                    return;
+                }
+                if (update.isSynced === true) {
+                    return;
+                }
+            }
+            broadcastSyncNeeded();
+        });
+    });
+});
+
+const express = require('express');
+const cors = require('cors');
+const os = require('os');
+
 const util = require('util');
 
-// Redirect Console to File
+// Redirect Console to File & Filter Repetitive Tunnel HTTP Logs
 const originalLog = console.log;
+const originalInfo = console.info;
 const originalError = console.error;
 const originalWarn = console.warn;
+
+function isRepetitiveHttpLog(msg) {
+    // Filter out tunnelmole [304 Not Modified] and routine GET status logs to keep console clean
+    return msg.includes('304 Not Modified') || /\[(304|200)\s+[^\]]+\]\s+GET\s+/i.test(msg);
+}
 
 function formatArg(a) {
     if (a instanceof Error) return a.stack || a.message;
@@ -37,15 +148,26 @@ function formatArg(a) {
 }
 
 console.log = (...args) => {
-    logToFile('INFO: ' + args.map(formatArg).join(' '));
+    const formatted = args.map(formatArg).join(' ');
+    if (isRepetitiveHttpLog(formatted)) return;
+    logToFile('INFO: ' + formatted);
     originalLog.apply(console, args);
 };
+console.info = (...args) => {
+    const formatted = args.map(formatArg).join(' ');
+    if (isRepetitiveHttpLog(formatted)) return;
+    logToFile('INFO: ' + formatted);
+    originalInfo.apply(console, args);
+};
 console.error = (...args) => {
-    logToFile('ERROR: ' + args.map(formatArg).join(' '));
+    const formatted = args.map(formatArg).join(' ');
+    logToFile('ERROR: ' + formatted);
     originalError.apply(console, args);
 };
 console.warn = (...args) => {
-    logToFile('WARN: ' + args.map(formatArg).join(' '));
+    const formatted = args.map(formatArg).join(' ');
+    if (isRepetitiveHttpLog(formatted)) return;
+    logToFile('WARN: ' + formatted);
     originalWarn.apply(console, args);
 };
 
@@ -53,52 +175,206 @@ logToFile('🎬 TechDine Server Starting...');
 logToFile(`📂 Root Directory: ${rootDir}`);
 console.log('🚀 Root Directory:', rootDir);
 
+// --- AUTO-COMPILE RAW PRINTER HELPER (Windows Only) ---
+if (process.platform === 'win32') {
+    const exePath = path.join(rootDir, 'RawPrinterHelper.exe');
+    if (!fs.existsSync(exePath)) {
+        console.log('⚡ RawPrinterHelper.exe not found, attempting to compile...');
+        const csPath = path.join(rootDir, 'RawPrinterHelper.cs');
+        const csCode = `using System;
+using System.IO;
+using System.Runtime.InteropServices;
+
+public class RawPrinterHelper {
+    [DllImport("winspool.Drv", EntryPoint = "OpenPrinterA", SetLastError = true, CharSet = CharSet.Ansi, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool OpenPrinter([MarshalAs(UnmanagedType.LPStr)] string szPrinter, out IntPtr hPrinter, IntPtr pd);
+
+    [DllImport("winspool.Drv", EntryPoint = "ClosePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool ClosePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "StartDocPrinterA", SetLastError = true, CharSet = CharSet.Ansi, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool StartDocPrinter(IntPtr hPrinter, int level, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOA di);
+
+    [DllImport("winspool.Drv", EntryPoint = "EndDocPrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool EndDocPrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "StartPagePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool StartPagePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "EndPagePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool EndPagePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "WritePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool WritePrinter(IntPtr hPrinter, IntPtr pBytes, int dwCount, out int dwWritten);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public class DOCINFOA {
+        [MarshalAs(UnmanagedType.LPStr)] public string pDocName;
+        [MarshalAs(UnmanagedType.LPStr)] public string pOutputFile;
+        [MarshalAs(UnmanagedType.LPStr)] public string pDatatype;
+    }
+
+    public static bool SendBytesToPrinter(string szPrinterName, byte[] bytes, string szDocName) {
+        IntPtr hPrinter = IntPtr.Zero;
+        DOCINFOA di = new DOCINFOA();
+        bool bSuccess = false;
+
+        di.pDocName = szDocName;
+        di.pDatatype = "RAW";
+
+        if (OpenPrinter(szPrinterName, out hPrinter, IntPtr.Zero)) {
+            if (StartDocPrinter(hPrinter, 1, di)) {
+                if (StartPagePrinter(hPrinter)) {
+                    IntPtr pBytes = Marshal.AllocHGlobal(bytes.Length);
+                    Marshal.Copy(bytes, 0, pBytes, bytes.Length);
+                    int dwWritten = 0;
+                    bSuccess = WritePrinter(hPrinter, pBytes, bytes.Length, out dwWritten);
+                    Marshal.FreeHGlobal(pBytes);
+                    EndPagePrinter(hPrinter);
+                }
+                EndDocPrinter(hPrinter);
+            }
+            ClosePrinter(hPrinter);
+        }
+        return bSuccess;
+    }
+
+    public static int Main(string[] args) {
+        if (args.Length < 2) {
+            Console.WriteLine("Usage: RawPrinterHelper.exe <printerName> <filePath> [docTitle]");
+            return 1;
+        }
+
+        string printerName = args[0];
+        string filePath = args[1];
+        string docTitle = args.Length > 2 ? args[2] : "Raw Print Job";
+
+        if (!File.Exists(filePath)) {
+            Console.WriteLine("Error: File not found: " + filePath);
+            return 2;
+        }
+
+        try {
+            byte[] bytes = File.ReadAllBytes(filePath);
+            if (SendBytesToPrinter(printerName, bytes, docTitle)) {
+                Console.WriteLine("Success: Raw bytes sent to " + printerName);
+                return 0;
+            } else {
+                Console.WriteLine("Error: Failed to print raw bytes.");
+                return 3;
+            }
+        } catch (Exception ex) {
+            Console.WriteLine("Exception: " + ex.Message);
+            return 4;
+        }
+    }
+}
+`;
+
+        try {
+            fs.writeFileSync(csPath, csCode, 'utf8');
+            const compilers = [
+                'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe',
+                'C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe'
+            ];
+            let csc = null;
+            for (const p of compilers) {
+                if (fs.existsSync(p)) {
+                    csc = p;
+                    break;
+                }
+            }
+
+            if (csc) {
+                const { exec } = require('child_process');
+                const compileCmd = `"${csc}" /out:"${exePath}" /target:exe "${csPath}"`;
+                exec(compileCmd, (err, stdout, stderr) => {
+                    if (fs.existsSync(csPath)) {
+                        try { fs.unlinkSync(csPath); } catch (e) {}
+                    }
+                    if (err) {
+                        console.error('❌ RawPrinterHelper compilation failed:', stderr || stdout);
+                    } else {
+                        console.log('⚡ RawPrinterHelper.exe compiled successfully!');
+                    }
+                });
+            } else {
+                console.warn('⚠️ csc.exe compiler not found, using PowerShell fallback.');
+                if (fs.existsSync(csPath)) {
+                    try { fs.unlinkSync(csPath); } catch (e) {}
+                }
+            }
+        } catch (e) {
+            console.error('❌ RawPrinterHelper auto-compilation setup error:', e.message);
+        }
+    } else {
+        console.log('⚡ RawPrinterHelper.exe exists, direct binary spooling ready.');
+    }
+}
+
 // Load .env from the correct location
-require('dotenv').config({ path: path.join(rootDir, '.env') });
+require('dotenv').config({ path: path.join(rootDir, '.env'), override: true });
 
 let PORT = process.env.PORT || 3001;
 let MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/techdine_local';
 
 
-const Order = require('./models/Order');
-const Counter = require('./models/Counter');
-const Inventory = require('./models/Inventory');
-const InventoryHistory = require('./models/InventoryHistory');
-const Product = require('./models/Product');
-const Category = require('./models/Category');
-const Deal = require('./models/Deal');
-const Table = require('./models/Table');
-const DeletionLog = require('./models/DeletionLog');
-const Expense = require('./models/Expense');
-const Supplier = require('./models/Supplier');
-const SupplierTransaction = require('./models/SupplierTransaction');
-const Admin = require('./models/Admin');
-const StaffAttendance = require('./models/StaffAttendance');
-const FinanceAccount = require('./models/FinanceAccount');
-const FinanceTransaction = require('./models/FinanceTransaction');
-const Shift = require('./models/Shift');
-const CashSettlement = require('./models/CashSettlement');
-const WalletLog = require('./models/WalletLog');
-const Customer = require('./models/Customer');
-const DeliveryPartner = require('./models/DeliveryPartner');
-const ReceiptSetting = require('./models/ReceiptSetting');
-const Branch = require('./models/Branch');
-const Coupon = require('./models/Coupon');
-const KitchenSection = require('./models/KitchenSection');
-const LedgerSettlement = require('./models/LedgerSettlement');
-const ClientConfig = require('./models/ClientConfig');
-const RestaurantSetting = require('./models/RestaurantSetting');
-const SecurityConfig = require('./models/SecurityConfig');
+const { getModel } = require('./utils/dbAdapter');
+
+const Order = getModel('Order');
+const Counter = getModel('Counter');
+const Inventory = getModel('Inventory');
+const InventoryHistory = getModel('InventoryHistory');
+const Product = getModel('Product');
+const Category = getModel('Category');
+const Deal = getModel('Deal');
+const Table = getModel('Table');
+const DeletionLog = getModel('DeletionLog');
+const Expense = getModel('Expense');
+const Supplier = getModel('Supplier');
+const SupplierTransaction = getModel('SupplierTransaction');
+const Admin = getModel('Admin');
+const StaffAttendance = getModel('StaffAttendance');
+const FinanceAccount = getModel('FinanceAccount');
+const FinanceTransaction = getModel('FinanceTransaction');
+const Shift = getModel('Shift');
+const CashSettlement = getModel('CashSettlement');
+const WalletLog = getModel('WalletLog');
+const Customer = getModel('Customer');
+const DeliveryPartner = getModel('DeliveryPartner');
+const ReceiptSetting = getModel('ReceiptSetting');
+const Branch = getModel('Branch');
+const Coupon = getModel('Coupon');
+const KitchenSection = getModel('KitchenSection');
+const LedgerSettlement = getModel('LedgerSettlement');
+const ClientConfig = getModel('ClientConfig');
+const RestaurantSetting = getModel('RestaurantSetting');
+const SecurityConfig = getModel('SecurityConfig');
+const AnalyticsVault = getModel('AnalyticsVault');
+const Company = getModel('Company');
+
 
 const app = express();
 
 // Performance Optimization Middleware
 const compression = require('compression');
-app.use(compression()); // Compress all responses
+app.use(compression({
+    filter: (req, res) => {
+        // Do not compress or buffer Server-Sent Events stream
+        if (req.headers['accept'] === 'text/event-stream' || res.getHeader('Content-Type') === 'text/event-stream') {
+            return false;
+        }
+        return compression.filter(req, res);
+    }
+}));
 app.use(cors({
-  origin: '*',
+  origin: (origin, callback) => {
+    // Dynamically echo back the origin to allow credentials
+    callback(null, true);
+  },
+  credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'bypass-tunnel-reminder'],
   maxAge: 86400 // Cache preflight requests for 24 hours
 }));
 app.use(express.json({ limit: '10mb' })); // Allow larger order payloads
@@ -210,43 +486,297 @@ app.post('/api/system/start-mongo', (req, res) => {
     }
 });
 
-// MongoDB Connection
-if (!MONGO_URI) MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/techdine_local';
+// SQLite Local Server Database Download & Restore endpoints
+async function syncMongoToSqlite() {
+    try {
+        if (mongoose.connection.readyState !== 1) return;
+        const { initSqlite } = require('./utils/sqliteDb');
+        const sqliteDb = await initSqlite();
 
-if (MONGO_URI.includes('?')) {
-    if (!MONGO_URI.includes('retryWrites=')) MONGO_URI += '&retryWrites=false';
-    else MONGO_URI = MONGO_URI.replace(/retryWrites=[^&]*/, 'retryWrites=false');
-    
-    if (!MONGO_URI.includes('directConnection=')) MONGO_URI += '&directConnection=true';
-    else MONGO_URI = MONGO_URI.replace(/directConnection=[^&]*/, 'directConnection=true');
-} else {
-    MONGO_URI += '?retryWrites=false&directConnection=true';
+        const modelNames = [
+            'Admin', 'AnalyticsVault', 'Branch', 'CashSettlement', 'Category',
+            'ClientConfig', 'Company', 'Counter', 'Coupon', 'Customer',
+            'Deal', 'DeletionLog', 'DeliveryPartner', 'Expense', 'FinanceAccount',
+            'FinanceTransaction', 'Inventory', 'InventoryHistory', 'KitchenSection',
+            'LedgerSettlement', 'Order', 'Product', 'ReceiptSetting',
+            'RestaurantSetting', 'SecurityConfig', 'Shift', 'StaffAttendance',
+            'Supplier', 'SupplierTransaction', 'Table', 'WalletLog'
+        ];
+
+        const { getTableName } = require('./utils/dbAdapter');
+        for (const name of modelNames) {
+            try {
+                const MongooseModel = mongoose.models[name];
+                if (!MongooseModel) continue;
+
+                const docs = await MongooseModel.find({}).lean();
+                const tableName = getTableName(name);
+
+                await sqliteDb.exec(`DELETE FROM ${tableName};`);
+
+                for (const doc of docs) {
+                    const docId = String(doc.id || doc._id || '');
+                    if (!docId) continue;
+
+                    const copy = { ...doc };
+                    delete copy._id;
+                    delete copy.__v;
+
+                    const updatedAtVal = doc.updatedAt ? new Date(doc.updatedAt).toISOString() : new Date().toISOString();
+                    const syncStatusVal = doc.isSynced ? 'synced' : 'pending';
+
+                    await sqliteDb.run(
+                        `INSERT OR REPLACE INTO ${tableName} (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)`,
+                        [docId, JSON.stringify(copy), updatedAtVal, syncStatusVal]
+                    );
+                }
+            } catch (err) {
+                console.error(`[Sync Mongo -> SQLite] Error syncing model ${name}:`, err.message);
+            }
+        }
+        console.log('✅ [Sync Mongo -> SQLite] Synced live MongoDB data into SQLite backup file.');
+    } catch (err) {
+        console.error('❌ [Sync Mongo -> SQLite] Exception:', err.message);
+    }
 }
 
-console.log('🚀 Attempting to connect to MongoDB at: ' + MONGO_URI);
+async function syncSqliteToMongo() {
+    try {
+        if (mongoose.connection.readyState !== 1) return;
+        const { initSqlite } = require('./utils/sqliteDb');
+        const sqliteDb = await initSqlite();
 
-mongoose.connect(MONGO_URI, {
-  serverSelectionTimeoutMS: 5000,
-  retryWrites: false,
-  directConnection: true
-})
-  .then(() => console.log('✅ Connected to Local MongoDB'))
-  .catch(err => {
-    console.error('❌ MongoDB Connection Error: ' + err.message);
-  });
+        const modelNames = [
+            'Admin', 'AnalyticsVault', 'Branch', 'CashSettlement', 'Category',
+            'ClientConfig', 'Company', 'Counter', 'Coupon', 'Customer',
+            'Deal', 'DeletionLog', 'DeliveryPartner', 'Expense', 'FinanceAccount',
+            'FinanceTransaction', 'Inventory', 'InventoryHistory', 'KitchenSection',
+            'LedgerSettlement', 'Order', 'Product', 'ReceiptSetting',
+            'RestaurantSetting', 'SecurityConfig', 'Shift', 'StaffAttendance',
+            'Supplier', 'SupplierTransaction', 'Table', 'WalletLog'
+        ];
+
+        const { getTableName } = require('./utils/dbAdapter');
+        for (const name of modelNames) {
+            try {
+                const MongooseModel = mongoose.models[name];
+                if (!MongooseModel) continue;
+
+                const tableName = getTableName(name);
+                const rows = await sqliteDb.all(`SELECT * FROM ${tableName}`);
+                if (rows && rows.length > 0) {
+                    await MongooseModel.deleteMany({});
+                    const bulkOps = rows.map(r => {
+                        const data = JSON.parse(r.data);
+                        return {
+                            updateOne: {
+                                filter: { id: r.id },
+                                update: { $set: { ...data, id: r.id } },
+                                upsert: true
+                            }
+                        };
+                    });
+                    await MongooseModel.bulkWrite(bulkOps);
+                }
+            } catch (err) {
+                console.error(`[Sync SQLite -> Mongo] Error syncing model ${name}:`, err.message);
+            }
+        }
+        console.log('✅ [Sync SQLite -> Mongo] Restored data from SQLite backup file into MongoDB.');
+    } catch (err) {
+        console.error('❌ [Sync SQLite -> Mongo] Exception:', err.message);
+    }
+}
+
+app.get('/api/system/db/download', async (req, res) => {
+    try {
+        const { dbPath: activeDbPath } = require('./utils/sqliteDb');
+        const targetDbFile = activeDbPath || path.join(rootDir, 'flowsaas_pos_db.db');
+
+        const dbType = process.env.DATABASE_TYPE || 'mongodb';
+        if (dbType === 'mongodb' && mongoose.connection.readyState === 1) {
+            await syncMongoToSqlite();
+        }
+
+        if (!fs.existsSync(targetDbFile)) {
+            return res.status(404).json({ success: false, error: 'SQLite database file not found on local server.' });
+        }
+        res.download(targetDbFile, 'flowsaas_pos_db.db');
+    } catch (err) {
+        console.error('❌ Failed to download database:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+app.get('/api/system/logs/download', (req, res) => {
+    try {
+        const targetLogFile = fs.existsSync(logFile) ? logFile : path.join(__dirname, 'local-server-log.txt');
+        if (!fs.existsSync(targetLogFile)) {
+            return res.status(404).json({ success: false, error: 'Server log file not found on local server.' });
+        }
+        res.download(targetLogFile, 'local-server-log.txt');
+    } catch (err) {
+        console.error('❌ Failed to download logs:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+app.post('/api/system/db/restore', express.raw({ type: 'application/octet-stream', limit: '150mb' }), async (req, res) => {
+    try {
+        const { dbPath: activeDbPath, closeSqliteDb, initSqlite } = require('./utils/sqliteDb');
+        const targetDbFile = activeDbPath || path.join(rootDir, 'flowsaas_pos_db.db');
+        
+        if (!req.body || !Buffer.isBuffer(req.body) || req.body.length === 0) {
+            return res.status(400).json({ success: false, error: 'Empty database payload. Please upload a valid .db file.' });
+        }
+
+        console.log(`🔄 [Restore DB] Received binary payload of size: ${req.body.length} bytes.`);
+
+        await closeSqliteDb();
+
+        if (fs.existsSync(targetDbFile)) {
+            fs.copyFileSync(targetDbFile, targetDbFile + '.bak');
+        }
+
+        fs.writeFileSync(targetDbFile, req.body);
+        console.log(`💾 Overwrote ${targetDbFile} with uploaded backup.`);
+
+        await initSqlite(true);
+        console.log('✅ SQLite connection re-initialized.');
+
+        const dbType = process.env.DATABASE_TYPE || 'mongodb';
+        if (dbType === 'mongodb' && mongoose.connection.readyState === 1) {
+            await syncSqliteToMongo();
+        }
+
+        res.json({ success: true, message: 'SQLite database restored successfully on local server.' });
+    } catch (err) {
+        console.error('❌ Failed to restore database:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+app.post('/api/system/db/clear', async (req, res) => {
+    try {
+        const { clearSqliteDb } = require('./utils/sqliteDb');
+        await clearSqliteDb();
+        res.json({ success: true, message: 'SQLite database cleared successfully on local server.' });
+    } catch (err) {
+        console.error('❌ Failed to clear SQLite database:', err);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// MongoDB / SQLite Connection
+const dbType = process.env.DATABASE_TYPE || 'mongodb';
+
+if (dbType === 'mongodb') {
+    if (!MONGO_URI) MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/techdine_local';
+
+    if (MONGO_URI.includes('?')) {
+        if (!MONGO_URI.includes('retryWrites=')) MONGO_URI += '&retryWrites=false';
+        else MONGO_URI = MONGO_URI.replace(/retryWrites=[^&]*/, 'retryWrites=false');
+        
+        if (!MONGO_URI.includes('directConnection=')) MONGO_URI += '&directConnection=true';
+        else MONGO_URI = MONGO_URI.replace(/directConnection=[^&]*/, 'directConnection=true');
+    } else {
+        MONGO_URI += '?retryWrites=false&directConnection=true';
+    }
+
+    console.log('🚀 Attempting to connect to MongoDB at: ' + MONGO_URI);
+
+    mongoose.connect(MONGO_URI, {
+      serverSelectionTimeoutMS: 5000,
+      retryWrites: false,
+      directConnection: true
+    })
+      .then(() => console.log('✅ Connected to Local MongoDB'))
+      .catch(err => {
+        console.error('❌ MongoDB Connection Error: ' + err.message);
+      });
+} else {
+    console.log('⚡ Running in SQLite database mode, skipping MongoDB connection.');
+    const { initSqlite } = require('./utils/sqliteDb');
+    initSqlite().catch(err => {
+        console.error('❌ SQLite startup initialization failed:', err.message);
+    });
+}
 
 // Health Check Endpoint (polled by frontend LocalServerWatcher)
-app.get('/status', async (_req, res) => {
-  const dbState = mongoose.connection.readyState;
-  // 0 = disconnected, 1 = connected, 2 = connecting, 3 = disconnecting
-  const isDbConnected = dbState === 1 || dbState === 2;
+app.get('/status', async (req, res) => {
+  const dbType = process.env.DATABASE_TYPE || 'mongodb';
+  if (dbType === 'sqlite') {
+    const { initSqlite } = require('./utils/sqliteDb');
+    await initSqlite().catch(err => console.error('❌ Failed to initialize SQLite on status check:', err.message));
+  }
+  const dbState = dbType === 'sqlite' ? 1 : mongoose.connection.readyState;
+  const isDbConnected = dbType === 'sqlite' ? true : (dbState === 1 || dbState === 2);
+
+  // Handshake Logic
+  const branchId = req.query.branchId;
+  const clientDbType = req.query.databaseType; // e.g. 'sqlite'
+  
+  if ((branchId && branchId !== 'all') || (clientDbType && clientDbType !== dbType)) {
+    const currentBranchId = process.env.BRANCH_ID;
+    const currentDbType = process.env.DATABASE_TYPE || 'mongodb';
+    
+    const targetBranchId = branchId && branchId !== 'all' ? branchId : (currentBranchId || '');
+    const targetDbType = clientDbType || currentDbType;
+    
+    if (targetBranchId !== currentBranchId || targetDbType !== currentDbType) {
+      console.log(`🤝 [Handshake] Updating active branch ID to: ${targetBranchId}, DB: ${targetDbType}`);
+      process.env.BRANCH_ID = targetBranchId;
+      process.env.DATABASE_TYPE = targetDbType;
+
+      if (targetDbType === 'sqlite') {
+        const { initSqlite } = require('./utils/sqliteDb');
+        await initSqlite().catch(err => {
+            console.error('❌ Failed to initialize SQLite during handshake:', err.message);
+        });
+      }
+      
+      // Update .env file to persist across restarts
+      try {
+        const envPath = path.join(rootDir, '.env');
+        const mongoUri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/techdine_local';
+        const port = process.env.PORT || 3001;
+        const content = `MONGO_URI=${mongoUri}\nPORT=${port}\nBRANCH_ID=${targetBranchId}\nDATABASE_TYPE=${targetDbType}`;
+        fs.writeFileSync(envPath, content);
+      } catch (err) {
+        console.warn('⚠️ [Handshake] Failed to write new branchId/DATABASE_TYPE to .env:', err.message);
+      }
+    }
+
+    // Ensure activeTunnelUrl fallback from file if not set in memory
+    if (!global.activeTunnelUrl && fs.existsSync(path.join(rootDir, 'tunnel-url.txt'))) {
+      try {
+        global.activeTunnelUrl = fs.readFileSync(path.join(rootDir, 'tunnel-url.txt'), 'utf8').trim();
+      } catch (e) {}
+    }
+
+    // Update local Branch document & Firestore in real-time for target branch ID
+    if (global.activeTunnelUrl) {
+      const { updateBranchTunnelUrl } = require('./syncEngine');
+      if (typeof updateBranchTunnelUrl === 'function') {
+        updateBranchTunnelUrl(global.activeTunnelUrl, targetBranchId)
+          .then(() => {
+            global.lastSyncedTunnelUrl = global.activeTunnelUrl;
+          })
+          .catch(err => console.warn('⚠️ [Handshake] Failed to update branch tunnelUrl:', err.message));
+      }
+    }
+  }
+
   res.json({
     success: true,
     server: 'online',
-    mongo: isDbConnected ? 'connected' : 'disconnected',
-    mongoState: dbState, // Include numeric state for more granular frontend logic
+    mongo: dbType === 'sqlite' ? 'connected (sqlite)' : (isDbConnected ? 'connected' : 'disconnected'),
+    mongoState: dbState,
     uptime: process.uptime(),
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
+    tunnelUrl: global.activeTunnelUrl || "",
+    branchId: process.env.BRANCH_ID || "",
+    databaseType: dbType
   });
 });
 
@@ -286,33 +816,148 @@ app.post('/api/system/print', async (req, res) => {
         return res.status(400).json({ success: false, error: 'printerName and content are required' });
     }
 
-    // Create a temporary file to print
     const tempDir = os.tmpdir();
-    const tempFile = path.join(tempDir, `print_${Date.now()}.txt`);
-    
-    try {
-        fs.writeFileSync(tempFile, content, 'utf8');
+    const tempBinFile = path.join(tempDir, `print_${Date.now()}.bin`);
+    const tempPs1File = path.join(tempDir, `print_${Date.now()}.ps1`);
 
-        // PowerShell command to send file to specific printer
-        // We use -Raw to preserve formatting if needed, though for thermal usually basic pipe works
-        const cmd = `powershell -Command "Get-Content -Path '${tempFile}' -Raw | Out-Printer -Name '${printerName}'"`;
-        
-        exec(cmd, (error) => {
-            // Cleanup temp file
-            if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
-            
-            if (error) {
-                console.error(`❌ Print Error for ${printerName}:`, error.message);
-                return res.status(500).json({ success: false, error: error.message });
-            }
-            console.log(`✅ Print Job Sent Successfully: ${title || 'Unnamed Job'} -> ${printerName}`);
-            res.json({ success: true, message: `Job sent to ${printerName}` });
-        });
+    try {
+        // Write content as binary to preserve raw ESC/POS byte values (0-255)
+        fs.writeFileSync(tempBinFile, content, 'binary');
+
+        const exePath = path.join(rootDir, 'RawPrinterHelper.exe');
+        if (fs.existsSync(exePath) && process.platform === 'win32') {
+            // Run compiled C# helper for instant spooling (under 50ms)
+            const { execFile } = require('child_process');
+            execFile(exePath, [printerName, tempBinFile, title || 'Print Job'], (error, stdout, stderr) => {
+                if (fs.existsSync(tempBinFile)) {
+                    try { fs.unlinkSync(tempBinFile); } catch (e) {}
+                }
+                if (error) {
+                    console.error(`❌ RawPrinterHelper Error for ${printerName}:`, error.message, stderr);
+                    // Fallback to traditional PowerShell method on helper failure
+                    console.log(`⚠️ Falling back to PowerShell method for ${printerName}...`);
+                    // Rewrite bin file for the fallback since it was deleted
+                    fs.writeFileSync(tempBinFile, content, 'binary');
+                    printWithPowerShell(printerName, content, title, tempBinFile, tempPs1File, res);
+                } else {
+                    console.log(`✅ Print Job Sent Successfully (Fast Path): ${title || 'Unnamed Job'} -> ${printerName}`);
+                    res.json({ success: true, message: `Fast job sent to ${printerName}` });
+                }
+            });
+        } else {
+            // Fallback to traditional powershell method if RawPrinterHelper.exe is missing
+            printWithPowerShell(printerName, content, title, tempBinFile, tempPs1File, res);
+        }
     } catch (e) {
-        if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+        if (fs.existsSync(tempBinFile)) fs.unlinkSync(tempBinFile);
+        if (fs.existsSync(tempPs1File)) fs.unlinkSync(tempPs1File);
+        console.error(`❌ Sync Print Error:`, e.message);
         res.status(500).json({ success: false, error: e.message });
     }
 });
+
+function printWithPowerShell(printerName, content, title, tempBinFile, tempPs1File, res) {
+    try {
+        const escapedPrinterName = printerName.replace(/'/g, "''");
+        const escapedBinPath = tempBinFile.replace(/'/g, "''");
+        const escapedDocName = (title || 'Print Job').replace(/'/g, "''");
+
+        const ps1Content = `$code = @'
+using System;
+using System.Runtime.InteropServices;
+
+public class RawPrinterHelper {
+    [DllImport("winspool.Drv", EntryPoint = "OpenPrinterA", SetLastError = true, CharSet = CharSet.Ansi, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool OpenPrinter([MarshalAs(UnmanagedType.LPStr)] string szPrinter, out IntPtr hPrinter, IntPtr pd);
+
+    [DllImport("winspool.Drv", EntryPoint = "ClosePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool ClosePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "StartDocPrinterA", SetLastError = true, CharSet = CharSet.Ansi, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool StartDocPrinter(IntPtr hPrinter, int level, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOA di);
+
+    [DllImport("winspool.Drv", EntryPoint = "EndDocPrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool EndDocPrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "StartPagePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool StartPagePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "EndPagePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool EndPagePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.Drv", EntryPoint = "WritePrinter", SetLastError = true, ExactSpelling = true, CallingConvention = CallingConvention.StdCall)]
+    public static extern bool WritePrinter(IntPtr hPrinter, IntPtr pBytes, int dwCount, out int dwWritten);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public class DOCINFOA {
+        [MarshalAs(UnmanagedType.LPStr)] public string pDocName;
+        [MarshalAs(UnmanagedType.LPStr)] public string pOutputFile;
+        [MarshalAs(UnmanagedType.LPStr)] public string pDatatype;
+    }
+}
+'@
+
+try {
+    Add-Type -TypeDefinition $code -ErrorAction SilentlyContinue
+} catch {}
+
+$PrinterName = '${escapedPrinterName}'
+$BinPath = '${escapedBinPath}'
+$DocName = '${escapedDocName}'
+
+if (Test-Path $BinPath) {
+    $Bytes = [System.IO.File]::ReadAllBytes($BinPath)
+    if ($Bytes.Length -gt 0) {
+        $hPrinter = [IntPtr]::Zero
+        if ([RawPrinterHelper]::OpenPrinter($PrinterName, [ref]$hPrinter, [IntPtr]::Zero)) {
+            $di = New-Object RawPrinterHelper+DOCINFOA
+            $di.pDocName = $DocName
+            $di.pDatatype = "RAW"
+            
+            if ([RawPrinterHelper]::StartDocPrinter($hPrinter, 1, $di)) {
+                [RawPrinterHelper]::StartPagePrinter($hPrinter)
+                
+                $pBytes = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($Bytes.Length)
+                [System.Runtime.InteropServices.Marshal]::Copy($Bytes, 0, $pBytes, $Bytes.Length)
+                
+                $dwWritten = 0
+                [RawPrinterHelper]::WritePrinter($hPrinter, $pBytes, $Bytes.Length, [ref]$dwWritten)
+                
+                [System.Runtime.InteropServices.Marshal]::FreeHGlobal($pBytes)
+                [RawPrinterHelper]::EndPagePrinter($hPrinter)
+                [RawPrinterHelper]::EndDocPrinter($hPrinter)
+            }
+            [RawPrinterHelper]::ClosePrinter($hPrinter)
+        } else {
+            throw "Failed to open printer: $PrinterName"
+        }
+    }
+}
+`;
+
+        fs.writeFileSync(tempPs1File, ps1Content, 'utf8');
+
+        const { exec } = require('child_process');
+        const cmd = `powershell -ExecutionPolicy Bypass -File "${tempPs1File}"`;
+
+        exec(cmd, (error) => {
+            if (fs.existsSync(tempBinFile)) fs.unlinkSync(tempBinFile);
+            if (fs.existsSync(tempPs1File)) fs.unlinkSync(tempPs1File);
+
+            if (error) {
+                console.error(`❌ Print Error (PowerShell Fallback) for ${printerName}:`, error.message);
+                return res.status(500).json({ success: false, error: error.message });
+            }
+            console.log(`✅ Print Job Sent Successfully (PowerShell Fallback): ${title || 'Unnamed Job'} -> ${printerName}`);
+            res.json({ success: true, message: `Job sent via PowerShell to ${printerName}` });
+        });
+    } catch (e) {
+        if (fs.existsSync(tempBinFile)) fs.unlinkSync(tempBinFile);
+        if (fs.existsSync(tempPs1File)) fs.unlinkSync(tempPs1File);
+        console.error(`❌ Sync Print Error (PowerShell Fallback):`, e.message);
+        res.status(500).json({ success: false, error: e.message });
+    }
+}
 
 // 0.2 Get Next Order Number (Atomic Increment)
 app.get('/api/orders/next-number', async (req, res) => {
@@ -322,14 +967,52 @@ app.get('/api/orders/next-number', async (req, res) => {
     
     const counter = await Counter.findOneAndUpdate(
       { branchId: bid },
-      { $inc: { lastOrderNumber: 1 }, $set: { updatedAt: new Date() } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { 
+        $inc: { lastOrderNumber: 1 }, 
+        $set: { updatedAt: new Date() },
+        $setOnInsert: { id: bid }
+      },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
     
     res.json({ success: true, orderNumber: counter.lastOrderNumber });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }
+});
+
+// --- TAX COMPLIANCE PROXY ROUTE ---
+const axios = require('axios');
+app.post('/api/tax/proxy', async (req, res) => {
+    const { url, method, headers, data } = req.body;
+    if (!url) {
+        return res.status(400).json({ success: false, error: 'url is required' });
+    }
+
+    try {
+        console.log(`[TaxProxy] Relaying ${method || 'POST'} request to: ${url}`);
+        const response = await axios({
+            url,
+            method: method || 'POST',
+            headers: headers || {},
+            data: data || {},
+            timeout: 10000 // 10 second timeout
+        });
+
+        res.json({
+            success: true,
+            status: response.status,
+            data: response.data
+        });
+    } catch (error) {
+        console.error(`[TaxProxy] Error relaying to ${url}:`, error.message);
+        res.status(error.response?.status || 500).json({
+            success: false,
+            error: error.message,
+            status: error.response?.status,
+            data: error.response?.data
+        });
+    }
 });
 
 // --- API ROUTES ---
@@ -350,7 +1033,7 @@ app.post('/api/orders', async (req, res) => {
         isSynced: false,
         lastUpdated: new Date()
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
 
     let counterPromise = Promise.resolve();
@@ -397,6 +1080,50 @@ app.post('/api/orders/cloud-sync', async (req, res) => {
     }
 });
 
+// 1.1b Cloud Sync Batch (Push from Frontend to Local)
+app.post('/api/orders/cloud-sync-batch', async (req, res) => {
+    try {
+        const { orders } = req.body;
+        if (!orders || !Array.isArray(orders)) {
+            return res.status(400).json({ success: false, error: 'Orders must be an array' });
+        }
+
+        const operations = orders.map(order => ({
+            updateOne: {
+                filter: { id: order.id },
+                update: { $set: { ...order, isSynced: true } },
+                upsert: true
+            }
+        }));
+
+        if (operations.length > 0) {
+            await Order.bulkWrite(operations);
+        }
+
+        // Update branch counters for these orders
+        for (const order of orders) {
+            if (order.orderNumber && order.branchId) {
+                const num = parseInt(order.orderNumber.split('-').pop());
+                if (!isNaN(num)) {
+                    await Counter.findOneAndUpdate(
+                        { branchId: order.branchId },
+                        { 
+                            $max: { lastOrderNumber: num }, 
+                            $set: { id: order.branchId, updatedAt: new Date() } 
+                        },
+                        { upsert: true }
+                    );
+                }
+            }
+        }
+
+        res.json({ success: true, count: orders.length });
+    } catch (error) {
+        console.error('❌ Cloud sync batch error:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
 // Next order number route is already defined above at line 57
 
 
@@ -430,7 +1157,7 @@ app.post('/api/orders/counter/sync', async (req, res) => {
                     updatedAt: new Date()
                 } 
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
         
         res.json({ success: true, message: "Counter synced successfully" });
@@ -456,7 +1183,7 @@ app.post('/api/orders/counter/reset', async (req, res) => {
                     isSynced: false
                 } 
             },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
         
         res.json({ success: true, message: `Counter for ${bId} reset to 0` });
@@ -496,7 +1223,7 @@ app.patch('/api/orders/:id', async (req, res) => {
                     lastUpdated: new Date()
                 } 
             },
-            { new: true, runValidators: false }
+            { returnDocument: 'after', runValidators: false }
         );
 
         if (!updatedOrder) {
@@ -552,7 +1279,7 @@ app.post('/api/inventory', async (req, res) => {
         const item = await Inventory.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`📦 Inventory Created: ${item.name} (ID: ${item.id})`);
         res.status(201).json({ success: true, data: item });
@@ -570,7 +1297,7 @@ app.put('/api/inventory/:id', async (req, res) => {
         const item = await Inventory.findOneAndUpdate(
             { id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!item) return res.status(404).json({ success: false, error: 'Item not found' });
         console.log(`✏️ Inventory Updated: ${item.name} (ID: ${item.id})`);
@@ -600,14 +1327,17 @@ app.get('/api/inventory/history', async (req, res) => {
     try {
         const { branchId, date, limit } = req.query;
         const query = {};
+        const andConditions = [];
         
         if (branchId && branchId !== 'all') {
-            query.$or = [
-                { branchId: branchId },
-                { branchId: 'all' },
-                { branchIds: branchId },
-                { branchIds: 'all' }
-            ];
+            andConditions.push({
+                $or: [
+                    { branchId: branchId },
+                    { branchId: 'all' },
+                    { branchIds: branchId },
+                    { branchIds: 'all' }
+                ]
+            });
         }
         
         if (date) {
@@ -615,7 +1345,17 @@ app.get('/api/inventory/history', async (req, res) => {
             startDate.setHours(0, 0, 0, 0);
             const endDate = new Date(date);
             endDate.setHours(23, 59, 59, 999);
-            query.createdAt = { $gte: startDate, $lte: endDate };
+            
+            andConditions.push({
+                $or: [
+                    { businessDate: date },
+                    { createdAt: { $gte: startDate, $lte: endDate } }
+                ]
+            });
+        }
+
+        if (andConditions.length > 0) {
+            query.$and = andConditions;
         }
 
         const maxLimit = parseInt(limit) || 20;
@@ -640,7 +1380,7 @@ app.post('/api/inventory/history', async (req, res) => {
         const log = await InventoryHistory.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`📋 History Log Created: ${data.type} for ${data.itemName || 'bulk'}`);
         res.status(201).json({ success: true, data: log });
@@ -677,7 +1417,7 @@ app.post('/api/inventory/adjust', async (req, res) => {
         const updatedItem = await Inventory.findOneAndUpdate(
             { id: itemId },
             updateData,
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!updatedItem) {
@@ -708,7 +1448,7 @@ app.post('/api/inventory/adjust', async (req, res) => {
                 isSynced: false,
                 lastUpdated: new Date()
             },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
 
         console.log(`✅ [ADJUST] ${updatedItem.name}: ${previousQuantity} → ${updatedItem.quantity} (delta: ${delta})`);
@@ -719,27 +1459,575 @@ app.post('/api/inventory/adjust', async (req, res) => {
     }
 });
 
-// 2.1 Get Sync Queue Status
-app.get('/api/sync/queue', async (req, res) => {
+// 2.0.4 Process Order Inventory Deductions (Local MongoDB Mode)
+app.post('/api/inventory/process-order', async (req, res) => {
     try {
-        const unsyncedOrders = await Order.countDocuments({ isSynced: false });
-        const unsyncedInventory = await Inventory.countDocuments({ isSynced: false });
-        const unsyncedHistory = await InventoryHistory.countDocuments({ isSynced: false });
-        const unsyncedProducts = await Product.countDocuments({ isSynced: false });
-        const unsyncedWalletLogs = await WalletLog.countDocuments({ isSynced: false });
+        const { order } = req.body;
+        if (!order || !order.id || !order.items) {
+            return res.status(400).json({ success: false, error: 'Order details required' });
+        }
 
-        res.json({ 
-            success: true, 
-            summary: {
-                orders: unsyncedOrders,
-                inventory: unsyncedInventory,
-                history: unsyncedHistory,
-                products: unsyncedProducts,
-                walletLogs: unsyncedWalletLogs,
-                total: unsyncedOrders + unsyncedInventory + unsyncedHistory + unsyncedProducts + unsyncedWalletLogs
+        const currentOrder = await Order.findOne({ id: order.id });
+        if (currentOrder && currentOrder.inventoryProcessed) {
+            return res.json({ success: true, alreadyProcessed: true });
+        }
+
+        const logItems = [];
+        const items = [...order.items];
+        let hasChanges = false;
+
+        const getActiveDealItems = (item) => {
+            const activeItems = [];
+            if (item.category !== 'deals') return activeItems;
+            if (item.selectedSelections && Array.isArray(item.selectedSelections)) {
+                item.selectedSelections.forEach((sel) => {
+                    if (sel) {
+                        activeItems.push({ id: sel.productId, variantId: sel.variantId, quantity: sel.quantity || 1 });
+                    }
+                });
+            }
+            if (item.items && Array.isArray(item.items)) {
+                item.items.forEach((sub, idx) => {
+                    if (sub.selectionType !== 'category' && !sub.isFlavorDynamic) {
+                        const isSwapped = item.selectedSelections?.some((sel) => sel && sel.itemIndex === idx);
+                        if (!isSwapped) {
+                            activeItems.push({ id: sub.productId, variantId: sub.variantId, quantity: sub.quantity || 1 });
+                        }
+                    }
+                });
+            }
+            return activeItems;
+        };
+
+        const deductProduct = async (productId, variantId, delta) => {
+            const product = await Product.findOne({ id: productId });
+            if (!product) return;
+
+            let config = product.inventoryConfig;
+            let activeVariant = null;
+
+            if (variantId && product.variants) {
+                activeVariant = product.variants.find(v => v.id === variantId);
+                if (activeVariant?.inventoryConfig && activeVariant.inventoryConfig.mode !== 'none') {
+                    config = activeVariant.inventoryConfig;
+                }
+            }
+
+            if (!config || config.mode === 'none') return;
+
+            if (config.mode === 'stock' || config.mode === 'ready') {
+                let isNowAvailable = true;
+                let nextStock = config.currentStock || 0;
+
+                if (config.mode === 'ready' && config.readyItemId) {
+                    const invDoc = await Inventory.findOne({ id: config.readyItemId });
+                    if (invDoc) {
+                        const prevQty = invDoc.quantity || 0;
+                        const newQty = prevQty - delta;
+                        await Inventory.updateOne({ id: config.readyItemId }, { $inc: { quantity: -delta, stockOut: delta }, $set: { isSynced: false, lastUpdated: new Date() } });
+                        isNowAvailable = newQty > 0;
+                        logItems.push({ itemId: config.readyItemId, itemName: invDoc.name || 'Unknown Ingredient', quantityChange: -delta, previousQuantity: prevQty, newQuantity: newQty, trackingMode: 'ready', itemCategory: 'ingredient' });
+                    }
+                } else {
+                    const prevStock = config.currentStock || 0;
+                    nextStock = Math.max(0, prevStock - delta);
+                    isNowAvailable = nextStock > 0;
+                    config.currentStock = nextStock;
+                    logItems.push({ itemId: productId, itemName: `${product.title} (Direct Stock)`, quantityChange: -delta, previousQuantity: prevStock, newQuantity: nextStock, trackingMode: 'stock', itemCategory: 'menu_item' });
+                }
+
+                if (activeVariant) {
+                    const newVariants = product.variants.map((v) => {
+                        if (v.id === activeVariant.id) {
+                            return { ...v, isAvailable: isNowAvailable, inventoryConfig: { ...v.inventoryConfig, currentStock: nextStock } };
+                        }
+                        return v;
+                    });
+                    await Product.updateOne({ id: productId }, { $set: { variants: newVariants, isAvailable: product.isAvailable && newVariants.some(v => v.isAvailable), isSynced: false, lastUpdated: new Date() } });
+                } else {
+                    await Product.updateOne({ id: productId }, { $set: { isAvailable: isNowAvailable, 'inventoryConfig.currentStock': nextStock, isSynced: false, lastUpdated: new Date() } });
+                }
+            } else if (config.mode === 'recipe' && config.recipe) {
+                for (const ing of config.recipe) {
+                    const deduction = Number(ing.quantity) * delta;
+                    const invDoc = await Inventory.findOne({ id: ing.ingredientId });
+                    if (invDoc) {
+                        const prevQty = invDoc.quantity || 0;
+                        const newQty = prevQty - deduction;
+                        await Inventory.updateOne({ id: ing.ingredientId }, { $inc: { quantity: -deduction, stockOut: deduction }, $set: { isSynced: false, lastUpdated: new Date() } });
+                        logItems.push({ itemId: ing.ingredientId, itemName: invDoc.name || 'Unknown Ingredient', quantityChange: -deduction, previousQuantity: prevQty, newQuantity: newQty, trackingMode: 'recipe', itemCategory: 'ingredient' });
+                    }
+                }
+            }
+        };
+
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            const currentQty = item.quantity || 0;
+            const deductedQty = item.deductedQuantity || 0;
+            const delta = currentQty - deductedQty;
+            if (delta <= 0) continue;
+
+            await deductProduct(item.id, item.variantId || item.selectedVariant?.id, delta);
+            if (item.subItems && Array.isArray(item.subItems)) {
+                for (const si of item.subItems) {
+                    await deductProduct(si.id, si.variantId || si.selectedVariant?.id, (si.quantity || 1) * delta);
+                }
+            }
+            if (item.category === 'deals') {
+                const activeDealItems = getActiveDealItems(item);
+                for (const di of activeDealItems) {
+                    await deductProduct(di.id, di.variantId || null, di.quantity * delta);
+                }
+            }
+            items[i].deductedQuantity = currentQty;
+            items[i].inventoryDeducted = true;
+            items[i].inventoryDeductedAt = new Date().toISOString();
+            hasChanges = true;
+        }
+
+        if (logItems.length > 0) {
+            const logId = `hist_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+            await InventoryHistory.create({
+                id: logId,
+                type: 'order_deduct',
+                items: logItems,
+                timestamp: new Date(),
+                branchId: order.branchId || 'global',
+                orderId: order.id,
+                orderNumber: order.orderNumber,
+                notes: `Order #${order.orderNumber} deduction`,
+                businessDate: order.businessDate || new Date().toISOString().split('T')[0],
+                isSynced: false,
+                lastUpdated: new Date()
+            });
+        }
+
+        await Order.updateOne({ id: order.id }, { $set: { items, inventoryProcessed: true, inventoryProcessedAt: new Date().toISOString(), isSynced: false, lastUpdated: new Date() } });
+
+        console.log(`✅ [Local Inventory] Order #${order.orderNumber} inventory processed successfully.`);
+        res.json({ success: true, alreadyProcessed: false });
+    } catch (error) {
+        console.error('❌ [Local Inventory Error]:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// 2.0.5 Menu Product Direct Stock Adjust (Local MongoDB Mode)
+app.post('/api/products/adjust-stock', async (req, res) => {
+    try {
+        const { itemId, delta, type, notes, userId, userName, branchId, businessDate } = req.body;
+        if (!itemId || delta === undefined) {
+            return res.status(400).json({ success: false, error: 'itemId and delta are required' });
+        }
+
+        const product = await Product.findOne({ id: itemId });
+        if (!product) {
+            return res.status(404).json({ success: false, error: 'Product not found' });
+        }
+
+        const prevStock = product.inventoryConfig?.currentStock || 0;
+        const newStock = Math.max(0, prevStock + delta);
+        const isNowAvailable = newStock > 0;
+
+        await Product.updateOne({ id: itemId }, {
+            $set: {
+                isAvailable: isNowAvailable,
+                'inventoryConfig.currentStock': newStock,
+                isSynced: false,
+                lastUpdated: new Date()
             }
         });
+
+        const historyId = `hist_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+        await InventoryHistory.create({
+            id: historyId,
+            itemId: itemId,
+            itemName: `${product.title} (Direct Stock)`,
+            type: type || (delta > 0 ? 'add' : 'deduct'),
+            quantity: delta,
+            previousQuantity: prevStock,
+            newQuantity: newStock,
+            trackingMode: 'stock',
+            itemCategory: 'menu_item',
+            branchId: branchId || 'all',
+            userId: userId || 'Admin',
+            userName: userName || 'Admin',
+            notes: notes || 'Manual Stock Adjustment',
+            businessDate: businessDate || new Date().toISOString().split('T')[0],
+            timestamp: new Date(),
+            isSynced: false,
+            lastUpdated: new Date()
+        });
+
+        console.log(`✅ [PRODUCT ADJUST] ${product.title}: ${prevStock} → ${newStock}`);
+        res.json({ success: true, newStock });
     } catch (error) {
+        console.error('❌ [PRODUCT ADJUST] Error:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// Webhook for incoming phone call detection
+function formatPhoneToLocal(phone) {
+    let clean = phone.replace(/[\s-+]/g, '');
+    if (clean.startsWith('92')) {
+        clean = '0' + clean.slice(2);
+    } else if (clean.length === 10 && !clean.startsWith('0')) {
+        clean = '0' + clean;
+    }
+    return clean;
+}
+
+app.post('/api/incoming-call', async (req, res) => {
+    let { phone, name, terminalToken } = req.body;
+    if (!phone) {
+        phone = req.query.phone;
+    }
+    if (!name) {
+        name = req.query.name;
+    }
+    if (!terminalToken) {
+        terminalToken = req.query.terminalToken || req.query.terminal_token || req.body.terminal_token;
+    }
+    if (!phone) {
+        return res.status(400).json({ success: false, error: 'phone number is required' });
+    }
+
+    const cleanPhone = formatPhoneToLocal(phone);
+    console.log(`📞 [Incoming Call Webhook] Phone: ${cleanPhone} (raw: ${phone}), Name: ${name || 'None'}, Token: ${terminalToken || 'None'}`);
+
+    try {
+        // Query Customer in local MongoDB using normalized phone
+        const customer = await Customer.findOne({
+            phone: cleanPhone
+        });
+
+        const callData = JSON.stringify({
+            type: 'incoming-call',
+            phone: cleanPhone,
+            customerExists: !!customer,
+            customerName: customer ? customer.name : (name || 'New Customer'),
+            customer: customer || null,
+            terminalToken: terminalToken || null,
+            timestamp: Date.now()
+        });
+
+        // Broadcast via SSE to all connected clients
+        console.log(`[SSE] Broadcasting incoming call to ${sseClients.size} clients`);
+        for (const client of sseClients) {
+            try {
+                client.write(`data: ${callData}\n\n`);
+                if (typeof client.flush === 'function') client.flush();
+            } catch (e) {
+                console.error('[SSE] Failed to write incoming call event to client, removing:', e.message);
+                sseClients.delete(client);
+            }
+        }
+
+        res.json({ success: true, customerExists: !!customer, customerName: customer ? customer.name : 'New Customer' });
+    } catch (err) {
+        console.error('❌ [Incoming Call Error]', err.message);
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// Also support GET for simple webhooks
+app.get('/api/incoming-call', async (req, res) => {
+    let { phone } = req.query;
+    if (!phone) {
+        return res.status(400).json({ success: false, error: 'phone number is required' });
+    }
+
+    const cleanPhone = formatPhoneToLocal(phone);
+    console.log(`📞 [Incoming Call Webhook GET] Phone: ${cleanPhone} (raw: ${phone})`);
+
+    try {
+        const customer = await Customer.findOne({
+            phone: cleanPhone
+        });
+
+        const callData = JSON.stringify({
+            type: 'incoming-call',
+            phone: cleanPhone,
+            customerExists: !!customer,
+            customerName: customer ? customer.name : 'New Customer',
+            customer: customer || null,
+            timestamp: Date.now()
+        });
+
+        for (const client of sseClients) {
+            try {
+                client.write(`data: ${callData}\n\n`);
+                if (typeof client.flush === 'function') client.flush();
+            } catch (e) {
+                sseClients.delete(client);
+            }
+        }
+
+        res.json({ success: true, customerExists: !!customer, customerName: customer ? customer.name : 'New Customer' });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// SSE endpoint to broadcast real-time sync needs to the client watchers
+app.get('/api/sync/events', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('x-no-compression', 'true');
+    res.flushHeaders(); // Establish connection immediately
+
+    sseClients.add(res);
+    console.log(`[SSE] Client connected. Total clients: ${sseClients.size}`);
+
+    // Send handshake keepalive
+    res.write(`data: ${JSON.stringify({ type: 'handshake', timestamp: Date.now() })}\n\n`);
+    if (typeof res.flush === 'function') res.flush();
+
+    req.on('close', () => {
+        sseClients.delete(res);
+        console.log(`[SSE] Client disconnected. Total clients: ${sseClients.size}`);
+    });
+});
+
+// 2.1 Get Sync Queue for Frontend Client-Side Upload
+app.get('/api/sync/queue', async (req, res) => {
+    try {
+        const limit = parseInt(req.query.limit) || 100;
+        const branchId = req.query.branchId;
+        const type = req.query.type;
+        const queue = [];
+
+        // Define all models and their Firestore entity type mapping
+        const syncModels = [
+            { model: DeletionLog, type: 'deletions' },
+            { model: Order, type: 'orders' },
+            { model: Inventory, type: 'inventory' },
+            { model: InventoryHistory, type: 'inventory_history' },
+            { model: Product, type: 'products' },
+            { model: Category, type: 'categories' },
+            { model: Deal, type: 'deals' },
+            { model: Table, type: 'tables' },
+            { model: Expense, type: 'expenses' },
+            { model: Supplier, type: 'suppliers' },
+            { model: SupplierTransaction, type: 'supplier_transactions' },
+            { model: Admin, type: 'admins' },
+            { model: StaffAttendance, type: 'staff_attendance' },
+            { model: FinanceAccount, type: 'finance_accounts' },
+            { model: FinanceTransaction, type: 'finance_transactions' },
+            { model: Shift, type: 'shifts' },
+            { model: CashSettlement, type: 'cash_settlements' },
+            { model: WalletLog, type: 'wallet_logs' },
+            { model: Customer, type: 'customers' },
+            { model: DeliveryPartner, type: 'delivery-partners' },
+            { model: ReceiptSetting, type: 'receiptSettings' },
+            { model: Branch, type: 'branches' },
+            { model: Coupon, type: 'coupons' },
+            { model: KitchenSection, type: 'kitchen_sections' },
+            { model: LedgerSettlement, type: 'ledger_settlements' },
+            { model: ClientConfig, type: 'clientConfigs' },
+            { model: RestaurantSetting, type: 'restaurantSettings' },
+            { model: SecurityConfig, type: 'securityConfigs' },
+            { model: AnalyticsVault, type: 'analytics_vault' }
+        ];
+
+        const modelsToProcess = type
+            ? syncModels.filter(item => item.type === type)
+            : syncModels;
+
+        for (const item of modelsToProcess) {
+            if (queue.length >= limit) break;
+            const remainingLimit = limit - queue.length;
+            
+            let query = { isSynced: false };
+            // Apply branch filter if relevant to the model and branchId is provided
+            if (branchId && branchId !== 'all' && ['Order', 'Inventory', 'InventoryHistory', 'Expense', 'Supplier', 'StaffAttendance', 'FinanceAccount', 'FinanceTransaction', 'Shift', 'Table'].includes(item.model.modelName)) {
+                query.branchId = branchId;
+            }
+
+            const docs = await item.model.find(query).limit(remainingLimit);
+            
+            for (const doc of docs) {
+                const docObj = doc.toObject();
+                const entityId = docObj.id || docObj._id.toString();
+                
+                if (item.type === 'deletions') {
+                    queue.push({
+                        _id: docObj._id.toString(),
+                        entityId: docObj.itemId,
+                        entityType: 'deletions',
+                        data: {
+                            itemId: docObj.itemId,
+                            collectionName: docObj.collectionName
+                        }
+                    });
+                } else {
+                    delete docObj._id;
+                    delete docObj.__v;
+                    delete docObj.isSynced;
+                    
+                    queue.push({
+                        _id: doc._id.toString(), // Internal mongo _id to refer back to for done-batch
+                        entityId: entityId,
+                        entityType: item.type,
+                        data: docObj
+                    });
+                }
+            }
+        }
+
+        res.json({ success: true, queue });
+    } catch (error) {
+        console.error('❌ [SYNC QUEUE] Error:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// 2.1b Mark Unsynced Queue Items as Done
+app.post('/api/sync/done-batch', async (req, res) => {
+    try {
+        const { syncIds } = req.body;
+        if (!syncIds || !Array.isArray(syncIds)) {
+            return res.status(400).json({ success: false, error: 'syncIds array is required' });
+        }
+
+        const syncModels = [
+            DeletionLog, Order, Inventory, InventoryHistory, Product, Category, Deal, Table, 
+            Expense, Supplier, SupplierTransaction, Admin, StaffAttendance, FinanceAccount, 
+            FinanceTransaction, Shift, CashSettlement, WalletLog, Customer, DeliveryPartner, 
+            ReceiptSetting, Branch, Coupon, KitchenSection, LedgerSettlement, ClientConfig, 
+            RestaurantSetting, SecurityConfig, AnalyticsVault
+        ];
+
+        let updatedCount = 0;
+        for (const model of syncModels) {
+            const result = await model.updateMany(
+                { _id: { $in: syncIds }, isSynced: false },
+                { $set: { isSynced: true, lastUpdated: new Date() } }
+            );
+            updatedCount += result.modifiedCount;
+        }
+
+        console.log(`✅ [SYNC DONE-BATCH] Marked ${updatedCount} items as synced.`);
+        res.json({ success: true, count: updatedCount });
+    } catch (error) {
+        console.error('❌ [SYNC DONE-BATCH] Error:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// 2.1c Get Storage & Sync Status for POS Settings Dashboard
+app.get('/api/sync/status', async (req, res) => {
+    try {
+        const branchId = req.query.branchId;
+
+        const syncModels = [
+            { model: Order, name: 'orders' },
+            { model: Inventory, name: 'inventory' },
+            { model: InventoryHistory, name: 'inventory_history' },
+            { model: Product, name: 'products' },
+            { model: Category, name: 'categories' },
+            { model: Deal, name: 'deals' },
+            { model: Table, name: 'tables' },
+            { model: Expense, name: 'expenses' },
+            { model: Supplier, name: 'suppliers' },
+            { model: SupplierTransaction, name: 'supplier_transactions' },
+            { model: Admin, name: 'admins' },
+            { model: StaffAttendance, name: 'staff_attendance' },
+            { model: FinanceAccount, name: 'finance_accounts' },
+            { model: FinanceTransaction, name: 'finance_transactions' },
+            { model: Shift, name: 'shifts' },
+            { model: CashSettlement, name: 'cash_settlements' },
+            { model: WalletLog, name: 'wallet_logs' },
+            { model: Customer, name: 'customers' },
+            { model: DeliveryPartner, name: 'delivery-partners' },
+            { model: ReceiptSetting, name: 'receiptSettings' },
+            { model: Branch, name: 'branches' },
+            { model: Coupon, name: 'coupons' },
+            { model: KitchenSection, name: 'kitchen_sections' },
+            { model: LedgerSettlement, name: 'ledger_settlements' },
+            { model: ClientConfig, name: 'clientConfigs' },
+            { model: RestaurantSetting, name: 'restaurantSettings' },
+            { model: SecurityConfig, name: 'securityConfigs' },
+            { model: AnalyticsVault, name: 'analytics_vault' }
+        ];
+
+        let localOrders = 0;
+        let syncedOrders = 0;
+        let pendingSync = 0;
+        const collections = [];
+
+        for (const item of syncModels) {
+            let totalQuery = {};
+            let syncedQuery = { isSynced: true };
+            let pendingQuery = { isSynced: false };
+
+            if (branchId && branchId !== 'all' && ['Order', 'Inventory', 'InventoryHistory', 'Expense', 'Supplier', 'StaffAttendance', 'FinanceAccount', 'FinanceTransaction', 'Shift', 'Table'].includes(item.model.modelName)) {
+                totalQuery.branchId = branchId;
+                syncedQuery.branchId = branchId;
+                pendingQuery.branchId = branchId;
+            }
+
+            const total = await item.model.countDocuments(totalQuery);
+            const synced = await item.model.countDocuments(syncedQuery);
+            const pending = await item.model.countDocuments(pendingQuery);
+
+            if (item.name === 'orders') {
+                localOrders = total;
+                syncedOrders = synced;
+            }
+            pendingSync += pending;
+
+            collections.push({
+                name: item.name,
+                modelName: item.model.modelName,
+                total,
+                synced,
+                pending
+            });
+        }
+
+        // Add pending deletions to pendingSync and collections list
+        const pendingDeletions = await DeletionLog.countDocuments({ isSynced: false });
+        pendingSync += pendingDeletions;
+
+        collections.push({
+            name: 'deletions',
+            modelName: 'DeletionLog',
+            total: pendingDeletions,
+            synced: 0,
+            pending: pendingDeletions
+        });
+
+        res.json({
+            success: true,
+            localOrders,
+            syncedOrders,
+            pendingSync,
+            collections
+        });
+    } catch (error) {
+        console.error('❌ [SYNC STATUS] Error:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// 2.1d Purge Synced Orders from Local Server Storage
+app.post('/api/sync/purge', async (req, res) => {
+    try {
+        const { branchId } = req.query;
+        let query = { isSynced: true };
+        if (branchId && branchId !== 'all') {
+            query.branchId = branchId;
+        }
+
+        const result = await Order.deleteMany(query);
+        console.log(`🧹 [PURGE] Purged ${result.deletedCount} synced orders from local MongoDB.`);
+        res.json({ success: true, count: result.deletedCount });
+    } catch (error) {
+        console.error('❌ [PURGE] Error:', error.message);
         res.status(500).json({ success: false, error: error.message });
     }
 });
@@ -792,6 +2080,49 @@ app.post('/api/sync/history', async (req, res) => {
     }
 });
 
+// Helper to merge cloud product updates with local inventory state
+function mergeProductInventoryState(incoming, existing) {
+    if (!existing) return { product: incoming, changed: false };
+    
+    let changed = false;
+    
+    // Top-level product
+    const localMode = existing.inventoryConfig?.mode || 'none';
+    if (localMode !== 'none') {
+        if (incoming.inventoryConfig && incoming.inventoryConfig.currentStock !== existing.inventoryConfig.currentStock) {
+            incoming.inventoryConfig.currentStock = existing.inventoryConfig.currentStock;
+            changed = true;
+        }
+        if (incoming.isAvailable !== existing.isAvailable) {
+            incoming.isAvailable = existing.isAvailable;
+            changed = true;
+        }
+    }
+    
+    // Variants
+    if (incoming.variants && existing.variants) {
+        incoming.variants = incoming.variants.map(v => {
+            const existingVar = existing.variants.find(ev => ev.id === v.id);
+            if (existingVar) {
+                const varMode = existingVar.inventoryConfig?.mode || 'none';
+                if (varMode !== 'none') {
+                    if (v.inventoryConfig && v.inventoryConfig.currentStock !== existingVar.inventoryConfig.currentStock) {
+                        v.inventoryConfig.currentStock = existingVar.inventoryConfig.currentStock;
+                        changed = true;
+                    }
+                    if (v.isAvailable !== existingVar.isAvailable) {
+                        v.isAvailable = existingVar.isAvailable;
+                        changed = true;
+                    }
+                }
+            }
+            return v;
+        });
+    }
+    
+    return { product: incoming, changed };
+}
+
 // 2.4 Mass Sync Products from Cloud
 app.post('/api/sync/products', async (req, res) => {
     try {
@@ -799,12 +2130,17 @@ app.post('/api/sync/products', async (req, res) => {
         if (!products || products.length === 0) {
             return res.json({ success: true, count: 0 });
         }
+        const existingProducts = await Product.find({ id: { $in: products.map(p => p.id) } });
+        const existingMap = new Map(existingProducts.map(p => [p.id, p]));
+
         const ops = products.map(p => {
             const { _id, ...data } = p;
+            const existing = existingMap.get(p.id);
+            const { product: mergedData, changed } = mergeProductInventoryState(data, existing);
             return {
                 updateOne: {
                     filter: { id: p.id },
-                    update: { $set: { ...data, isSynced: true } },
+                    update: { $set: { ...mergedData, isSynced: !changed } },
                     upsert: true
                 }
             };
@@ -827,12 +2163,17 @@ app.post('/api/sync/menu', async (req, res) => {
 
         // 1. Sync Products
         if (products && products.length > 0) {
+            const existingProducts = await Product.find({ id: { $in: products.map(p => p.id) } });
+            const existingMap = new Map(existingProducts.map(p => [p.id, p]));
+
             const productOps = products.map(p => {
                 const { _id, ...data } = p;
+                const existing = existingMap.get(p.id);
+                const { product: mergedData, changed } = mergeProductInventoryState(data, existing);
                 return {
                     updateOne: {
                         filter: { id: p.id },
-                        update: { $set: { ...data, isSynced: true } },
+                        update: { $set: { ...mergedData, isSynced: !changed } },
                         upsert: true
                     }
                 };
@@ -1201,13 +2542,33 @@ app.post('/api/sync/delivery-partners', async (req, res) => {
 
 // --- CLIENT CONFIGS & RESTAURANT SETTINGS ---
 
+function sanitizeFirestoreObject(obj) {
+  if (!obj || typeof obj !== 'object') return obj;
+
+  // If it's a Firestore Timestamp representation: { seconds, nanoseconds }
+  if (typeof obj.seconds === 'number' && typeof obj.nanoseconds === 'number') {
+    return new Date(obj.seconds * 1000 + Math.floor(obj.nanoseconds / 1000000));
+  }
+
+  if (Array.isArray(obj)) {
+    return obj.map(item => sanitizeFirestoreObject(item));
+  }
+
+  const cleaned = {};
+  for (const key of Object.keys(obj)) {
+    cleaned[key] = sanitizeFirestoreObject(obj[key]);
+  }
+  return cleaned;
+}
+
 app.post('/api/sync/client_configs', async (req, res) => {
     console.log('🔄 [SYNC] Client Configs sync request received');
     try {
         const { configs } = req.body;
         if (!configs || configs.length === 0) return res.json({ success: true, count: 0 });
         const ops = configs.map(c => {
-            const { _id, ...data } = c;
+            const cleanC = sanitizeFirestoreObject(c);
+            const { _id, __v, ...data } = cleanC;
             return {
                 updateOne: {
                     filter: { id: c.id },
@@ -1249,7 +2610,7 @@ app.put('/api/client_configs/:id', async (req, res) => {
         const updated = await ClientConfig.findOneAndUpdate(
             { id: req.params.id },
             { $set: { ...req.body, isSynced: false } },
-            { new: true, upsert: true }
+            { returnDocument: 'after', upsert: true }
         );
         res.json({ success: true, data: updated });
     } catch (error) {
@@ -1263,7 +2624,8 @@ app.post('/api/sync/restaurant_settings', async (req, res) => {
         const { settings } = req.body;
         if (!settings || settings.length === 0) return res.json({ success: true, count: 0 });
         const ops = settings.map(s => {
-            const { _id, ...data } = s;
+            const cleanS = sanitizeFirestoreObject(s);
+            const { _id, __v, ...data } = cleanS;
             return {
                 updateOne: {
                     filter: { id: s.id },
@@ -1305,7 +2667,7 @@ app.put('/api/restaurant_settings/:id', async (req, res) => {
         const updated = await RestaurantSetting.findOneAndUpdate(
             { id: req.params.id },
             { $set: { ...req.body, isSynced: false } },
-            { new: true, upsert: true }
+            { returnDocument: 'after', upsert: true }
         );
         res.json({ success: true, data: updated });
     } catch (error) {
@@ -1363,7 +2725,7 @@ app.put('/api/receipt_settings/:id', async (req, res) => {
         const updated = await ReceiptSetting.findOneAndUpdate(
             { id: req.params.id },
             { $set: { ...req.body, isSynced: false } },
-            { new: true, upsert: true }
+            { returnDocument: 'after', upsert: true }
         );
         res.json({ success: true, data: updated });
     } catch (error) {
@@ -1421,9 +2783,114 @@ app.put('/api/security_configs/:id', async (req, res) => {
         const updated = await SecurityConfig.findOneAndUpdate(
             { id: req.params.id },
             { $set: { ...req.body, isSynced: false } },
-            { new: true, upsert: true }
+            { returnDocument: 'after', upsert: true }
         );
         res.json({ success: true, data: updated });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// --- ANALYTICS VAULT (SHIFT REPORTS) ---
+
+app.post('/api/sync/analytics_vault', async (req, res) => {
+    try {
+        const reports = Array.isArray(req.body) ? req.body : (req.body.reports || []);
+        if (!Array.isArray(reports)) {
+            return res.status(400).json({ success: false, error: 'Data must be an array' });
+        }
+        const ops = reports.map(item => {
+            const { _id, ...data } = item;
+            return {
+                updateOne: {
+                    filter: { id: item.id },
+                    update: { $set: { ...data, isSynced: true } },
+                    upsert: true
+                }
+            };
+        });
+        if (ops.length > 0) {
+            await AnalyticsVault.bulkWrite(ops);
+        }
+        res.json({ success: true, message: `Successfully synced ${reports.length} reports` });
+    } catch (error) {
+        console.error('❌ Sync Analytics Vault Error:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.get('/api/analytics_vault', async (req, res) => {
+    try {
+        const { branchId, startDate, endDate, excludeDate } = req.query;
+        const query = {};
+        
+        if (branchId && branchId !== 'all') {
+            query.branchId = branchId;
+        }
+        
+        if (startDate || endDate) {
+            query['metadata.date'] = {};
+            if (startDate) query['metadata.date'].$gte = startDate;
+            if (endDate) query['metadata.date'].$lte = endDate + '\uf8ff';
+        }
+        
+        if (excludeDate) {
+            if (!query['metadata.date']) query['metadata.date'] = {};
+            query['metadata.date'].$ne = excludeDate;
+        }
+        
+        const reports = await AnalyticsVault.find(query).sort({ 'metadata.date': -1 });
+        res.json({ success: true, data: reports });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.get('/api/analytics_vault/:id', async (req, res) => {
+    try {
+        const report = await AnalyticsVault.findOne({ id: req.params.id });
+        if (report) {
+            res.json({ success: true, data: report });
+        } else {
+            res.status(404).json({ success: false, message: 'Report not found' });
+        }
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/analytics_vault', async (req, res) => {
+    try {
+        const newReport = new AnalyticsVault({ ...req.body, id: req.body.id || `${Date.now()}`, isSynced: false });
+        await newReport.save();
+        res.json({ success: true, data: newReport });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.put('/api/analytics_vault/:id', async (req, res) => {
+    try {
+        const updated = await AnalyticsVault.findOneAndUpdate(
+            { id: req.params.id },
+            { $set: { ...req.body, isSynced: false } },
+            { returnDocument: 'after', upsert: true }
+        );
+        res.json({ success: true, data: updated });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.delete('/api/analytics_vault/:id', async (req, res) => {
+    try {
+        const deleted = await AnalyticsVault.findOneAndDelete({ id: req.params.id });
+        if (deleted) {
+            await DeletionLog.create({ collectionName: 'analytics_vault', itemId: req.params.id, isSynced: false });
+            res.json({ success: true, message: 'Report deleted' });
+        } else {
+            res.status(404).json({ success: false, message: 'Report not found' });
+        }
     } catch (error) {
         res.status(500).json({ success: false, error: error.message });
     }
@@ -1440,6 +2907,17 @@ app.get('/api/branches', async (req, res) => {
     }
 });
 
+app.get('/api/branches/:id', async (req, res) => {
+    try {
+        const branch = await Branch.findOne({ id: req.params.id });
+        if (!branch) return res.status(404).json({ success: false, error: 'Branch not found' });
+        res.json({ success: true, data: branch });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+
 app.post('/api/branches', async (req, res) => {
     try {
         const data = req.body;
@@ -1447,7 +2925,7 @@ app.post('/api/branches', async (req, res) => {
         const branch = await Branch.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, updatedAt: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`🏢 Branch Created: ${branch.name} (ID: ${branch.id})`);
         res.status(201).json({ success: true, data: branch });
@@ -1461,7 +2939,7 @@ app.put('/api/branches/:id', async (req, res) => {
         const branch = await Branch.findOneAndUpdate(
             { id: req.params.id },
             { ...req.body, isSynced: false, updatedAt: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!branch) return res.status(404).json({ success: false, error: 'Branch not found' });
         res.json({ success: true, data: branch });
@@ -1486,12 +2964,30 @@ app.post('/api/sync/branches', async (req, res) => {
         const { branches } = req.body;
         if (!branches || branches.length === 0) return res.json({ success: true, count: 0 });
         const ops = branches.map(b => {
-            const { _id, ...data } = b;
+            const cleanB = sanitizeFirestoreObject(b);
+            const { _id, __v, ...data } = cleanB;
             return { updateOne: { filter: { id: b.id }, update: { $set: { ...data, isSynced: true } }, upsert: true } };
         });
         await Branch.bulkWrite(ops);
         console.log(`🏢 [SYNC] Synced ${branches.length} branches`);
         res.json({ success: true, count: branches.length });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/sync/admins', async (req, res) => {
+    try {
+        const { admins } = req.body;
+        if (!admins || admins.length === 0) return res.json({ success: true, count: 0 });
+        const ops = admins.map(a => {
+            const cleanA = sanitizeFirestoreObject(a);
+            const { _id, __v, ...data } = cleanA;
+            return { updateOne: { filter: { id: a.id }, update: { $set: { ...data, isSynced: true } }, upsert: true } };
+        });
+        await Admin.bulkWrite(ops);
+        console.log(`👨‍💼 [SYNC] Synced ${admins.length} admins`);
+        res.json({ success: true, count: admins.length });
     } catch (error) {
         res.status(500).json({ success: false, error: error.message });
     }
@@ -1525,7 +3021,7 @@ app.post('/api/coupons', async (req, res) => {
         const coupon = await Coupon.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, updatedAt: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`🎫 Coupon Created: ${coupon.code} (ID: ${coupon.id})`);
         res.status(201).json({ success: true, data: coupon });
@@ -1539,7 +3035,7 @@ app.put('/api/coupons/:id', async (req, res) => {
         const coupon = await Coupon.findOneAndUpdate(
             { id: req.params.id },
             { ...req.body, isSynced: false, updatedAt: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!coupon) return res.status(404).json({ success: false, error: 'Coupon not found' });
         res.json({ success: true, data: coupon });
@@ -1593,7 +3089,7 @@ app.post('/api/kitchen_sections', async (req, res) => {
         const section = await KitchenSection.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, updatedAt: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`👨‍🍳 Kitchen Section Created: ${section.name} (ID: ${section.id})`);
         res.status(201).json({ success: true, data: section });
@@ -1607,7 +3103,7 @@ app.put('/api/kitchen_sections/:id', async (req, res) => {
         const section = await KitchenSection.findOneAndUpdate(
             { id: req.params.id },
             { ...req.body, isSynced: false, updatedAt: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!section) return res.status(404).json({ success: false, error: 'Kitchen section not found' });
         res.json({ success: true, data: section });
@@ -1717,7 +3213,7 @@ app.post('/api/delivery-partners', async (req, res) => {
         const partner = await DeliveryPartner.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`🚚 Delivery Partner Created/Updated: ${partner.name} (ID: ${partner.id})`);
         res.status(201).json({ success: true, data: partner });
@@ -1734,7 +3230,7 @@ app.patch('/api/delivery-partners/:id', async (req, res) => {
         const partner = await DeliveryPartner.findOneAndUpdate(
             { id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!partner) return res.status(404).json({ success: false, error: 'Partner not found' });
         console.log(`✏️ Delivery Partner Updated: ${partner.name} (ID: ${partner.id})`);
@@ -1816,7 +3312,7 @@ app.post('/api/products', async (req, res) => {
         const product = await Product.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`🍔 Product Created/Updated: ${product.title} (ID: ${product.id})`);
         res.status(201).json({ success: true, data: product });
@@ -1833,7 +3329,7 @@ app.put('/api/products/:id', async (req, res) => {
         const product = await Product.findOneAndUpdate(
             { id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!product) return res.status(404).json({ success: false, error: 'Product not found' });
         console.log(`✏️ Product Updated: ${product.title} (ID: ${product.id})`);
@@ -1871,7 +3367,7 @@ app.post('/api/categories', async (req, res) => {
         const category = await Category.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`📋 Category Created/Updated: ${category.label} (ID: ${category.id})`);
         res.status(201).json({ success: true, data: category });
@@ -1886,7 +3382,7 @@ app.put('/api/categories/:id', async (req, res) => {
         const category = await Category.findOneAndUpdate(
             { id },
             { ...req.body, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!category) return res.status(404).json({ success: false, error: 'Category not found' });
         res.json({ success: true, data: category });
@@ -1920,7 +3416,7 @@ app.post('/api/deals', async (req, res) => {
         const deal = await Deal.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: deal });
     } catch (error) {
@@ -1934,7 +3430,7 @@ app.put('/api/deals/:id', async (req, res) => {
         const deal = await Deal.findOneAndUpdate(
             { id },
             { ...req.body, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!deal) return res.status(404).json({ success: false, error: 'Deal not found' });
         res.json({ success: true, data: deal });
@@ -1968,7 +3464,7 @@ app.post('/api/tables', async (req, res) => {
         const table = await Table.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: table });
     } catch (error) {
@@ -1982,7 +3478,7 @@ app.put('/api/tables/:id', async (req, res) => {
         const table = await Table.findOneAndUpdate(
             { id },
             { ...req.body, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!table) return res.status(404).json({ success: false, error: 'Table not found' });
         res.json({ success: true, data: table });
@@ -2098,7 +3594,7 @@ app.post('/api/expenses', async (req, res) => {
         const expense = await Expense.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: expense });
     } catch (error) {
@@ -2113,7 +3609,7 @@ app.put('/api/expenses/:id', async (req, res) => {
         const expense = await Expense.findOneAndUpdate(
             { id },
             { ...req.body, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!expense) return res.status(404).json({ success: false, error: 'Expense not found' });
         res.json({ success: true, data: expense });
@@ -2195,10 +3691,45 @@ app.post('/api/suppliers', async (req, res) => {
         const supplier = await Supplier.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: supplier });
     } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.put('/api/suppliers/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const data = req.body;
+        const supplier = await Supplier.findOneAndUpdate(
+            { id },
+            { ...data, isSynced: false, lastUpdated: new Date() },
+            { returnDocument: 'after' }
+        );
+        if (!supplier) return res.status(404).json({ success: false, error: 'Supplier not found' });
+        console.log(`✏️ Supplier Updated: ${supplier.name} (ID: ${supplier.id})`);
+        res.json({ success: true, data: supplier });
+    } catch (error) {
+        console.error('❌ Supplier Update Error:', error.message);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.delete('/api/suppliers/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+        const supplier = await Supplier.findOneAndDelete({ id });
+        if (!supplier) return res.status(404).json({ success: false, error: 'Supplier not found' });
+        console.log(`🗑️ Supplier Deleted: ${supplier.name} (ID: ${supplier.id})`);
+        
+        // Log deletion for sync engine
+        await DeletionLog.create({ itemId: id, collectionName: 'suppliers' });
+
+        res.json({ success: true, data: supplier });
+    } catch (error) {
+        console.error('❌ Supplier Delete Error:', error.message);
         res.status(500).json({ success: false, error: error.message });
     }
 });
@@ -2230,7 +3761,7 @@ app.post('/api/admins', async (req, res) => {
         const admin = await Admin.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: admin });
     } catch (error) {
@@ -2256,7 +3787,7 @@ app.put('/api/admins/:id', async (req, res) => {
         const admin = await Admin.findOneAndUpdate(
             { $or: [{ id }, { email: { $regex: new RegExp(`^${id}$`, 'i') } }] },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!admin) return res.status(404).json({ success: false, error: 'Admin/Staff not found' });
         res.json({ success: true, data: admin });
@@ -2281,7 +3812,7 @@ app.patch('/api/admins/:id', async (req, res) => {
         const admin = await Admin.findOneAndUpdate(
             { $or: [{ id }, { email: { $regex: new RegExp(`^${id}$`, 'i') } }] },
             mongoUpdate,
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!admin) return res.status(404).json({ success: false, error: 'Admin/Staff not found' });
         res.json({ success: true, data: admin });
@@ -2324,7 +3855,7 @@ app.post('/api/staff_attendance', async (req, res) => {
         const record = await StaffAttendance.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: record });
     } catch (error) {
@@ -2338,7 +3869,7 @@ app.patch('/api/staff_attendance/:id', async (req, res) => {
         const record = await StaffAttendance.findOneAndUpdate(
             { id },
             { ...req.body, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!record) return res.status(404).json({ success: false, error: 'Record not found' });
         res.json({ success: true, data: record });
@@ -2411,7 +3942,7 @@ app.post('/api/finance_accounts', async (req, res) => {
         const account = await FinanceAccount.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: account });
     } catch (error) {
@@ -2442,7 +3973,7 @@ app.post('/api/finance_transactions', async (req, res) => {
         const tx = await FinanceTransaction.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: tx });
     } catch (error) {
@@ -2520,7 +4051,7 @@ app.post('/api/shifts', async (req, res) => {
         const shift = await Shift.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         res.status(201).json({ success: true, data: shift });
     } catch (error) {
@@ -2534,7 +4065,7 @@ app.put('/api/shifts/:id', async (req, res) => {
         const shift = await Shift.findOneAndUpdate(
             { id },
             { ...req.body, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!shift) return res.status(404).json({ success: false, error: 'Shift not found' });
         res.json({ success: true, data: shift });
@@ -2585,7 +4116,7 @@ app.post('/api/supplier_transactions', async (req, res) => {
         const tx = await SupplierTransaction.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
 
         // Update Supplier Balance
@@ -2734,7 +4265,7 @@ app.post('/api/cash_settlements', async (req, res) => {
                     lastUpdated: new Date()
                 }
             },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (staff) {
@@ -2774,7 +4305,7 @@ app.post('/api/cash_settlements', async (req, res) => {
                     $inc: { walletBalance: amount },
                     $set: { isSynced: false, lastUpdated: new Date() }
                 },
-                { new: true }
+                { returnDocument: 'after' }
             );
 
             if (collector) {
@@ -2897,12 +4428,13 @@ app.get('/api/customers', async (req, res) => {
         let query = {};
         if (search) {
             const searchLower = search.toLowerCase();
+            const escapedSearch = search.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
             query = {
                 $or: [
-                    { displayName: { $regex: search, $options: 'i' } },
-                    { email: { $regex: search, $options: 'i' } },
-                    { phoneNumber: { $regex: search, $options: 'i' } },
-                    { whatsappNumber: { $regex: search, $options: 'i' } },
+                    { displayName: { $regex: escapedSearch, $options: 'i' } },
+                    { email: { $regex: escapedSearch, $options: 'i' } },
+                    { phoneNumber: { $regex: escapedSearch, $options: 'i' } },
+                    { whatsappNumber: { $regex: escapedSearch, $options: 'i' } },
                     { searchKeywords: searchLower }
                 ]
             };
@@ -2941,7 +4473,7 @@ app.post('/api/customers', async (req, res) => {
         const customer = await Customer.findOneAndUpdate(
             { id: data.id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { upsert: true, new: true, setDefaultsOnInsert: true }
+            { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         );
         console.log(`➕ Customer Created: ${customer.displayName || 'Anonymous'} (${customer.id})`);
         res.status(201).json({ success: true, data: customer });
@@ -2959,7 +4491,7 @@ app.put('/api/customers/:id', async (req, res) => {
         const customer = await Customer.findOneAndUpdate(
             { id },
             { ...data, isSynced: false, lastUpdated: new Date() },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!customer) return res.status(404).json({ success: false, error: 'Customer not found' });
         console.log(`✏️ Customer Updated: ${customer.displayName} (${customer.id})`);
@@ -2978,7 +4510,7 @@ app.patch('/api/customers/:id', async (req, res) => {
         const customer = await Customer.findOneAndUpdate(
             { id },
             { $set: { ...data, isSynced: false, lastUpdated: new Date() } },
-            { new: true }
+            { returnDocument: 'after' }
         );
         if (!customer) return res.status(404).json({ success: false, error: 'Customer not found' });
         console.log(`🔧 Customer Patched: ${customer.displayName} — fields: ${Object.keys(data).join(', ')}`);
@@ -3464,13 +4996,14 @@ app.get('/api/orders', async (req, res) => {
       query['contactInfo.phoneNumber'] = phoneNumber;
     }
 
-    const maxLimit = parseInt(limit) || 100;
+    const maxLimit = limit ? parseInt(limit) : null;
     const skipCount = parseInt(skip) || 0;
     
-    const orders = await Order.find(query)
-      .sort({ createdAt: -1 })
-      .skip(skipCount)
-      .limit(maxLimit);
+    let q = Order.find(query).sort({ createdAt: -1 }).skip(skipCount);
+    if (maxLimit) {
+      q = q.limit(maxLimit);
+    }
+    const orders = await q;
 
     // Ensure every order has an 'id' field for frontend merging
     const formattedOrders = orders.map(o => {
@@ -3524,6 +5057,46 @@ app.get('/api/inventory', async (req, res) => {
   } catch (error) { res.status(500).json({ error: error.message }); }
 });
 
+// --- Company Management Endpoints ---
+app.get('/api/companies', async (req, res) => {
+  try {
+    const companies = await Company.find({}).sort({ name: 1 });
+    res.json({ success: true, data: companies });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+app.post('/api/companies', async (req, res) => {
+  try {
+    const { id, name, branchId, branchIds, businessId } = req.body;
+    if (!id || !name) {
+      return res.status(400).json({ success: false, error: 'id and name are required' });
+    }
+    const company = await Company.findOneAndUpdate(
+      { id },
+      { id, name, branchId, branchIds, businessId, isSynced: false },
+      { upsert: true, new: true }
+    );
+    res.json({ success: true, data: company });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
+app.delete('/api/companies/:id', async (req, res) => {
+  try {
+    const company = await Company.findOneAndDelete({ id: req.params.id });
+    if (!company) {
+      return res.status(404).json({ success: false, error: 'Company not found' });
+    }
+    await DeletionLog.create({ collectionName: 'companies', itemId: req.params.id, isSynced: false });
+    res.json({ success: true, data: company });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 app.get('/api/admins/:email', async (req, res) => {
   try {
     logToFile(`🔍 Searching for admin: ${req.params.email}`);
@@ -3559,8 +5132,12 @@ app.get('/api/config', (req, res) => {
     const envContent = fs.readFileSync(envPath, 'utf8');
     const config = {};
     envContent.split('\n').forEach(line => {
-      const [key, value] = line.split('=');
-      if (key && value) config[key.trim()] = value.trim();
+      const equalsIndex = line.indexOf('=');
+      if (equalsIndex !== -1) {
+        const key = line.substring(0, equalsIndex).trim();
+        const value = line.substring(equalsIndex + 1).trim();
+        if (key) config[key] = value;
+      }
     });
     res.json(config);
   } catch (error) {
@@ -3571,7 +5148,7 @@ app.get('/api/config', (req, res) => {
 app.post('/api/config', (req, res) => {
   try {
     const { MONGO_URI, PORT, BRANCH_ID } = req.body;
-    const envPath = path.join(path.dirname(process.execPath), '.env');
+    const envPath = path.join(rootDir, '.env');
     let content = `MONGO_URI=${MONGO_URI}\nPORT=${PORT}\nBRANCH_ID=${BRANCH_ID || ''}`;
     fs.writeFileSync(envPath, content);
     res.json({ message: 'Config updated. Please restart server.' });
@@ -3581,15 +5158,59 @@ app.post('/api/config', (req, res) => {
 });
 
 app.get('/api/status', async (req, res) => {
-  const mongoStatus = mongoose.connection.readyState === 1 ? 'Connected' : 'Disconnected';
+  const dbState = mongoose.connection.readyState;
+  const isDbConnected = dbState === 1 || dbState === 2;
+
+  // Handshake Logic
+  const branchId = req.query.branchId;
+  if (branchId && branchId !== 'all') {
+    const currentBranchId = process.env.BRANCH_ID;
+    if (branchId !== currentBranchId) {
+      console.log(`🤝 [Handshake] Setting active branch ID to: ${branchId}`);
+      process.env.BRANCH_ID = branchId;
+      
+      // Update .env file to persist across restarts
+      try {
+        const envPath = path.join(rootDir, '.env');
+        const mongoUri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/techdine_local';
+        const port = process.env.PORT || 3001;
+        const content = `MONGO_URI=${mongoUri}\nPORT=${port}\nBRANCH_ID=${branchId}`;
+        fs.writeFileSync(envPath, content);
+      } catch (err) {
+        console.warn('⚠️ [Handshake] Failed to write new branchId to .env:', err.message);
+      }
+    }
+
+    // Ensure activeTunnelUrl fallback from file if not set in memory
+    if (!global.activeTunnelUrl && fs.existsSync(path.join(rootDir, 'tunnel-url.txt'))) {
+      try {
+        global.activeTunnelUrl = fs.readFileSync(path.join(rootDir, 'tunnel-url.txt'), 'utf8').trim();
+      } catch (e) {}
+    }
+
+    // Update local Branch document & Firestore in real-time for branchId
+    if (global.activeTunnelUrl) {
+      const { updateBranchTunnelUrl } = require('./syncEngine');
+      if (typeof updateBranchTunnelUrl === 'function') {
+        updateBranchTunnelUrl(global.activeTunnelUrl, branchId)
+          .then(() => {
+            global.lastSyncedTunnelUrl = global.activeTunnelUrl;
+          })
+          .catch(err => console.warn('⚠️ [Handshake] Failed to update branch tunnelUrl:', err.message));
+      }
+    }
+  }
+
   const serviceAccountPath = path.join(path.dirname(process.execPath), 'serviceAccountKey.json');
   const cloudSync = fs.existsSync(serviceAccountPath) ? 'Enabled' : 'Disabled (Key Missing)';
   
   res.json({
     server: 'Online',
-    mongodb: mongoStatus,
+    mongodb: isDbConnected ? 'Connected' : 'Disconnected',
     cloudSync: cloudSync,
-    uptime: process.uptime()
+    uptime: process.uptime(),
+    tunnelUrl: global.activeTunnelUrl || "",
+    branchId: process.env.BRANCH_ID || ""
   });
 });
 
@@ -3664,5 +5285,45 @@ app.listen(PORT, '0.0.0.0', () => {
   } catch (e) {
     console.error('❌ Sync Engine Failed: ' + e.message);
   }
+
+  // Start tunnelmole
+  try {
+    process.env.TUNNELMOLE_QUIET_MODE = '1';
+    const { tunnelmole } = require('tunnelmole');
+    
+    console.log(`🔗 Attempting to start tunnelmole on port ${PORT}...`);
+    
+    tunnelmole({ port: PORT })
+      .then(async (url) => {
+        console.log(`🌐 Tunnel started: ${url}`);
+        global.activeTunnelUrl = url;
+        
+        // Save tunnel URL to file
+        fs.writeFileSync(path.join(rootDir, 'tunnel-url.txt'), url);
+        
+        // Sync URL to cloud & local DB immediately for current branch
+        const currentBranch = process.env.BRANCH_ID || 'branch_default';
+        const { updateBranchTunnelUrl } = require('./syncEngine');
+        if (typeof updateBranchTunnelUrl === 'function') {
+          updateBranchTunnelUrl(url, currentBranch)
+            .then(() => console.log(`✅ [syncEngine] Tunnel URL updated successfully in Firestore & Local DB for branch ${currentBranch}.`))
+            .catch(err => console.warn('⚠️ [syncEngine] Failed to update tunnel URL:', err.message));
+        }
+      })
+      .catch((err) => {
+        console.error('❌ Tunnelmole failed to start:', err.message);
+      });
+  } catch (err) {
+    console.warn('⚠️ Tunnelmole failed to load or start:', err.message);
+  }
 });
+
+// Clean shutdown handler to terminate local server cleanly
+const cleanShutdown = () => {
+  console.log('\n🔌 Shutting down local server cleanly...');
+  process.exit(0);
+};
+
+process.on('SIGINT', cleanShutdown);
+process.on('SIGTERM', cleanShutdown);
 

@@ -7,6 +7,9 @@ const financeAccountSchema = new mongoose.Schema({
     balance: { type: Number, default: 0 },
     accountNumber: { type: String },
     bankName: { type: String },
+    category: { type: String },
+    status: { type: String },
+    businessId: { type: String },
     branchId: { type: String },
     isSynced: { type: Boolean, default: false },
     lastUpdated: { type: Date, default: Date.now }

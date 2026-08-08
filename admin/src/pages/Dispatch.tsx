@@ -6,15 +6,25 @@ import {
     updateDoc,
     serverTimestamp,
     arrayUnion,
-    increment
+    increment,
+    collection,
+    query,
+    where,
+    getDocs,
+    limit
 } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
 import { DispatchHeader } from '../components/dispatch/DispatchHeader';
 import { DispatchGrid } from '../components/dispatch/DispatchGrid';
 import { RiderLedger } from '../components/dispatch/RiderLedger';
+import { RiderLiveMap } from '../components/dispatch/RiderLiveMap';
+import { RiderDutyHeader } from '../components/dispatch/RiderDutyHeader';
+import { riderNotificationService } from '../services/riderNotificationService';
 import { useConfig } from '../context/ConfigContext';
 
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
+import { useNotificationStore } from '../store/useNotificationStore';
 import { useSearch } from '../context/SearchContext';
 import { useOrderStore } from '../store/useOrderStore';
 import { useStaffStore, ALL_STAFF_ROLES } from '../store/useStaffStore';
@@ -22,9 +32,10 @@ import { useLocalServerStore } from '../store/useLocalServerStore';
 
 export default function Dispatch() {
     const { searchQuery } = useSearch();
+    const addNotification = useNotificationStore(state => state.addNotification);
     const { user, role, permissions, categoryAccess, deliveryMethodAccess, name, canAssignStaff, staffRoleAccess, activeBranchId } = useAuth();
     const { settings } = useConfig();
-    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp } = useLocalServerStore();
+    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
 
     // Unified local mode check
     const isLocalMode = (isLocalFirst && isServerOnline && localServerIp) || (isMongoLocalEnabled && isMongoOnline);
@@ -42,12 +53,17 @@ export default function Dispatch() {
         unsync: unsyncStaff
     } = useStaffStore();
     const [activeTab, setActiveTab] = useState<'queue' | 'ledger'>('queue');
+    const [viewMode, setViewMode] = useState<'grid' | 'map'>('grid');
     const [soundOnLimit, setSoundOnLimit] = useState(() => localStorage.getItem('dispatch_sound_limit_enabled') === 'true');
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [showHeader, setShowHeader] = useState(() => localStorage.getItem('dispatch_header_visible') !== 'false');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
 
     const dispatchSettings = settings?.dispatchSettings;
+
+    useEffect(() => {
+        riderNotificationService.initialize();
+    }, []);
 
     useEffect(() => {
         const handleOnline = () => setIsOnline(true);
@@ -66,7 +82,7 @@ export default function Dispatch() {
             return () => unsyncStaff('dispatch');
         } else {
         }
-    }, [syncStaff, unsyncStaff, canAssignStaff, staffRoleAccess, activeBranchId]);
+    }, [syncStaff, unsyncStaff, canAssignStaff, JSON.stringify(staffRoleAccess || []), activeBranchId]);
 
     // GLOBAL STORE SYNC
     useEffect(() => {
@@ -119,6 +135,22 @@ export default function Dispatch() {
                 audio.play().catch(() => {});
             }
         }
+
+        // Trigger Rider Notification Beep for new assigned orders
+        newOrders.forEach((o: any) => {
+            const isMyAssignedOrder = (user?.email && o.riderId?.toLowerCase() === user.email.toLowerCase()) || 
+                                     (user?.uid && o.riderId?.toLowerCase() === user.uid.toLowerCase());
+            if (isMyAssignedOrder) {
+                riderNotificationService.notifyNewOrderAssigned({
+                    id: o.id,
+                    orderNumber: o.orderNumber,
+                    customerName: o.contactInfo?.fullName,
+                    deliveryAddress: o.contactInfo?.address || o.deliveryAddress,
+                    total: o.total
+                });
+            }
+        });
+
         const nextRef: any = {};
         allOrders.forEach(o => nextRef[o.id] = o);
         prevOrdersRef.current = nextRef;
@@ -260,7 +292,32 @@ export default function Dispatch() {
                 const targetMongoIp = mongoIp || 'localhost';
                 const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
 
-                if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
+                if (isSqliteLocalEnabled) {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+                        const updatedOrder = {
+                            ...currentOrder,
+                            ...updateData,
+                            timeline: [...(currentOrder.timeline || []), timelineEvent]
+                        };
+                        let syncStatus = 'pending';
+                        if (isSqliteCloudSyncEnabled && isOnline) {
+                            try {
+                                await updateDoc(orderRef, { ...updateData, updatedAt: serverTimestamp(), pickedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                                syncStatus = 'synced';
+                            } catch (fbErr) {
+                                console.error('[Dispatch SQLite Sync] Firestore upload failed:', fbErr);
+                            }
+                        }
+                        await sqliteService.run(
+                            'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                        );
+                    } catch (sqliteErr) {
+                        console.error('[Dispatch SQLite] Local save failed:', sqliteErr);
+                    }
+                } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                     try {
                         await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                             method: 'PATCH',
@@ -304,11 +361,33 @@ export default function Dispatch() {
                 
                 if (currentOrder.riderId && currentOrder.paymentStatus !== 'paid') {
                     updateData.riderPaymentStatus = 'collected';
-                    // Wallet updates only work in Firebase for now, but we'll try/catch
-                    try {
-                        const riderRef = doc(db, 'admins', currentOrder.riderId.toLowerCase());
-                        await updateDoc(riderRef, { walletBalance: increment(currentOrder.total || 0) });
-                    } catch (e) { console.warn("Wallet update failed in hybrid mode", e); }
+                    if (isSqliteLocalEnabled) {
+                        try {
+                            const { sqliteService } = await import('../services/sqliteService');
+                            await sqliteService.initialize();
+                            const riderEmailKey = currentOrder.riderId.toLowerCase().trim();
+                            const riderRows = await sqliteService.query('SELECT data FROM admins WHERE id = ?', [riderEmailKey]);
+                            if (riderRows.length > 0) {
+                                const riderData = typeof riderRows[0].data === 'string' ? JSON.parse(riderRows[0].data) : riderRows[0].data;
+                                const currentBalance = riderData.walletBalance || 0;
+                                riderData.walletBalance = Number(currentBalance) + Number(currentOrder.total || 0);
+                                riderData.updatedAt = new Date().toISOString();
+
+                                await sqliteService.run(
+                                    'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                    [riderEmailKey, JSON.stringify(riderData), riderData.updatedAt, 'pending']
+                                );
+                            }
+                        } catch (sqliteErr) {
+                            console.error('[Dispatch SQLite Wallet] Rider wallet update failed on complete:', sqliteErr);
+                        }
+                    } else {
+                        // Wallet updates only work in Firebase for now, but we'll try/catch
+                        try {
+                            const riderRef = doc(db, 'admins', currentOrder.riderId.toLowerCase());
+                            await updateDoc(riderRef, { walletBalance: increment(currentOrder.total || 0) });
+                        } catch (e) { console.warn("Wallet update failed in hybrid mode", e); }
+                    }
                 } else {
                     updateData.riderPaymentStatus = 'settled';
                 }
@@ -322,7 +401,32 @@ export default function Dispatch() {
             const targetMongoIp = mongoIp || 'localhost';
             const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
 
-            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const updatedOrder = {
+                        ...currentOrder,
+                        ...updateData,
+                        timeline: [...(currentOrder.timeline || []), timelineEvent]
+                    };
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            await updateDoc(orderRef, { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Dispatch SQLite Sync] Firestore upload failed:', fbErr);
+                        }
+                    }
+                    await sqliteService.run(
+                        'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                    );
+                } catch (sqliteErr) {
+                    console.error('[Dispatch SQLite] Local save failed:', sqliteErr);
+                }
+            } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
                     await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                         method: 'PATCH',
@@ -338,6 +442,185 @@ export default function Dispatch() {
             }
 
         } catch (error: any) { alert(error.message || "Failed to update status."); }
+    };
+
+    const handleUpdateCustomerLocation = async (orderId: string, customerUid: string | undefined, customerPhone: string | undefined, coordinates: { lat: number; lng: number }) => {
+        try {
+            const currentOrder = allOrders.find(o => o.id === orderId);
+            if (!currentOrder) return;
+
+            const orderRef = doc(db, 'orders', orderId);
+            const staffInfo = { uid: user?.uid || 'unknown', name: name || user?.displayName || user?.email?.split('@')[0] || 'Staff', at: new Date() };
+
+            const timelineEvent = { 
+                action: 'location_pin',
+                value: `${coordinates.lat.toFixed(6)}, ${coordinates.lng.toFixed(6)}`,
+                at: new Date().toISOString(), 
+                user: { ...staffInfo, email: user?.email || '', role: 'rider' } 
+            };
+
+            // Optimistic Update order locally in Zustand
+            useOrderStore.getState().updateLocalOrder(orderId, { 
+                coordinates, 
+                timeline: [...(currentOrder.timeline || []), timelineEvent] 
+            });
+
+            // --- 1. Cloud Firestore / Firebase Update ---
+            const orderSource = currentOrder._source;
+            const targetMongoIp = mongoIp || 'localhost';
+            const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
+
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    
+                    // Update Order in SQLite
+                    const updatedOrder = {
+                        ...currentOrder,
+                        coordinates,
+                        timeline: [...(currentOrder.timeline || []), timelineEvent]
+                    };
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            await updateDoc(orderRef, { 
+                                coordinates, 
+                                updatedAt: serverTimestamp(), 
+                                timeline: arrayUnion(timelineEvent) 
+                            });
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Location SQLite Sync] Firestore Order upload failed:', fbErr);
+                        }
+                    }
+                    await sqliteService.run(
+                        'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                    );
+
+                    // Update Customer in SQLite
+                    let targetCustId = customerUid;
+                    if (!targetCustId && customerPhone) {
+                        const cleanPhone = customerPhone.replace(/\D/g, '');
+                        const custRows = await sqliteService.query('SELECT id, data FROM customers');
+                        const foundCust = custRows.find((r: any) => {
+                            const cData = JSON.parse(r.data);
+                            const p1 = String(cData.phoneNumber || '').replace(/\D/g, '');
+                            const p2 = String(cData.whatsappNumber || '').replace(/\D/g, '');
+                            return (p1 && p1.includes(cleanPhone)) || (p2 && p2.includes(cleanPhone)) || (cleanPhone && (p1.includes(cleanPhone) || p2.includes(cleanPhone)));
+                        });
+                        if (foundCust) {
+                            targetCustId = foundCust.id;
+                        }
+                    }
+
+                    if (targetCustId) {
+                        const custRows = await sqliteService.query('SELECT data FROM customers WHERE id = ?', [targetCustId]);
+                        if (custRows.length > 0) {
+                            const custData = JSON.parse(custRows[0].data);
+                            custData.coordinates = coordinates;
+                            custData.updatedAt = new Date().toISOString();
+                            
+                            let custSync = 'pending';
+                            if (isSqliteCloudSyncEnabled && isOnline) {
+                                try {
+                                    const custRef = doc(db, 'users', targetCustId);
+                                    await updateDoc(custRef, { coordinates, updatedAt: serverTimestamp() });
+                                    custSync = 'synced';
+                                } catch (fbErr) {
+                                    console.error('[Location SQLite Sync] Firestore Customer upload failed:', fbErr);
+                                }
+                            }
+                            await sqliteService.run(
+                                'INSERT INTO customers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [targetCustId, JSON.stringify(custData), custData.updatedAt, custSync]
+                            );
+                        }
+                    }
+
+                } catch (sqliteErr) {
+                    console.error('[Location SQLite] Local save failed:', sqliteErr);
+                }
+            } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
+                try {
+                    // Update Order in Mongo/Local Server
+                    await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ coordinates, timeline: [...(currentOrder.timeline || []), timelineEvent] })
+                    });
+
+                    // Update Customer in Mongo/Local Server
+                    let targetCustId = customerUid;
+                    if (!targetCustId && customerPhone) {
+                        const cleanPhone = customerPhone.replace(/\D/g, '');
+                        const res = await fetch(`http://${targetIp}:3001/api/customers`);
+                        if (res.ok) {
+                            const { data: customers } = await res.json();
+                            const found = customers.find((c: any) => {
+                                const p1 = String(c.phoneNumber || '').replace(/\D/g, '');
+                                const p2 = String(c.whatsappNumber || '').replace(/\D/g, '');
+                                return p1.includes(cleanPhone) || p2.includes(cleanPhone);
+                            });
+                            if (found) targetCustId = found.id || found._id;
+                        }
+                    }
+
+                    if (targetCustId) {
+                        await fetch(`http://${targetIp}:3001/api/customers/${targetCustId}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ coordinates })
+                        });
+                    }
+
+                } catch (err) {
+                    console.error("[Location] Hybrid update failed, falling back to Firebase:", err);
+                    await updateFirebaseLocation(orderId, customerUid, customerPhone, coordinates, timelineEvent);
+                }
+            } else {
+                await updateFirebaseLocation(orderId, customerUid, customerPhone, coordinates, timelineEvent);
+            }
+
+            addNotification({
+                title: 'Location Saved',
+                message: `GPS Coordinates pinned for customer profile & order #${currentOrder.orderNumber || orderId.slice(-6).toUpperCase()}`,
+                type: 'success'
+            });
+        } catch (error: any) {
+            console.error('Failed to update location:', error);
+            alert(error.message || "Failed to update location.");
+        }
+    };
+
+    const updateFirebaseLocation = async (orderId: string, customerUid: string | undefined, customerPhone: string | undefined, coordinates: { lat: number; lng: number }, timelineEvent: any) => {
+        const orderRef = doc(db, 'orders', orderId);
+        await updateDoc(orderRef, { 
+            coordinates, 
+            updatedAt: serverTimestamp(), 
+            timeline: arrayUnion(timelineEvent) 
+        });
+
+        let targetCustId = customerUid;
+        if (!targetCustId && customerPhone) {
+            const cleanPhone = customerPhone.replace(/\D/g, '');
+            // Query Firestore users collection for matching phone number variations
+            const variations = [cleanPhone, '0' + cleanPhone, '+92' + cleanPhone, '92' + cleanPhone];
+            const q = query(collection(db, 'users'), where('phoneNumber', 'in', variations), limit(1));
+            const snap = await getDocs(q);
+            if (!snap.empty) {
+                targetCustId = snap.docs[0].id;
+            }
+        }
+
+        if (targetCustId) {
+            const userRef = doc(db, 'users', targetCustId);
+            await updateDoc(userRef, {
+                coordinates,
+                updatedAt: serverTimestamp()
+            });
+        }
     };
 
     const handleUpdatePaymentStatus = async (orderId: string, newPaymentStatus: 'paid' | 'unpaid') => {
@@ -367,7 +650,32 @@ export default function Dispatch() {
             const targetMongoIp = mongoIp || 'localhost';
             const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
 
-            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const updatedOrder = {
+                        ...order,
+                        ...updateData,
+                        timeline: [...(order.timeline || []), timelineEvent]
+                    };
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Dispatch SQLite Sync] Firestore upload failed:', fbErr);
+                        }
+                    }
+                    await sqliteService.run(
+                        'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                    );
+                } catch (sqliteErr) {
+                    console.error('[Dispatch SQLite] Local save failed:', sqliteErr);
+                }
+            } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
                     await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                         method: 'PATCH',
@@ -394,12 +702,53 @@ export default function Dispatch() {
                         if (lastPaidEntry?.user?.email) targetAdminEmail = lastPaidEntry.user.email.toLowerCase();
                     }
 
-                    const adminRef = doc(db, 'admins', targetAdminEmail);
-                    await updateDoc(adminRef, { walletBalance: increment(isPaid ? amount : -amount) });
+                    if (isSqliteLocalEnabled) {
+                        try {
+                            const { sqliteService } = await import('../services/sqliteService');
+                            await sqliteService.initialize();
 
-                    if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
-                        const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
-                        await updateDoc(riderRef, { walletBalance: increment(isPaid ? -amount : amount) });
+                            // 1. Admin Wallet Update
+                            const adminEmailKey = targetAdminEmail.toLowerCase().trim();
+                            const adminRows = await sqliteService.query('SELECT data FROM admins WHERE id = ?', [adminEmailKey]);
+                            if (adminRows.length > 0) {
+                                const adminData = typeof adminRows[0].data === 'string' ? JSON.parse(adminRows[0].data) : adminRows[0].data;
+                                const currentBalance = adminData.walletBalance || 0;
+                                adminData.walletBalance = Number(currentBalance) + Number(isPaid ? amount : -amount);
+                                adminData.updatedAt = new Date().toISOString();
+
+                                await sqliteService.run(
+                                    'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                    [adminEmailKey, JSON.stringify(adminData), adminData.updatedAt, 'pending']
+                                );
+                            }
+
+                            // 2. Rider Wallet Update (Handover)
+                            if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
+                                const riderEmailKey = order.riderId.toLowerCase().trim();
+                                const riderRows = await sqliteService.query('SELECT data FROM admins WHERE id = ?', [riderEmailKey]);
+                                if (riderRows.length > 0) {
+                                    const riderData = typeof riderRows[0].data === 'string' ? JSON.parse(riderRows[0].data) : riderRows[0].data;
+                                    const currentBalance = riderData.walletBalance || 0;
+                                    riderData.walletBalance = Number(currentBalance) + Number(isPaid ? -amount : amount);
+                                    riderData.updatedAt = new Date().toISOString();
+
+                                    await sqliteService.run(
+                                        'INSERT INTO admins (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                        [riderEmailKey, JSON.stringify(riderData), riderData.updatedAt, 'pending']
+                                    );
+                                }
+                            }
+                        } catch (err) {
+                            console.error('Local SQLite wallet update failed in Dispatch:', err);
+                        }
+                    } else {
+                        const adminRef = doc(db, 'admins', targetAdminEmail);
+                        await updateDoc(adminRef, { walletBalance: increment(isPaid ? amount : -amount) });
+
+                        if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
+                            const riderRef = doc(db, 'admins', order.riderId.toLowerCase());
+                            await updateDoc(riderRef, { walletBalance: increment(isPaid ? -amount : amount) });
+                        }
                     }
                 } catch (e) { console.warn("Syncing wallet balance failed", e); }
             }
@@ -454,7 +803,32 @@ export default function Dispatch() {
             const targetMongoIp = mongoIp || 'localhost';
             const targetIp = (orderSource === 'mongo_local' || (isMongoLocalEnabled && isMongoOnline)) ? targetMongoIp : localServerIp;
 
-            if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const updatedOrder = {
+                        ...order,
+                        ...updateData,
+                        timeline: [...(order.timeline || []), timelineEvent]
+                    };
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Dispatch SQLite Sync] Firestore upload failed:', fbErr);
+                        }
+                    }
+                    await sqliteService.run(
+                        'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                    );
+                } catch (sqliteErr) {
+                    console.error('[Dispatch SQLite] Local save failed:', sqliteErr);
+                }
+            } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
                     await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
                         method: 'PATCH',
@@ -486,39 +860,104 @@ export default function Dispatch() {
         'alt+z': () => setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc'),
     });
 
+    useBarcodeScanner((barcode) => {
+        const cleanedBarcode = barcode.trim();
+        if (!cleanedBarcode) return;
+
+        const foundOrder = allOrders.find(
+            o => o.id === cleanedBarcode || 
+            String(o.orderNumber).toLowerCase().trim() === cleanedBarcode.toLowerCase()
+        );
+
+        if (foundOrder) {
+            window.dispatchEvent(new CustomEvent('dispatch-open-details', { detail: foundOrder.id }));
+            addNotification({
+                title: 'Order Found',
+                message: `Opened dispatch details for #${foundOrder.orderNumber}`,
+                type: 'success'
+            });
+        } else {
+            addNotification({
+                title: 'Order Not Found',
+                message: `No order found with number or ID "${cleanedBarcode}" in this view.`,
+                type: 'info'
+            });
+        }
+    });
+
     useEffect(() => { setSelectedIndex(0); }, [activeTab, filteredOrders.length]);
     useEffect(() => { const rafId = requestAnimationFrame(() => { const el = document.getElementById(`dispatch-order-${selectedIndex}`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }); return () => cancelAnimationFrame(rafId); }, [selectedIndex, activeTab]);
 
     if (role !== 'superadmin' && role !== 'admin' && role !== 'manager' && role !== 'rider' && !permissions.includes('dispatch')) return <div className="flex items-center justify-center min-h-[60vh] text-center"><Lock className="size-16 text-gray-700 mb-4 mx-auto" /><h2 className="text-xl font-black text-white uppercase tracking-widest">Access Denied</h2></div>;
 
+    const isRiderRole = role === 'rider' || role === 'staff' || (permissions && permissions.includes('rider'));
+    const activeAssignedOrders = filteredOrders.filter(o => o.status === 'out_for_delivery' && ((user?.uid && o.riderId === user.uid) || (user?.email && o.riderId === user.email)));
+    const latestAssigned = activeAssignedOrders[0];
+    const hasLiveLocationPermission = role === 'superadmin' || role === 'admin' || permissions?.includes('live_location') || permissions?.includes('live-location');
+
     return (
-        <div className="flex flex-col gap-8 pb-10 animate-in fade-in duration-700">
-            {showHeader ? (
-                <DispatchHeader
-                    readyCount={allOrders.filter(o => o.status === 'ready').length}
-                    outForDeliveryCount={allOrders.filter(o => o.status === 'out_for_delivery').length}
-                    soundEnabled={soundEnabled}
-                    onToggleSound={() => { setSoundEnabled(!soundEnabled); localStorage.setItem('dispatch_sound_enabled', String(!soundEnabled)); }}
-                    soundOnLimit={soundOnLimit}
-                    onToggleLimitSound={() => { setSoundOnLimit(!soundOnLimit); localStorage.setItem('dispatch_sound_limit_enabled', String(!soundOnLimit)); }}
-                    onToggleHeader={() => { setShowHeader(!showHeader); localStorage.setItem('dispatch_header_visible', String(!showHeader)); }}
-                    activeTab={activeTab}
-                    onTabChange={setActiveTab}
-                    showLedgerTab={permissions.includes('finance') || role === 'superadmin' || role === 'admin'}
-                    sortOrder={sortOrder}
-                    onSortOrderChange={setSortOrder}
-                    isOnline={isOnline}
+        <div className="flex flex-col gap-6 pb-10 animate-in fade-in duration-700">
+            {/* Full-Screen Immersive Live Rider Map Mode */}
+            {viewMode === 'map' && hasLiveLocationPermission && activeTab === 'queue' ? (
+                <RiderLiveMap
+                    orders={filteredOrders}
+                    activeBranchCoordinates={(settings as any)?.activeBranchCoordinates}
+                    enabled={true}
+                    onCloseMap={() => setViewMode('grid')}
                 />
             ) : (
-                <div className="flex items-center justify-between p-3 bg-surface border border-border-subtle rounded-3xl animate-in slide-in-from-top-4 duration-500">
-                    <div className="flex items-center gap-8 px-5">
-                        <div className="flex items-center gap-3"><span className="text-xl font-black text-text-main leading-none">{stats.ready}</span><span className="text-[9px] font-black uppercase tracking-widest text-text-muted">Ready</span></div>
-                        <div className="flex items-center gap-3"><span className="text-xl font-black text-blue-500 leading-none">{stats.outForDelivery}</span><span className="text-[9px] font-black uppercase tracking-widest text-blue-500/60">Dispatched</span></div>
-                    </div>
-                    <button onClick={() => { setShowHeader(true); localStorage.setItem('dispatch_header_visible', 'true'); }} className="flex items-center gap-2 px-6 py-3 bg-surface-light border border-border-subtle rounded-2xl text-[10px] font-black uppercase tracking-widest hover:text-primary transition-all cursor-pointer shadow-sm hover:shadow-primary/10"><Eye size={16} />Show Header</button>
-                </div>
+                <>
+                    {/* Rider Duty & Go Online Banner */}
+                    {(isRiderRole || role === 'superadmin' || role === 'admin') && (
+                        <RiderDutyHeader
+                            riderId={user?.uid || user?.email || 'rider'}
+                            riderName={name || user?.displayName || user?.email?.split('@')[0] || 'Rider'}
+                            activeOrdersCount={activeAssignedOrders.length}
+                            latestAssignedOrder={latestAssigned}
+                        />
+                    )}
+
+                    {/* Header / View Controls */}
+                    {showHeader ? (
+                        <DispatchHeader
+                            readyCount={allOrders.filter(o => o.status === 'ready').length}
+                            outForDeliveryCount={allOrders.filter(o => o.status === 'out_for_delivery').length}
+                            soundEnabled={soundEnabled}
+                            onToggleSound={() => { setSoundEnabled(!soundEnabled); localStorage.setItem('dispatch_sound_enabled', String(!soundEnabled)); }}
+                            soundOnLimit={soundOnLimit}
+                            onToggleLimitSound={() => { setSoundOnLimit(!soundOnLimit); localStorage.setItem('dispatch_sound_limit_enabled', String(!soundOnLimit)); }}
+                            onToggleHeader={() => { setShowHeader(!showHeader); localStorage.setItem('dispatch_header_visible', String(!showHeader)); }}
+                            activeTab={activeTab}
+                            onTabChange={setActiveTab}
+                            showLedgerTab={permissions.includes('finance') || role === 'superadmin' || role === 'admin'}
+                            sortOrder={sortOrder}
+                            onSortOrderChange={setSortOrder}
+                            isOnline={isOnline}
+                            showMapToggle={hasLiveLocationPermission}
+                            onToggleMapMode={() => setViewMode(viewMode === 'map' ? 'grid' : 'map')}
+                        />
+                    ) : (
+                        <div className="flex items-center justify-between p-3 bg-surface border border-border-subtle rounded-3xl animate-in slide-in-from-top-4 duration-500">
+                            <div className="flex items-center gap-8 px-5">
+                                <div className="flex items-center gap-3"><span className="text-xl font-black text-text-main leading-none">{stats.ready}</span><span className="text-[9px] font-black uppercase tracking-widest text-text-muted">Ready</span></div>
+                                <div className="flex items-center gap-3"><span className="text-xl font-black text-blue-500 leading-none">{stats.outForDelivery}</span><span className="text-[9px] font-black uppercase tracking-widest text-blue-500/60">Dispatched</span></div>
+                            </div>
+                            <button onClick={() => { setShowHeader(true); localStorage.setItem('dispatch_header_visible', 'true'); }} className="flex items-center gap-2 px-6 py-3 bg-surface-light border border-border-subtle rounded-2xl text-[10px] font-black uppercase tracking-widest hover:text-primary transition-all cursor-pointer shadow-sm hover:shadow-primary/10"><Eye size={16} />Show Header</button>
+                        </div>
+                    )}
+
+                    {/* Main Content Area */}
+                    {storeLoading ? (
+                        <div className="flex items-center justify-center py-32">
+                            <div className="size-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div>
+                        </div>
+                    ) : activeTab === 'queue' ? (
+                        <DispatchGrid orders={filteredOrders} onUpdateStatus={handleUpdateStatus} onToggleItemServed={handleToggleItemServed} riders={riders} ridersActiveCounts={ridersActiveCounts} dispatchSettings={dispatchSettings} currentRiderActiveCount={currentRiderActiveCount} selectedIndex={selectedIndex} searchQuery={searchQuery} onUpdateCustomerLocation={handleUpdateCustomerLocation} />
+                    ) : (
+                        <RiderLedger orders={ledgerOrders} riders={ledgerRiders} onSettle={handleSettleCash} />
+                    )}
+                </>
             )}
-            {storeLoading ? <div className="flex items-center justify-center py-32"><div className="size-12 border-4 border-primary/20 border-t-primary rounded-full animate-spin"></div></div> : activeTab === 'queue' ? <DispatchGrid orders={filteredOrders} onUpdateStatus={handleUpdateStatus} onToggleItemServed={handleToggleItemServed} riders={riders} ridersActiveCounts={ridersActiveCounts} dispatchSettings={dispatchSettings} currentRiderActiveCount={currentRiderActiveCount} selectedIndex={selectedIndex} searchQuery={searchQuery} /> : <RiderLedger orders={ledgerOrders} riders={ledgerRiders} onSettle={handleSettleCash} />}
         </div>
     );
 }

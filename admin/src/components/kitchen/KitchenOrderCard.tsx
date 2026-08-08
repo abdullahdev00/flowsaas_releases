@@ -254,7 +254,10 @@ export const KitchenOrderCard = memo(({
                                     {/* [Fixed Deal Items or Grouped Items] */}
                                     {item.items && item.items.length > 0 && (
                                         <div className="space-y-0.5 pl-3 border-l-2 border-primary/30 py-0.5 mb-1 bg-primary/[0.02] rounded-r-lg">
-                                            {groupSubItems(item.items.filter((si: any) => si.selectionType !== 'category' && !si.isFlavorDynamic)).map((group: any, sIdx: number) => {
+                                            {groupSubItems(item.items.filter((si: any, idx: number) => {
+                                                if (si.selectionType === 'category' || si.isFlavorDynamic) return false;
+                                                return !item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === idx);
+                                            })).map((group: any, sIdx: number) => {
                                                 const si = group.item;
                                                 const vLabel = si.selectedVariant?.label || si.variantLabel || si.size;
                                                 const fLabel = si.selectedFlavor?.label || si.flavorLabel;

@@ -10,6 +10,7 @@ export interface FinanceAccount {
     branchId?: string | null;
     branchIds?: string[];
     businessId?: string;
+    isSynced?: boolean;
 }
 
 export interface FinanceTransaction {
@@ -34,6 +35,7 @@ export interface FinanceTransaction {
     branchId?: string | null;
     branchIds?: string[];
     businessId?: string;
+    isSynced?: boolean;
 }
 
 export interface Entity {

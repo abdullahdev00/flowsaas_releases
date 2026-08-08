@@ -1,5 +1,5 @@
 
-import { useState, type FC } from 'react';
+import { useState, useEffect, type FC } from 'react';
 import { X, Check } from 'lucide-react';
 import type { MenuItem, Variant, Flavor } from './types';
 
@@ -16,9 +16,70 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
     const [selectedVariant, setSelectedVariant] = useState<Variant | undefined>(
         item.variants && item.variants.length > 0 ? item.variants.find(v => v.isAvailable) : undefined
     );
+
     const [selectedFlavor, setSelectedFlavor] = useState<Flavor | undefined>(
         item.flavors && item.flavors.length > 0 ? item.flavors.find(f => f.isAvailable) : undefined
     );
+
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                onClose();
+                return;
+            }
+
+            const availableVariants = item.variants?.filter(v => v.isAvailable) || [];
+            const availableFlavors = item.flavors?.filter(f => f.isAvailable) || [];
+
+            // Up/Down arrows to navigate variants
+            if (availableVariants.length > 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                e.preventDefault();
+                const currentIdx = selectedVariant ? availableVariants.findIndex(v => v.id === selectedVariant.id) : -1;
+                let nextIdx = currentIdx;
+                if (e.key === 'ArrowDown') {
+                    nextIdx = currentIdx < availableVariants.length - 1 ? currentIdx + 1 : 0;
+                } else {
+                    nextIdx = currentIdx > 0 ? currentIdx - 1 : availableVariants.length - 1;
+                }
+                if (availableVariants[nextIdx]) {
+                    setSelectedVariant(availableVariants[nextIdx]);
+                }
+            }
+
+            // Left/Right arrows to navigate flavors
+            if (availableFlavors.length > 0 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+                e.preventDefault();
+                const currentIdx = selectedFlavor ? availableFlavors.findIndex(f => f.id === selectedFlavor.id) : -1;
+                let nextIdx = currentIdx;
+                if (e.key === 'ArrowRight') {
+                    nextIdx = currentIdx < availableFlavors.length - 1 ? currentIdx + 1 : 0;
+                } else {
+                    nextIdx = currentIdx > 0 ? currentIdx - 1 : availableFlavors.length - 1;
+                }
+                if (availableFlavors[nextIdx]) {
+                    setSelectedFlavor(availableFlavors[nextIdx]);
+                }
+            }
+
+            // Enter to confirm
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (item.flavors && item.flavors.length > 0) {
+                    if (selectedVariant && selectedFlavor) {
+                        onSelect(selectedVariant, selectedFlavor, 1);
+                    }
+                } else if (item.variants && item.variants.length > 0) {
+                    if (selectedVariant) {
+                        onSelect(selectedVariant, undefined, 1);
+                    }
+                }
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [item, selectedVariant, selectedFlavor, onClose, onSelect]);
 
     const getVariantCount = (vId: string) => {
         const inCart = cart
@@ -123,11 +184,18 @@ const VariantSelectionModal: FC<VariantSelectionModalProps> = ({ item, onClose, 
                                                 </div>
                                             )}
                                             <div className="flex flex-col items-start transition-transform group-active:scale-95">
-                                                <span className="font-black uppercase tracking-widest text-[11px] group-hover:text-text-main transition-colors">{v.label}</span>
+                                                <span className="font-black uppercase tracking-widest text-[11px] group-hover:text-text-main transition-colors flex items-center gap-1.5">
+                                                    <span>{v.label}</span>
+                                                    {(v.labelUrdu || v.nameUrdu) && <span className="font-serif font-bold text-primary text-xs" dir="rtl">({v.labelUrdu || v.nameUrdu})</span>}
+                                                </span>
                                                 <span className="font-mono font-bold text-[10px] mt-0.5">
-                                                    Rs. {selectedPartner && v.platformPrices && v.platformPrices[selectedPartner.name] 
-                                                        ? Number(v.platformPrices[selectedPartner.name]) 
-                                                        : v.price}
+                                                    {v.isOpenPrice ? (
+                                                        'Open Price'
+                                                    ) : (
+                                                        `Rs. ${selectedPartner && v.platformPrices && v.platformPrices[selectedPartner.name] 
+                                                            ? Number(v.platformPrices[selectedPartner.name]) 
+                                                            : v.price}`
+                                                    )}
                                                 </span>
                                             </div>
                                             {selectedVariant?.id === v.id && (

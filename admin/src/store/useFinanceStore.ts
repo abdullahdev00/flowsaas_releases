@@ -47,6 +47,207 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
 
         const localServerStore = useLocalServerStore.getState();
         const isMongoLocal = localServerStore.isMongoLocalEnabled;
+        const isSqliteLocal = localServerStore.isSqliteLocalEnabled;
+
+        if (isSqliteLocal) {
+            set({ loading: true });
+
+            const syncLocalData = async () => {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    // 1. Fetch Accounts
+                    const accountsRows = await sqliteService.query('SELECT data FROM financeaccounts');
+                    const rawAccounts = accountsRows.map(r => JSON.parse(r.data));
+                    const filteredAccounts = rawAccounts
+                        .map((acc: any) => ({
+                            id: acc.id || acc._id,
+                            name: acc.name,
+                            type: acc.type,
+                            category: acc.category,
+                            balance: acc.balance || 0,
+                            status: acc.status || 'active',
+                            branchId: acc.branchId,
+                            businessId: acc.businessId,
+                            isSynced: acc.isSynced
+                        } as FinanceAccount))
+                        .filter((acc: any) => {
+                            if (branchId && branchId !== 'all') {
+                                const belongs = acc.branchId === branchId || (acc.branchIds && acc.branchIds.includes(branchId));
+                                if (!belongs) return false;
+                            }
+                            if (isFirebaseLegacy) return true;
+                            if (!businessId) return true;
+                            return !acc.businessId || acc.businessId === businessId;
+                        });
+
+                    // 2. Fetch Transactions
+                    const txRows = await sqliteService.query('SELECT data FROM financetransactions');
+                    const rawTransactions = txRows.map(r => JSON.parse(r.data));
+                    const sortedTransactions = rawTransactions.sort((a, b) => {
+                        const dateA = a.date ? new Date(a.date).getTime() : 0;
+                        const dateB = b.date ? new Date(b.date).getTime() : 0;
+                        return dateB - dateA;
+                    });
+                    const filteredTransactions = sortedTransactions
+                        .map((tx: any) => ({
+                            id: tx.id || tx._id,
+                            type: tx.type,
+                            amount: tx.amount || 0,
+                            description: tx.description || '',
+                            reference: tx.reference || '',
+                            voucherNo: tx.voucherNo || '',
+                            date: tx.date ? {
+                                toDate: () => new Date(tx.date),
+                                seconds: Math.floor(new Date(tx.date).getTime() / 1000)
+                            } : null,
+                            category: tx.category,
+                            entityId: tx.entityId || null,
+                            entityType: tx.entityType || null,
+                            entityName: tx.entityName || null,
+                            staffBalanceType: tx.staffBalanceType || null,
+                            status: tx.status || 'posted',
+                            businessDate: tx.businessDate || '',
+                            supplierTxId: tx.supplierTxId || null,
+                            toAccountId: tx.toAccountId || '',
+                            fromAccountId: tx.fromAccountId || '',
+                            branchId: tx.branchId,
+                            branchIds: tx.branchIds,
+                            businessId: tx.businessId,
+                            isSynced: tx.isSynced
+                        } as FinanceTransaction))
+                        .filter((tx: any) => {
+                            if (branchId && branchId !== 'all') {
+                                const belongs = tx.branchId === branchId || (tx.branchIds && tx.branchIds.includes(branchId));
+                                if (!belongs) return false;
+                            }
+                            if (isFirebaseLegacy) return true;
+                            if (!businessId) return true;
+                            return !tx.businessId || tx.businessId === businessId;
+                        });
+
+                    // 3. Fetch Suppliers
+                    const supRows = await sqliteService.query('SELECT data FROM suppliers');
+                    const rawSuppliers = supRows.map(r => JSON.parse(r.data));
+                    const filteredSuppliers = rawSuppliers
+                        .map((d: any) => ({
+                            id: d.id,
+                            name: d.name,
+                            type: 'supplier',
+                            balance: d.currentBalance || 0,
+                            businessId: d.businessId,
+                            branchId: d.branchId,
+                            branchIds: d.branchIds
+                        } as Entity))
+                        .filter((ent: Entity) => {
+                            if (branchId && branchId !== 'all') {
+                                const belongsToBranch = 
+                                    ent.branchId === branchId || 
+                                    ent.branchId === 'all' ||
+                                    (ent.branchIds && (ent.branchIds.includes(branchId) || ent.branchIds.includes('all')));
+                                if (!belongsToBranch) return false;
+                            }
+                            if (isFirebaseLegacy) return true;
+                            if (!businessId) return true;
+                            return !ent.businessId || ent.businessId === businessId;
+                        });
+
+                    // 4. Fetch Staff/Admins
+                    const staffRows = await sqliteService.query('SELECT data FROM admins');
+                    const rawStaff = staffRows.map(r => JSON.parse(r.data));
+                    const filteredStaff = rawStaff
+                        .filter((data: any) => 
+                            data.isDeveloper !== true && 
+                            String(data.isDeveloper).toLowerCase() !== 'true' &&
+                            data.isdeveloper !== true &&
+                            String(data.isdeveloper).toLowerCase() !== 'true'
+                        )
+                        .filter((data: any) => {
+                            if (branchId && branchId !== 'all') {
+                                const hasAccess = 
+                                    data.activeBranchId === branchId ||
+                                    data.activeBranchId === 'all' ||
+                                    (data.branchAccess && (data.branchAccess.includes(branchId) || data.branchAccess.includes('all')));
+                                if (!hasAccess) return false;
+                            }
+                            if (isFirebaseLegacy) return true;
+                            if (!businessId) return true;
+                            return !data.businessId || data.businessId === businessId;
+                        })
+                        .map((data: any) => ({
+                            id: data.id,
+                            name: data.displayName,
+                            type: (data.role === 'partner' ? 'partner' : 'staff'),
+                            balance: data.walletBalance || 0,
+                            loanBalance: data.loanBalance || 0,
+                            salary: data.salary,
+                            businessId: data.businessId
+                        } as Entity));
+
+                    // 5. Fetch Customers (Receivable)
+                    const custRows = await sqliteService.query('SELECT data FROM customers');
+                    const rawCusts = custRows.map(r => JSON.parse(r.data));
+                    const filteredCustomers = rawCusts
+                        .filter((d: any) => d.ledgerBalance > 0)
+                        .map((d: any) => ({
+                            id: d.id,
+                            name: d.displayName,
+                            type: 'customer',
+                            balance: d.ledgerBalance,
+                            businessId: d.businessId,
+                            branchId: d.branchId
+                        } as Entity))
+                        .filter((ent: any) => {
+                            if (branchId && branchId !== 'all') {
+                                if (ent.branchId !== branchId) return false;
+                            }
+                            if (isFirebaseLegacy) return true;
+                            if (!businessId) return true;
+                            return !ent.businessId || ent.businessId === businessId;
+                        });
+
+                    // 6. Fetch Vault Snapshots (last 30 days)
+                    const vaultRows = await sqliteService.query('SELECT data FROM analyticsvaults');
+                    const rawVault = vaultRows.map(r => JSON.parse(r.data));
+                    const thirtyDaysAgoIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+                    const filteredVault = rawVault
+                        .filter((v: any) => {
+                            const date = v.metadata?.date || '';
+                            return date >= thirtyDaysAgoIso;
+                        })
+                        .filter((v: any) => {
+                            if (branchId && branchId !== 'all') {
+                                if (v.branchId !== branchId) return false;
+                            }
+                            if (isFirebaseLegacy) return true;
+                            if (!businessId) return true;
+                            return !v.businessId || v.businessId === businessId;
+                        });
+
+                    set({
+                        accounts: filteredAccounts,
+                        transactions: filteredTransactions.slice(0, 200),
+                        entities: [...filteredSuppliers, ...filteredStaff, ...filteredCustomers],
+                        vaultSnapshots: filteredVault,
+                        loading: false
+                    });
+                } catch (err: any) {
+                    set({ error: err.message, loading: false });
+                }
+            };
+
+            // Call immediately
+            syncLocalData();
+
+            // Set up a 5-second polling interval
+            const intervalId = setInterval(syncLocalData, 5000);
+
+            // Clean-up handler
+            const cleanUp = () => clearInterval(intervalId);
+            set({ _unsubscribers: [cleanUp] });
+            return;
+        }
 
         if (isMongoLocal) {
             set({ loading: true });
@@ -72,7 +273,8 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                             balance: acc.balance || 0,
                             status: acc.status || 'active',
                             branchId: acc.branchId,
-                            businessId: acc.businessId
+                            businessId: acc.businessId,
+                            isSynced: acc.isSynced
                         } as FinanceAccount))
                         .filter((acc: any) => {
                             if (isFirebaseLegacy) return true;
@@ -112,7 +314,8 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                             fromAccountId: tx.fromAccountId || '',
                             branchId: tx.branchId,
                             branchIds: tx.branchIds,
-                            businessId: tx.businessId
+                            businessId: tx.businessId,
+                            isSynced: tx.isSynced
                         } as FinanceTransaction))
                         .filter((tx: any) => {
                             if (isFirebaseLegacy) return true;
@@ -212,11 +415,26 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                             return !ent.businessId || ent.businessId === businessId;
                         });
 
+                    // 6. Fetch Vault Snapshots (last 30 days)
+                    const thirtyDaysAgoIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+                    let vaultUrl = `${baseUrl}/api/analytics_vault?startDate=${thirtyDaysAgoIso}`;
+                    if (branchId && branchId !== 'all') {
+                        vaultUrl += `&branchId=${branchId}`;
+                    }
+                    const vaultRes = await fetch(vaultUrl);
+                    const vaultData = await vaultRes.json();
+                    const rawVault = vaultData.success ? vaultData.data : [];
+                    const filteredVault = rawVault.filter((v: any) => {
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !v.businessId || v.businessId === businessId;
+                    });
+
                     set({
                         accounts: filteredAccounts,
                         transactions: filteredTransactions.slice(0, 200),
                         entities: [...filteredSuppliers, ...filteredStaff, ...filteredCustomers],
-                        vaultSnapshots: [],
+                        vaultSnapshots: filteredVault,
                         loading: false
                     });
                 } catch (err: any) {
@@ -390,6 +608,193 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
         set({ loading: true });
         const localServerStore = useLocalServerStore.getState();
         const isMongoLocal = localServerStore.isMongoLocalEnabled;
+        const isSqliteLocal = localServerStore.isSqliteLocalEnabled;
+
+        if (isSqliteLocal) {
+            try {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                // 1. Fetch Accounts
+                const accountsRows = await sqliteService.query('SELECT data FROM financeaccounts');
+                const rawAccounts = accountsRows.map(r => JSON.parse(r.data));
+                const filteredAccounts = rawAccounts
+                    .map((acc: any) => ({
+                        id: acc.id || acc._id,
+                        name: acc.name,
+                        type: acc.type,
+                        category: acc.category,
+                        balance: acc.balance || 0,
+                        status: acc.status || 'active',
+                        branchId: acc.branchId,
+                        businessId: acc.businessId,
+                        isSynced: acc.isSynced
+                    } as FinanceAccount))
+                    .filter((acc: any) => {
+                        if (branchId && branchId !== 'all') {
+                            const belongs = acc.branchId === branchId || (acc.branchIds && acc.branchIds.includes(branchId));
+                            if (!belongs) return false;
+                        }
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !acc.businessId || acc.businessId === businessId;
+                    });
+
+                // 2. Fetch Transactions
+                const txRows = await sqliteService.query('SELECT data FROM financetransactions');
+                const rawTransactions = txRows.map(r => JSON.parse(r.data));
+                const sortedTransactions = rawTransactions.sort((a, b) => {
+                    const dateA = a.date ? new Date(a.date).getTime() : 0;
+                    const dateB = b.date ? new Date(b.date).getTime() : 0;
+                    return dateB - dateA;
+                });
+                const filteredTransactions = sortedTransactions
+                    .map((tx: any) => ({
+                        id: tx.id || tx._id,
+                        type: tx.type,
+                        amount: tx.amount || 0,
+                        description: tx.description || '',
+                        reference: tx.reference || '',
+                        voucherNo: tx.voucherNo || '',
+                        date: tx.date ? {
+                            toDate: () => new Date(tx.date),
+                            seconds: Math.floor(new Date(tx.date).getTime() / 1000)
+                        } : null,
+                        category: tx.category,
+                        entityId: tx.entityId || null,
+                        entityType: tx.entityType || null,
+                        entityName: tx.entityName || null,
+                        staffBalanceType: tx.staffBalanceType || null,
+                        status: tx.status || 'posted',
+                        businessDate: tx.businessDate || '',
+                        supplierTxId: tx.supplierTxId || null,
+                        toAccountId: tx.toAccountId || '',
+                        fromAccountId: tx.fromAccountId || '',
+                        branchId: tx.branchId,
+                        branchIds: tx.branchIds,
+                        businessId: tx.businessId,
+                        isSynced: tx.isSynced
+                    } as FinanceTransaction))
+                    .filter((tx: any) => {
+                        if (branchId && branchId !== 'all') {
+                            const belongs = tx.branchId === branchId || (tx.branchIds && tx.branchIds.includes(branchId));
+                            if (!belongs) return false;
+                        }
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !tx.businessId || tx.businessId === businessId;
+                    });
+
+                // 3. Fetch Suppliers
+                const supRows = await sqliteService.query('SELECT data FROM suppliers');
+                const rawSuppliers = supRows.map(r => JSON.parse(r.data));
+                const filteredSuppliers = rawSuppliers
+                    .map((d: any) => ({
+                        id: d.id,
+                        name: d.name,
+                        type: 'supplier',
+                        balance: d.currentBalance || 0,
+                        businessId: d.businessId,
+                        branchId: d.branchId,
+                        branchIds: d.branchIds
+                    } as Entity))
+                    .filter((ent: Entity) => {
+                        if (branchId && branchId !== 'all') {
+                            const belongsToBranch = 
+                                ent.branchId === branchId || 
+                                ent.branchId === 'all' ||
+                                (ent.branchIds && (ent.branchIds.includes(branchId) || ent.branchIds.includes('all')));
+                            if (!belongsToBranch) return false;
+                        }
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !ent.businessId || ent.businessId === businessId;
+                    });
+
+                // 4. Fetch Staff/Admins
+                const staffRows = await sqliteService.query('SELECT data FROM admins');
+                const rawStaff = staffRows.map(r => JSON.parse(r.data));
+                const filteredStaff = rawStaff
+                    .filter((data: any) => 
+                        data.isDeveloper !== true && 
+                        String(data.isDeveloper).toLowerCase() !== 'true' &&
+                        data.isdeveloper !== true &&
+                        String(data.isdeveloper).toLowerCase() !== 'true'
+                    )
+                    .filter((data: any) => {
+                        if (branchId && branchId !== 'all') {
+                            const hasAccess = 
+                                data.activeBranchId === branchId ||
+                                data.activeBranchId === 'all' ||
+                                (data.branchAccess && (data.branchAccess.includes(branchId) || data.branchAccess.includes('all')));
+                            if (!hasAccess) return false;
+                        }
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !data.businessId || data.businessId === businessId;
+                    })
+                    .map((data: any) => ({
+                        id: data.id,
+                        name: data.displayName,
+                        type: (data.role === 'partner' ? 'partner' : 'staff'),
+                        balance: data.walletBalance || 0,
+                        loanBalance: data.loanBalance || 0,
+                        salary: data.salary,
+                        businessId: data.businessId
+                    } as Entity));
+
+                // 5. Fetch Customers (Receivable)
+                const custRows = await sqliteService.query('SELECT data FROM customers');
+                const rawCusts = custRows.map(r => JSON.parse(r.data));
+                const filteredCustomers = rawCusts
+                    .filter((d: any) => d.ledgerBalance > 0)
+                    .map((d: any) => ({
+                        id: d.id,
+                        name: d.displayName,
+                        type: 'customer',
+                        balance: d.ledgerBalance,
+                        businessId: d.businessId,
+                        branchId: d.branchId
+                    } as Entity))
+                    .filter((ent: any) => {
+                        if (branchId && branchId !== 'all') {
+                            if (ent.branchId !== branchId) return false;
+                        }
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !ent.businessId || ent.businessId === businessId;
+                    });
+
+                // 6. Fetch Vault Snapshots (last 30 days)
+                const vaultRows = await sqliteService.query('SELECT data FROM analyticsvaults');
+                const rawVault = vaultRows.map(r => JSON.parse(r.data));
+                const thirtyDaysAgoIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+                const filteredVault = rawVault
+                    .filter((v: any) => {
+                        const date = v.metadata?.date || '';
+                        return date >= thirtyDaysAgoIso;
+                    })
+                    .filter((v: any) => {
+                        if (branchId && branchId !== 'all') {
+                            if (v.branchId !== branchId) return false;
+                        }
+                        if (isFirebaseLegacy) return true;
+                        if (!businessId) return true;
+                        return !v.businessId || v.businessId === businessId;
+                    });
+
+                set({
+                    accounts: filteredAccounts,
+                    transactions: filteredTransactions.slice(0, 200),
+                    entities: [...filteredSuppliers, ...filteredStaff, ...filteredCustomers],
+                    vaultSnapshots: filteredVault,
+                    loading: false
+                });
+            } catch (err: any) {
+                set({ error: err.message, loading: false });
+            }
+            return;
+        }
 
         if (isMongoLocal) {
             try {
@@ -412,7 +817,8 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                         balance: acc.balance || 0,
                         status: acc.status || 'active',
                         branchId: acc.branchId,
-                        businessId: acc.businessId
+                        businessId: acc.businessId,
+                        isSynced: acc.isSynced
                     } as FinanceAccount))
                     .filter((acc: any) => {
                         if (isFirebaseLegacy) return true;
@@ -452,7 +858,8 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                         fromAccountId: tx.fromAccountId || '',
                         branchId: tx.branchId,
                         branchIds: tx.branchIds,
-                        businessId: tx.businessId
+                        businessId: tx.businessId,
+                        isSynced: tx.isSynced
                     } as FinanceTransaction))
                     .filter((tx: any) => {
                         if (isFirebaseLegacy) return true;
@@ -536,34 +943,49 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
                 const filteredCustomers = rawCusts
                     .filter((d: any) => d.ledgerBalance > 0)
                     .map((d: any) => ({
-                        id: d.id,
-                        name: d.displayName,
-                        type: 'customer',
-                        balance: d.ledgerBalance,
-                        businessId: d.businessId,
-                        branchId: d.branchId
-                    } as Entity))
-                    .filter((ent: any) => {
-                        if (branchId && branchId !== 'all') {
-                            if (ent.branchId !== branchId) return false;
-                        }
+                            id: d.id,
+                            name: d.displayName,
+                            type: 'customer',
+                            balance: d.ledgerBalance,
+                            businessId: d.businessId,
+                            branchId: d.branchId
+                        } as Entity))
+                        .filter((ent: any) => {
+                            if (branchId && branchId !== 'all') {
+                                if (ent.branchId !== branchId) return false;
+                            }
+                            if (isFirebaseLegacy) return true;
+                            if (!businessId) return true;
+                            return !ent.businessId || ent.businessId === businessId;
+                        });
+
+                    // 6. Fetch Vault Snapshots (last 30 days)
+                    const thirtyDaysAgoIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+                    let vaultUrl = `${baseUrl}/api/analytics_vault?startDate=${thirtyDaysAgoIso}`;
+                    if (branchId && branchId !== 'all') {
+                        vaultUrl += `&branchId=${branchId}`;
+                    }
+                    const vaultRes = await fetch(vaultUrl);
+                    const vaultData = await vaultRes.json();
+                    const rawVault = vaultData.success ? vaultData.data : [];
+                    const filteredVault = rawVault.filter((v: any) => {
                         if (isFirebaseLegacy) return true;
                         if (!businessId) return true;
-                        return !ent.businessId || ent.businessId === businessId;
+                        return !v.businessId || v.businessId === businessId;
                     });
 
-                set({
-                    accounts: filteredAccounts,
-                    transactions: filteredTransactions.slice(0, 200),
-                    entities: [...filteredSuppliers, ...filteredStaff, ...filteredCustomers],
-                    vaultSnapshots: [],
-                    loading: false
-                });
-            } catch (err: any) {
-                set({ error: err.message, loading: false });
+                    set({
+                        accounts: filteredAccounts,
+                        transactions: filteredTransactions.slice(0, 200),
+                        entities: [...filteredSuppliers, ...filteredStaff, ...filteredCustomers],
+                        vaultSnapshots: filteredVault,
+                        loading: false
+                    });
+                } catch (err: any) {
+                    set({ error: err.message, loading: false });
+                }
+                return;
             }
-            return;
-        }
 
         try {
             const thirtyDaysAgoIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];

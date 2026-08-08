@@ -40,7 +40,7 @@ service cloud.firestore {
       
       // Standard admins can read/write most things except for sensitive categories
       allow read, write: if isAdmin() && 
-                         !request.path.segments().hasAny(['plan', 'security']);
+                         !request.path.segments().hasAny(['plan', 'security', 'cloudbackups']);
     }
 
     // --- 2. PUBLIC / CUSTOMER APP COLLECTIONS ---
@@ -63,10 +63,10 @@ service cloud.firestore {
     match /branch_counters/{branchId} {
       allow read: if request.auth != null;
       allow write: if request.auth != null 
-                   && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastOrderNumber', 'updatedAt']);
+                   && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastOrderNumber', 'updatedAt', 'lastResetAt']);
       // Allow create for the very first order on a new branch
       allow create: if request.auth != null 
-                    && request.resource.data.keys().hasOnly(['lastOrderNumber', 'updatedAt']);
+                    && request.resource.data.keys().hasOnly(['lastOrderNumber', 'updatedAt', 'lastResetAt']);
     }
 
     // Coupons: Visible to customers to apply, but only Admins can create/edit
@@ -145,6 +145,14 @@ service cloud.firestore {
     // Admins mapping: Only self-read for email check
     match /admins/{email} {
       allow read: if request.auth != null && request.auth.token.email == email;
+    }
+
+    // Cloud Backups: Only if user is logged in and belongs to that businessId (or is Superadmin)
+    match /cloudbackups/{backupId} {
+      allow read, write: if request.auth != null && (
+        isSuperAdmin() || 
+        (isAdmin() && get(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())).data.businessId == (resource == null ? request.resource.data.businessId : resource.data.businessId))
+      );
     }
   }
 }

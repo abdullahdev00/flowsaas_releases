@@ -30,6 +30,13 @@ export interface Staff {
     branchAccess?: string[];
     websiteOrdersOnly?: boolean;
     stationId?: string;
+    address?: string;
+    cnic?: string;
+    mobileNumber?: string;
+    joiningDate?: string;
+    isOnDuty?: boolean;
+    isOnline?: boolean;
+    lastDutyAt?: string;
     createdAt?: any;
 }
 
@@ -57,6 +64,7 @@ export interface AttendanceRecord {
     isPaid?: boolean;
     markedBy: string;
     branchId?: string;
+    businessId?: string;
 
     // ─── Salary Tracking Fields ───
     expectedHours?: number;        // Shift duration in hours

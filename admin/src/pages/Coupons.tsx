@@ -11,11 +11,15 @@ import {
     serverTimestamp,
     addDoc,
     getDocs,
-    where
+    where,
+    setDoc
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
+import { usePlan } from '../context/PlanContext';
+import { useConfig } from '../context/ConfigContext';
+import { getPageOverrides } from '../config/sidebarConfig';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
-import { Plus, Ticket, RotateCcw, Edit2, Trash2, CheckCircle2, PauseCircle, X, Zap, Globe, Store } from 'lucide-react';
+import { Plus, Ticket, RotateCcw, Edit2, Trash2, CheckCircle2, PauseCircle, X, Zap, Globe, Store, Server } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useMenuStore } from '../store/useMenuStore';
 import { useLocalServerStore } from '../store/useLocalServerStore';
@@ -46,12 +50,28 @@ interface Coupon {
 }
 
 export default function Coupons() {
+    const { plan } = usePlan();
+    const { features } = useConfig();
+    const pageOverrides = getPageOverrides(plan?.businessType, features?.scanCentricMode);
     const { searchQuery } = useSearch();
     const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
     const [coupons, setCoupons] = useState<Coupon[]>([]);
     const [loading, setLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
 
     // Confirmation Modal States
     const [confirmModal, setConfirmModal] = useState<{
@@ -75,6 +95,34 @@ export default function Coupons() {
     const [isActionLoading, setIsActionLoading] = useState(false);
 
     const { sync: syncMenu, unsync: unsyncMenu } = useMenuStore();
+
+    // Reusable fetch function for sqlite mode
+    const refreshSqliteCoupons = async () => {
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+            const rows = await sqliteService.query('SELECT data FROM coupons');
+            let data = rows.map(r => JSON.parse(r.data)) as Coupon[];
+
+            // Branch filter
+            if (activeBranchId && activeBranchId !== 'all') {
+                data = data.filter((c: any) =>
+                    c.branchId === activeBranchId ||
+                    (c.branchIds && Array.isArray(c.branchIds) && (c.branchIds.includes(activeBranchId) || c.branchIds.includes('all')))
+                );
+            }
+
+            // Business filter
+            if (!isFirebaseLegacy && businessId) {
+                data = data.filter((c: any) => !c.businessId || c.businessId === businessId);
+            }
+
+            setCoupons(data);
+            setLoading(false);
+        } catch (err) {
+            console.error('Local SQLite coupons fetch failed:', err);
+        }
+    };
 
     // Reusable fetch function for mongo mode — called in polling AND after mutations
     const refreshCoupons = async () => {
@@ -106,16 +154,26 @@ export default function Coupons() {
         }
     };
 
+    const handleSaved = async () => {
+        const { isSqliteLocalEnabled } = useLocalServerStore.getState();
+        if (isSqliteLocalEnabled) {
+            await refreshSqliteCoupons();
+        } else {
+            await refreshCoupons();
+        }
+    };
+
     useEffect(() => {
         syncMenu('coupons-page', activeBranchId, businessId, isFirebaseLegacy);
-
-        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
 
         // --- LOCAL POLLING FOR COUPONS ---
         let localInterval: ReturnType<typeof setInterval> | null = null;
         let firestoreUnsub: (() => void) | null = null;
 
-        if (isMongoLocalEnabled && mongoIp) {
+        if (isSqliteLocalEnabled) {
+            refreshSqliteCoupons();
+            localInterval = setInterval(refreshSqliteCoupons, 5000);
+        } else if (isMongoLocalEnabled && mongoIp) {
             refreshCoupons();
             localInterval = setInterval(refreshCoupons, 5000);
         } else {
@@ -153,7 +211,7 @@ export default function Coupons() {
             if (firestoreUnsub) firestoreUnsub();
             unsyncMenu('coupons-page');
         };
-    }, [activeBranchId, businessId, isFirebaseLegacy, syncMenu, unsyncMenu]);
+    }, [activeBranchId, businessId, isFirebaseLegacy, syncMenu, unsyncMenu, isSqliteLocalEnabled]);
 
     const filteredCoupons = useMemo(() => {
         return coupons.filter(c =>
@@ -202,9 +260,91 @@ export default function Coupons() {
 
     const processConfirm = async () => {
         setIsActionLoading(true);
-        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
 
         try {
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                const couponId = confirmModal.couponId;
+
+                if (confirmModal.type === 'delete') {
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            await deleteDoc(doc(db, 'coupons', couponId));
+                        } catch (fbErr) {
+                            console.error('[Coupons SQLite Delete Sync] Firestore delete failed:', fbErr);
+                        }
+                    }
+
+                    await sqliteService.run('DELETE FROM coupons WHERE id = ?', [couponId]);
+
+                    // Optimistic UI Update
+                    setCoupons(prev => prev.filter(c => c.id !== couponId));
+                } else if (confirmModal.type === 'toggle') {
+                    const rows = await sqliteService.query('SELECT data FROM coupons WHERE id = ?', [couponId]);
+                    if (rows.length > 0) {
+                        const couponData = JSON.parse(rows[0].data);
+                        couponData.isActive = !confirmModal.currentStatus;
+                        couponData.updatedAt = new Date().toISOString();
+
+                        let syncStatus = 'pending';
+                        if (isSqliteCloudSyncEnabled && isOnline) {
+                            try {
+                                await updateDoc(doc(db, 'coupons', couponId), {
+                                    isActive: !confirmModal.currentStatus,
+                                    businessId: isFirebaseLegacy ? null : businessId,
+                                    firebaseLegacy: isFirebaseLegacy,
+                                });
+                                syncStatus = 'synced';
+                            } catch (fbErr) {
+                                console.error('[Coupons SQLite Toggle Sync] Firestore update failed:', fbErr);
+                            }
+                        }
+
+                        await sqliteService.run(
+                            'INSERT INTO coupons (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [couponId, JSON.stringify(couponData), new Date().toISOString(), syncStatus]
+                        );
+
+                        // Optimistic UI Update
+                        setCoupons(prev => prev.map(c => c.id === couponId ? { ...c, isActive: !confirmModal.currentStatus } : c));
+                    }
+                } else if (confirmModal.type === 'restart') {
+                    const rows = await sqliteService.query('SELECT data FROM coupons WHERE id = ?', [couponId]);
+                    if (rows.length > 0) {
+                        const couponData = JSON.parse(rows[0].data);
+                        couponData.usedCount = 0;
+                        couponData.updatedAt = new Date().toISOString();
+
+                        let syncStatus = 'pending';
+                        if (isSqliteCloudSyncEnabled && isOnline) {
+                            try {
+                                await updateDoc(doc(db, 'coupons', couponId), {
+                                    usedCount: 0,
+                                    businessId: isFirebaseLegacy ? null : businessId,
+                                    firebaseLegacy: isFirebaseLegacy,
+                                });
+                                syncStatus = 'synced';
+                            } catch (fbErr) {
+                                console.error('[Coupons SQLite Restart Sync] Firestore update failed:', fbErr);
+                            }
+                        }
+
+                        await sqliteService.run(
+                            'INSERT INTO coupons (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [couponId, JSON.stringify(couponData), new Date().toISOString(), syncStatus]
+                        );
+
+                        // Optimistic UI Update
+                        setCoupons(prev => prev.map(c => c.id === couponId ? { ...c, usedCount: 0 } : c));
+                    }
+                }
+                setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                await refreshSqliteCoupons();
+                return;
+            }
+
             if (isMongoLocalEnabled && mongoIp) {
                 // --- MONGO MODE: Direct MongoDB, NO Firebase fallback ---
                 if (confirmModal.type === 'delete') {
@@ -268,8 +408,8 @@ export default function Coupons() {
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-2">
                 <div className="space-y-0.5">
-                    <h1 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">Promo & Coupons</h1>
-                    <p className="text-text-muted text-[10px] md:text-xs font-bold uppercase tracking-widest opacity-60">Manage offers and promo codes</p>
+                    <h1 className="text-lg md:text-xl font-black text-text-main uppercase tracking-tight">{pageOverrides.coupons.title}</h1>
+                    <p className="text-text-muted text-[10px] md:text-xs font-bold uppercase tracking-widest opacity-60">{pageOverrides.coupons.description}</p>
                 </div>
                 <button
                     onClick={() => {
@@ -321,7 +461,7 @@ export default function Coupons() {
                 <CouponModal
                     editingCoupon={editingCoupon}
                     onClose={() => setIsModalOpen(false)}
-                    onSaved={refreshCoupons}
+                    onSaved={handleSaved}
                 />
             )}
 
@@ -429,19 +569,32 @@ function CouponCard({ coupon, onDelete, onEdit, onToggle, onRestart }: { coupon:
             </div>
 
             <div className="pt-3 border-t border-border-subtle flex items-center justify-between z-10">
-                <div className="flex items-center gap-2 group/toggle">
-                    <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                            type="checkbox"
-                            className="sr-only peer"
-                            checked={coupon.isActive}
-                            onChange={() => onToggle(coupon.id, coupon.isActive)}
-                        />
-                        <div className="w-8 h-4.5 bg-surface-lighter rounded-full peer peer-checked:bg-primary/20 transition-all border border-border-subtle peer-checked:border-primary/30 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:size-2.5 after:bg-gray-400 dark:after:bg-gray-600 after:rounded-full after:transition-all peer-checked:after:translate-x-3.5 peer-checked:after:bg-primary"></div>
-                    </label>
-                    <span className={`text-[8px] font-black uppercase tracking-widest ${coupon.isActive ? 'text-primary' : 'text-text-muted italic'}`}>
-                        {coupon.isActive ? 'Live' : 'Paused'}
-                    </span>
+                <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2 group/toggle">
+                        <label className="relative inline-flex items-center cursor-pointer">
+                            <input
+                                type="checkbox"
+                                className="sr-only peer"
+                                checked={coupon.isActive}
+                                onChange={() => onToggle(coupon.id, coupon.isActive)}
+                            />
+                            <div className="w-8 h-4.5 bg-surface-lighter rounded-full peer peer-checked:bg-primary/20 transition-all border border-border-subtle peer-checked:border-primary/30 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:size-2.5 after:bg-gray-400 dark:after:bg-gray-600 after:rounded-full after:transition-all peer-checked:after:translate-x-3.5 peer-checked:after:bg-primary"></div>
+                        </label>
+                        <span className={`text-[8px] font-black uppercase tracking-widest ${coupon.isActive ? 'text-primary' : 'text-text-muted italic'}`}>
+                            {coupon.isActive ? 'Live' : 'Paused'}
+                        </span>
+                    </div>
+                    {(() => {
+                        const isSynced = (coupon as any).isSynced !== false && (coupon as any).sync !== false && (coupon as any).synced !== false;
+                        return (
+                            <span
+                                title={isSynced ? 'Synced' : 'Sync Pending'}
+                                className={`shrink-0 ${isSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                            >
+                                <Server size={12} />
+                            </span>
+                        );
+                    })()}
                 </div>
                 <div className="flex items-center gap-1.5 px-2.5 py-1 bg-primary/5 rounded-full border border-primary/20 shadow-sm">
                     <CheckCircle2 size={10} className="text-primary" />
@@ -474,8 +627,41 @@ function CouponModal({ editingCoupon, onClose, onSaved }: { editingCoupon: any, 
     const { branches: allBranches } = useMenuStore();
     const branches = isSuperAdmin ? allBranches : allBranches.filter(b => branchAccess.includes(b.id));
 
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
+
     useEffect(() => {
         const fetchProducts = async () => {
+            const { isSqliteLocalEnabled } = useLocalServerStore.getState();
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const rows = await sqliteService.query('SELECT data FROM products');
+                    let data = rows.map(r => JSON.parse(r.data));
+                    const branchToUse = activeBranchId;
+                    if (branchToUse && branchToUse !== 'all') {
+                        data = data.filter((p: any) =>
+                            p.branchId === branchToUse ||
+                            (p.branchIds && Array.isArray(p.branchIds) && (p.branchIds.includes(branchToUse) || p.branchIds.includes('all')))
+                        );
+                    }
+                    setProducts(data);
+                } catch (err) {
+                    console.error('Failed to fetch local products for coupon modal:', err);
+                }
+                return;
+            }
+
             let q = collection(db, 'products');
             const branchToUse = activeBranchId;
             if (branchToUse && branchToUse !== 'all') {
@@ -517,7 +703,59 @@ function CouponModal({ editingCoupon, onClose, onSaved }: { editingCoupon: any, 
             };
             delete (baseData as any).showOnAllBranches;
 
-            const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+            const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
+
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    const couponId = editingCoupon?.id || `coupon_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                    const localCouponData = {
+                        id: couponId,
+                        ...baseData,
+                        usedCount: editingCoupon?.usedCount ?? 0,
+                        updatedAt: new Date().toISOString(),
+                        createdAt: editingCoupon?.createdAt || new Date().toISOString()
+                    };
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const fbData = {
+                                ...baseData,
+                                updatedAt: serverTimestamp()
+                            };
+                            if (editingCoupon) {
+                                await updateDoc(doc(db, 'coupons', editingCoupon.id), fbData);
+                            } else {
+                                await setDoc(doc(db, 'coupons', couponId), {
+                                    ...fbData,
+                                    usedCount: 0,
+                                    createdAt: serverTimestamp()
+                                });
+                            }
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Coupons SQLite Sync] Firestore save failed, leaving pending:', fbErr);
+                        }
+                    }
+
+                    await sqliteService.run(
+                        'INSERT INTO coupons (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [couponId, JSON.stringify(localCouponData), new Date().toISOString(), syncStatus]
+                    );
+
+                    if (onSaved) await onSaved();
+                    onClose();
+                    return;
+                } catch (err: any) {
+                    console.error("SQLite coupon save failed:", err);
+                    alert(`Failed to save coupon locally: ${err.message}`);
+                    setLoading(false);
+                    return;
+                }
+            }
 
             if (isMongoLocalEnabled && mongoIp) {
                 // --- MONGO MODE: Direct MongoDB, NO Firebase fallback ---

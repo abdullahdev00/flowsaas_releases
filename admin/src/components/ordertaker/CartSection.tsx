@@ -1,4 +1,6 @@
-import { useState, memo, type FC } from 'react';
+import { useState, useEffect, memo, type FC } from 'react';
+import { useConfig } from '../../context/ConfigContext';
+import { usePlan } from '../../context/PlanContext';
 import {
     Edit,
     Trash2,
@@ -76,6 +78,15 @@ interface CartSectionProps {
     onEditBundle?: (cartItemKey: string) => void;
     onRemoveSubItem?: (cartItemKey: string, subItemIndex: number) => void;
     onEditDeal?: (cartItemKey: string) => void;
+    onSwapItem?: (cartItemKey: string, itemIndex: number, originalProductTitle: string, originalPrice: number) => void;
+    updateCartItemNote?: (cartItemKey: string, note: string) => void;
+    generalNote: string;
+    onChangeGeneralNote: (note: string) => void;
+    onOpenItemDiscountModal?: (cartItemKey: string) => void;
+    canAddDiscount?: boolean;
+    globalPriceMode?: 'retail' | 'wholesale' | 'cost' | 'company';
+    onApplyGlobalPriceMode?: (mode: 'retail' | 'wholesale' | 'cost' | 'company') => void;
+    onUpdateItemPriceMode?: (cartItemKey: string, mode: 'retail' | 'wholesale' | 'cost' | 'company') => void;
 }
 
 const CartSection: FC<CartSectionProps> = memo(({
@@ -133,11 +144,21 @@ const CartSection: FC<CartSectionProps> = memo(({
     onRemoveBuildingSubItem,
     onEditBundle,
     onRemoveSubItem,
-    onEditDeal
+    onEditDeal,
+    onSwapItem,
+    updateCartItemNote,
+    generalNote,
+    onChangeGeneralNote,
+    onOpenItemDiscountModal,
+    canAddDiscount,
+    onUpdateItemPriceMode
 }) => {
+    const { features } = useConfig();
+    const { plan } = usePlan();
     const [expandedBundles, setExpandedBundles] = useState<Record<string, boolean>>({});
     const [expandedBuildingSubs, setExpandedBuildingSubs] = useState<Record<string, boolean>>({});
     const [expandedCompletedSubs, setExpandedCompletedSubs] = useState<Record<string, boolean>>({});
+    const [rateModalItem, setRateModalItem] = useState<{ item: any; cartItemKey: string } | null>(null);
 
     // Helper to group identical sub-items or selections for display
     const groupSubItems = (items: any[]) => {
@@ -161,12 +182,206 @@ const CartSection: FC<CartSectionProps> = memo(({
         return groups;
     };
 
+    const getCombinedDealItems = (item: CartItem) => {
+        const selections = item.selectedSelections || [];
+        const dealItems = item.items || [];
+        
+        const list: any[] = [];
+        dealItems.forEach((step, idx) => {
+            const selection = selections.find(s => s && s.itemIndex === idx);
+            if (selection) {
+                list.push({
+                    ...selection,
+                    isSwapped: selection.isSwapped || false,
+                    stepPrice: step.price,
+                    isEditable: step.isEditable
+                });
+            } else if (step.selectionType !== 'category') {
+                list.push({
+                    itemIndex: idx,
+                    productId: step.productId,
+                    productTitle: step.productTitle,
+                    price: step.price,
+                    costPrice: step.costPrice || 0,
+                    variantLabel: step.variantLabel || undefined,
+                    variantId: step.variantId || undefined,
+                    flavorLabel: step.flavorLabel || undefined,
+                    flavorId: step.flavorId || undefined,
+                    isSwapped: false,
+                    stepPrice: step.price,
+                    isEditable: step.isEditable
+                });
+            }
+        });
+        return list;
+    };
+
     const toggleBundle = (key: string) => {
         setExpandedBundles(prev => ({ ...prev, [key]: !prev[key] }));
     };
     const [isPaymentMenuOpen, setIsPaymentMenuOpen] = useState(false);
     const [isPartialModalOpen, setIsPartialModalOpen] = useState(false);
     const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
+
+    // Autofocus Payment Method Option list when dropdown opens
+    useEffect(() => {
+        if (isPaymentMenuOpen) {
+            const timer = setTimeout(() => {
+                const firstOption = document.querySelector('.payment-option-btn') as HTMLElement;
+                firstOption?.focus();
+            }, 50);
+            return () => clearTimeout(timer);
+        }
+    }, [isPaymentMenuOpen]);
+
+    // Autofocus Status Option list when dropdown opens
+    useEffect(() => {
+        if (isStatusDropdownOpen) {
+            const timer = setTimeout(() => {
+                const firstOption = document.querySelector('.status-option-btn') as HTMLElement;
+                firstOption?.focus();
+            }, 50);
+            return () => clearTimeout(timer);
+        }
+    }, [isStatusDropdownOpen]);
+
+    // Directional Arrow keyboard navigation for the cart footer/checkout options
+    useEffect(() => {
+        const handleFooterKeys = (e: KeyboardEvent) => {
+            const active = document.activeElement;
+            if (!active) return;
+
+            // 1. Navigation within custom dropdown menus
+            if (active.classList.contains('payment-option-btn')) {
+                const options = Array.from(document.querySelectorAll('.payment-option-btn')) as HTMLElement[];
+                const idx = options.indexOf(active as HTMLElement);
+                if (idx === -1) return;
+
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    if (idx < options.length - 1) {
+                        options[idx + 1].focus();
+                    }
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (idx > 0) {
+                        options[idx - 1].focus();
+                    }
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setIsPaymentMenuOpen(false);
+                    document.getElementById('cart-btn-payment')?.focus();
+                }
+                return;
+            }
+
+            if (active.classList.contains('status-option-btn')) {
+                const options = Array.from(document.querySelectorAll('.status-option-btn')) as HTMLElement[];
+                const idx = options.indexOf(active as HTMLElement);
+                if (idx === -1) return;
+
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    if (idx < options.length - 1) {
+                        options[idx + 1].focus();
+                    }
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (idx > 0) {
+                        options[idx - 1].focus();
+                    }
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setIsStatusDropdownOpen(false);
+                    document.getElementById('cart-btn-status')?.focus();
+                }
+                return;
+            }
+
+            // 2. Navigation between the main settlement buttons in the footer
+            if (!active.classList.contains('cart-footer-btn')) return;
+
+            const activeId = active.id;
+            const statusBtn = document.getElementById('cart-btn-status');
+
+            switch (e.key) {
+                case 'ArrowRight':
+                    e.preventDefault();
+                    if (activeId === 'cart-btn-paid') {
+                        document.getElementById('cart-btn-split')?.focus();
+                    } else if (activeId === 'cart-btn-split') {
+                        document.getElementById('cart-btn-adjust')?.focus();
+                    } else if (activeId === 'cart-btn-payment' && statusBtn) {
+                        statusBtn.focus();
+                    }
+                    break;
+
+                case 'ArrowLeft':
+                    e.preventDefault();
+                    if (activeId === 'cart-btn-split') {
+                        document.getElementById('cart-btn-paid')?.focus();
+                    } else if (activeId === 'cart-btn-adjust') {
+                        document.getElementById('cart-btn-split')?.focus();
+                    } else if (activeId === 'cart-btn-status') {
+                        document.getElementById('cart-btn-payment')?.focus();
+                    }
+                    break;
+
+                case 'ArrowDown':
+                    e.preventDefault();
+                    if (activeId === 'cart-btn-paid' || activeId === 'cart-btn-split' || activeId === 'cart-btn-adjust') {
+                        const paymentBtn = document.getElementById('cart-btn-payment');
+                        if (paymentBtn) {
+                            paymentBtn.focus();
+                        } else {
+                            const accountSelect = document.getElementById('cart-online-account-select');
+                            if (accountSelect) accountSelect.focus();
+                            else document.getElementById('cart-btn-place')?.focus();
+                        }
+                    } else if (activeId === 'cart-btn-payment' || activeId === 'cart-btn-status') {
+                        const accountSelect = document.getElementById('cart-online-account-select');
+                        if (accountSelect) {
+                            accountSelect.focus();
+                        } else {
+                            document.getElementById('cart-btn-place')?.focus();
+                        }
+                    } else if (activeId === 'cart-online-account-select') {
+                        document.getElementById('cart-btn-place')?.focus();
+                    }
+                    break;
+
+                case 'ArrowUp':
+                    e.preventDefault();
+                    if (activeId === 'cart-btn-paid' || activeId === 'cart-btn-split' || activeId === 'cart-btn-adjust') {
+                        // Move focus back to the last item in the cart list
+                        const cartItems = Array.from(document.querySelectorAll('.pos-cart-item')) as HTMLElement[];
+                        if (cartItems.length > 0) {
+                            cartItems[cartItems.length - 1].focus();
+                        }
+                    } else if (activeId === 'cart-btn-payment' || activeId === 'cart-btn-status') {
+                        document.getElementById('cart-btn-paid')?.focus();
+                    } else if (activeId === 'cart-online-account-select') {
+                        document.getElementById('cart-btn-payment')?.focus();
+                    } else if (activeId === 'cart-btn-place') {
+                        const accountSelect = document.getElementById('cart-online-account-select');
+                        if (accountSelect) {
+                            accountSelect.focus();
+                        } else {
+                            const paymentBtn = document.getElementById('cart-btn-payment');
+                            if (paymentBtn) {
+                                paymentBtn.focus();
+                            } else {
+                                document.getElementById('cart-btn-paid')?.focus();
+                            }
+                        }
+                    }
+                    break;
+            }
+        };
+
+        window.addEventListener('keydown', handleFooterKeys);
+        return () => window.removeEventListener('keydown', handleFooterKeys);
+    }, []);
 
     const statusOptions = [
         { id: 'waiting_payment', label: 'Waiting Payment', color: 'bg-indigo-500/20 text-indigo-500 border-indigo-500/30' },
@@ -182,6 +397,7 @@ const CartSection: FC<CartSectionProps> = memo(({
         { id: 'void', label: 'Void', color: 'bg-slate-700/20 text-slate-500 border-slate-700/30' },
         { id: 'refunded', label: 'Refunded', color: 'bg-pink-500/20 text-pink-500 border-pink-500/30' }
     ].filter(opt => {
+        if (features.scanCentricMode && opt.id === 'cooking') return false;
         if (allowedStatusUpdates.length === 0) return true; // Fallback if not loaded yet
         return allowedStatusUpdates.includes(opt.id);
     });
@@ -357,7 +573,9 @@ const CartSection: FC<CartSectionProps> = memo(({
                         {cart.map(item => {
                             const getCartItemKey = (i: any) => {
                                 const baseId = i.id || i.productId;
-                                const base = `${baseId}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}`;
+                                const isOpenPriceItem = i.isOpenPrice || i.selectedVariant?.isOpenPrice;
+                                const priceSuffix = isOpenPriceItem ? `-price-${i.price}` : '';
+                                const base = `${baseId}-${i.selectedVariant?.id || 'base'}-${i.selectedFlavor?.id || 'base'}${priceSuffix}`;
                                 if (i.subItems && i.subItems.length > 0) {
                                     const subKey = i.subItems.map((si: any) => si.id).sort().join(',');
                                     return `${base}-bundle-[${subKey}]`;
@@ -380,22 +598,40 @@ const CartSection: FC<CartSectionProps> = memo(({
                             const isExpanded = expandedBundles[cartItemKey] || false;
 
                             return (
-                                <div key={cartItemKey} className={`group animate-in slide-in-from-right-4 border-b border-border-subtle pb-3 last:border-0`}>
+                                <div 
+                                    key={cartItemKey} 
+                                    tabIndex={0}
+                                    data-itemkey={cartItemKey}
+                                    className="pos-cart-item group animate-in slide-in-from-right-4 border-b border-border-subtle pb-3 last:border-0 focus:outline-none focus:ring-2 focus:ring-primary/40 focus:bg-surface-light p-1.5 rounded-xl transition-all"
+                                >
                                     <div className="flex gap-2 lg:gap-4 items-center">
                                         {stationConfig?.showCartImages !== false && (
                                             <div className="size-8 lg:size-12 rounded-lg overflow-hidden border border-border-subtle shrink-0">
                                                 <img src={item.imageUrl} alt={item.title} className="w-full h-full object-cover" />
                                             </div>
                                         )}
-                                        <div className="flex-1 min-w-0" onClick={() => hasDetails && toggleBundle(cartItemKey)}>
-                                            <div className="flex items-center gap-1.5 cursor-pointer group/title">
-                                                <h5 className="text-text-main font-bold text-[11px] lg:text-[14px] truncate uppercase leading-tight">
+                                        <div className="flex-1 min-w-0">
+                                            <div 
+                                                className="flex items-center gap-1.5 cursor-pointer group/title"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setRateModalItem({ item, cartItemKey });
+                                                }}
+                                                title="Click to select Rate Mode (Retail / Wholesale / Cost)"
+                                            >
+                                                <h5 className="text-text-main font-bold text-[11px] lg:text-[14px] truncate uppercase leading-tight group-hover/title:text-primary transition-colors">
                                                     {item.title}
                                                     {item.selectedVariant && <span className="text-text-muted text-[9px] lg:text-[10px]"> ({item.selectedVariant.label})</span>}
                                                     {item.selectedFlavor && <span className="text-text-muted/60 text-[9px] lg:text-[9px] ml-1"> [{item.selectedFlavor.label}]</span>}
                                                 </h5>
                                                 {hasDetails && (
-                                                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''} text-primary`} />
+                                                    <ChevronDown 
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            toggleBundle(cartItemKey);
+                                                        }}
+                                                        className={`w-3.5 h-3.5 transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''} text-primary`} 
+                                                    />
                                                 )}
                                                 {isBundle && (
                                                     <button 
@@ -418,7 +654,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                                             </div>
                                             {isDeal && (
                                                 <div className={`flex flex-wrap gap-1.5 px-0.5 transition-all duration-300 overflow-hidden ${isExpanded ? 'max-h-96 opacity-100 mt-2' : 'max-h-0 opacity-0 mt-0'}`}>
-                                                    {groupSubItems(item.selectedSelections || []).map((group, groupIdx) => (
+                                                    {groupSubItems(getCombinedDealItems(item)).map((group, groupIdx) => (
                                                         <div key={groupIdx} className="group relative px-2 py-1 bg-dark/20 border border-primary/20 rounded-lg flex items-center gap-1.5 hover:bg-primary/5 transition-all">
                                                             <div className="size-1.5 rounded-full bg-primary/40 group-hover:bg-primary animate-pulse transition-all shadow-[0_0_5px_rgba(212,175,55,0.4)]" />
                                                             <span className="text-[8px] lg:text-[9px] font-black text-text-main/80 uppercase tracking-tight leading-none group-hover:text-text-main transition-colors">
@@ -427,23 +663,71 @@ const CartSection: FC<CartSectionProps> = memo(({
                                                                 {group.item.variantLabel && <span className="text-text-muted/60 lowercase ml-1">({group.item.variantLabel})</span>}
                                                                 {group.item.flavorLabel && <span className="text-primary/70 ml-1">[{group.item.flavorLabel}]</span>}
                                                             </span>
+                                                            {(() => {
+                                                                if (!features?.dealPriceAdjustments) return null;
+                                                                if (!group.item.isSwapped) return null;
+                                                                const diff = (group.item.price - (group.item.stepPrice || 0)) * group.quantity;
+                                                                if (diff === 0) return null;
+                                                                return (
+                                                                    <span className={`text-[7px] font-mono font-bold ml-1.5 px-1 py-0.2 rounded shrink-0 select-none ${diff > 0 ? 'text-green-500 bg-green-500/10' : 'text-rose-500 bg-rose-500/10'}`}>
+                                                                        {diff > 0 ? '+' : ''}{diff.toFixed(0)}
+                                                                    </span>
+                                                                );
+                                                            })()}
+                                                            {features?.dealPriceAdjustments && group.item.isEditable && (
+                                                                <button
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        onSwapItem?.(
+                                                                            cartItemKey,
+                                                                            group.item.itemIndex,
+                                                                            group.item.productTitle || group.item.title,
+                                                                            group.item.stepPrice || 0
+                                                                        );
+                                                                    }}
+                                                                    className="px-1.5 py-0.5 ml-1.5 text-[7px] font-black uppercase bg-primary/10 border border-primary/20 hover:bg-primary hover:text-black text-primary rounded cursor-pointer transition-all shrink-0"
+                                                                >
+                                                                    Swap
+                                                                </button>
+                                                            )}
                                                         </div>
                                                     ))}
                                                 </div>
                                             )}
-                                            <div className="flex items-center gap-2 mt-0.5">
+                                            <div 
+                                                className="flex items-center gap-2 mt-0.5 cursor-pointer"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setRateModalItem({ item, cartItemKey });
+                                                }}
+                                                title="Click to select Rate Mode"
+                                            >
                                                 {(() => {
                                                     const unitPrice = item.price + (item.subItems?.reduce((acc, s) => acc + s.price, 0) || 0);
+                                                    const originalUnitPrice = (item.originalPrice !== undefined ? item.originalPrice : item.price) + (item.subItems?.reduce((acc, s) => acc + s.price, 0) || 0);
+                                                    const hasItemDiscount = item.originalPrice !== undefined && item.originalPrice > item.price;
                                                     const totalPrice = unitPrice * item.quantity;
                                                     return (
                                                         <>
-                                                            <p className="text-text-muted/60 font-black text-[8px] lg:text-[9px] font-mono">
+                                                            {hasItemDiscount && (
+                                                                <p className="text-text-muted/40 line-through text-[8px] lg:text-[9px] font-mono">
+                                                                    {originalUnitPrice.toFixed(0)}
+                                                                </p>
+                                                            )}
+                                                            <p className={`font-black text-[8px] lg:text-[9px] font-mono ${hasItemDiscount ? 'text-primary' : 'text-text-muted/60'}`}>
                                                                 {unitPrice.toFixed(0)}
                                                             </p>
                                                             {item.quantity > 1 && (
                                                                 <p className="text-text-main font-black text-[9px] lg:text-[10px] border-l border-border-subtle pl-2 font-mono">
                                                                     {totalPrice.toFixed(0)}
                                                                 </p>
+                                                            )}
+                                                            {item.priceMode && item.priceMode !== 'retail' && (
+                                                                <span className={`px-1 py-0.2 text-[7px] font-black uppercase rounded ${
+                                                                    item.priceMode === 'wholesale' ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30' : 'bg-purple-500/20 text-purple-400 border border-purple-500/30'
+                                                                }`}>
+                                                                    {item.priceMode === 'wholesale' ? 'WS' : 'Cost'}
+                                                                </span>
                                                             )}
                                                         </>
                                                     );
@@ -453,7 +737,29 @@ const CartSection: FC<CartSectionProps> = memo(({
                                                         Bundle
                                                     </span>
                                                 )}
-                                            </div>
+                                                {canAddDiscount && features.cartItemDiscount && (
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            onOpenItemDiscountModal?.(cartItemKey);
+                                                        }}
+                                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[8px] font-bold uppercase transition-all cursor-pointer ${
+                                                            (item.cartDiscountValue && item.cartDiscountValue > 0)
+                                                                ? 'bg-primary/20 text-primary border border-primary/30 shadow-sm'
+                                                                : 'bg-surface-lighter text-text-muted hover:text-text-main hover:bg-surface-light border border-border-subtle'
+                                                        }`}
+                                                        title="Add/Edit Item Discount"
+                                                    >
+                                                        <Tag size={8} className="shrink-0" />
+                                                        {(item.cartDiscountValue && item.cartDiscountValue > 0) ? (
+                                                            item.cartDiscountType === 'percentage' ? `-${item.cartDiscountValue}%` : `-${item.cartDiscountValue} Off`
+                                                        ) : (
+                                                            'Discount'
+                                                        )}
+                                                    </button>
+                                                )}
+
+                                             </div>
                                         </div>
                                         <div className="flex items-center bg-surface-lighter p-1 lg:p-1 rounded-xl border border-border-subtle gap-1.5 lg:gap-3">
                                             <button
@@ -476,7 +782,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                                     </div>
 
                                     {/* [Sub-items Display with Expand/Collapse & Delete] */}
-                                    {isBundle && (
+                                                                    {isBundle && (
                                         <div className={`mt-2 ml-10 space-y-1 overflow-hidden transition-all duration-300 ${isExpanded ? 'max-h-96 opacity-100' : 'max-h-0 opacity-0'}`}>
                                             {groupSubItems(item.subItems || []).map((group) => {
                                                 const subKey = `${cartItemKey}-${group.key}`;
@@ -511,6 +817,19 @@ const CartSection: FC<CartSectionProps> = memo(({
                                             })}
                                         </div>
                                     )}
+
+                                    {/* Item Note Input */}
+                                    {(stationConfig?.showItemNotes !== undefined ? stationConfig.showItemNotes : (!plan?.businessType || plan?.businessType === 'restaurant')) && (
+                                        <div className="mt-2 ml-10">
+                                            <input
+                                                type="text"
+                                                placeholder="Add item note (e.g. no onion, extra sauce)..."
+                                                value={item.notes || item.instructions || ''}
+                                                onChange={(e) => updateCartItemNote?.(cartItemKey, e.target.value)}
+                                                className="w-full bg-surface-light border border-border-subtle/50 rounded-xl px-3 py-1.5 text-[10px] font-bold text-text-main outline-none focus:border-primary/50 transition-all placeholder:text-text-muted/30"
+                                            />
+                                        </div>
+                                    )}
                                 </div>
                             );
                         })}
@@ -519,6 +838,20 @@ const CartSection: FC<CartSectionProps> = memo(({
             </div>
 
             <div className="p-3 lg:p-5 bg-surface-lighter border-t border-border-subtle space-y-1.5 lg:space-y-3">
+                {/* General Order Note */}
+                {(stationConfig?.showItemNotes !== undefined ? stationConfig.showItemNotes : (!plan?.businessType || plan?.businessType === 'restaurant')) && (
+                    <div className="space-y-1 mb-2">
+                        <label className="text-[8px] lg:text-[9.5px] font-black text-text-muted uppercase tracking-wider block">General Order Note</label>
+                        <textarea
+                            rows={1}
+                            placeholder="Add note for the entire order..."
+                            value={generalNote}
+                            onChange={(e) => onChangeGeneralNote(e.target.value)}
+                            className="w-full bg-surface-light border border-border-subtle rounded-xl px-3 py-2 text-[10px] lg:text-xs font-medium text-text-main outline-none focus:border-primary/50 transition-all placeholder:text-text-muted/30 resize-none custom-scrollbar"
+                        />
+                    </div>
+                )}
+
                 <div className="space-y-0.5 lg:space-y-1.5">
                     <div className="flex justify-between text-[8px] lg:text-[11px] text-text-main/70 font-bold uppercase tracking-wider">
                         <span>Subtotal</span>
@@ -565,12 +898,13 @@ const CartSection: FC<CartSectionProps> = memo(({
                     <div className="pt-1.5 lg:pt-2 space-y-1.5 lg:space-y-2">
                         <div className="flex gap-2">
                             <button
+                                id="cart-btn-paid"
                                 onClick={() => {
                                     const nextPaid = !isPaid;
                                     setIsPaid(nextPaid);
                                     if (nextPaid && paymentMethod === 'ledger') setPaymentMethod('cash');
                                 }}
-                                className={`flex-1 py-2.5 px-3 rounded-xl border transition-all font-black uppercase text-[9px] tracking-[0.15em] flex items-center justify-center gap-2 cursor-pointer shadow-sm ${isPaid
+                                className={`cart-footer-btn flex-1 py-2.5 px-3 rounded-xl border transition-all font-black uppercase text-[9px] tracking-[0.15em] flex items-center justify-center gap-2 cursor-pointer shadow-sm focus:ring-2 focus:ring-green-500/50 focus:outline-none ${isPaid
                                     ? 'bg-green-500/10 text-green-500 border-green-500/20 hover:bg-green-500/15'
                                     : 'bg-orange-500/10 text-orange-500 border-orange-500/20 hover:bg-orange-500/15'
                                     }`}
@@ -579,6 +913,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                                 {isPaid ? 'Paid' : 'Unpaid'}
                             </button>
                             <button
+                                id="cart-btn-split"
                                 onClick={() => {
                                     if (isPartial) {
                                         setIsPartial(false);
@@ -587,7 +922,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                                         setIsPartialModalOpen(true);
                                     }
                                 }}
-                                className={`flex-1 py-2.5 px-3 rounded-xl border transition-all font-black uppercase text-[9px] tracking-[0.15em] flex items-center justify-center gap-2 cursor-pointer shadow-sm ${isPartial
+                                className={`cart-footer-btn flex-1 py-2.5 px-3 rounded-xl border transition-all font-black uppercase text-[9px] tracking-[0.15em] flex items-center justify-center gap-2 cursor-pointer shadow-sm focus:ring-2 focus:ring-primary focus:outline-none ${isPartial
                                     ? 'bg-primary text-black border-primary'
                                     : 'bg-surface-light text-text-muted border-border-subtle hover:border-primary/40'
                                     }`}
@@ -596,15 +931,16 @@ const CartSection: FC<CartSectionProps> = memo(({
                                 {isPartial ? 'Split' : 'Split'}
                             </button>
                             <button
+                                id="cart-btn-adjust"
                                 onClick={onOpenAdjustments}
-                                className="flex-1 bg-surface-light border border-border-subtle hover:border-primary/40 text-text-main hover:text-primary py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm group/adj"
+                                className="cart-footer-btn flex-1 bg-surface-light border border-border-subtle hover:border-primary/40 text-text-main hover:text-primary py-2.5 px-3 rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm group/adj focus:ring-2 focus:ring-primary focus:outline-none"
                             >
                                 <Edit size={12} className="text-text-muted group-hover/adj:text-primary transition-colors" />
                                 <span className="text-[9px] font-black uppercase tracking-widest">Adjust</span>
                             </button>
                         </div>
 
-                        {!stationConfig?.hideAssignToMe && (
+                        {plan?.allowedPermissions?.includes('staff') && !stationConfig?.hideAssignToMe && (
                             <div className="flex justify-between items-center py-2 px-3 bg-dark/20 rounded-xl border border-border-subtle/50">
                                 <div className="flex flex-col">
                                     <span className="text-[7px] text-text-muted font-black uppercase tracking-widest leading-none mb-0.5">Order Assignment</span>
@@ -636,8 +972,9 @@ const CartSection: FC<CartSectionProps> = memo(({
                             <div className="flex-1">
                                 {isPartial ? (
                                     <button
+                                        id="cart-btn-payment"
                                         onClick={() => setIsPartialModalOpen(true)}
-                                        className="w-full flex items-center justify-between p-[0.6rem] lg:p-2.5 h-full rounded-xl bg-primary/10 border border-primary/30 hover:bg-primary/15 transition-all group cursor-pointer"
+                                        className="cart-footer-btn w-full flex items-center justify-between p-[0.6rem] lg:p-2.5 h-full rounded-xl bg-primary/10 border border-primary/30 hover:bg-primary/15 transition-all group cursor-pointer focus:ring-2 focus:ring-primary focus:outline-none"
                                     >
                                         <div className="flex items-center gap-2 lg:gap-3">
                                             <div className="size-7 lg:size-8 rounded-lg bg-primary text-black flex items-center justify-center shadow-lg shadow-primary/20">
@@ -657,8 +994,9 @@ const CartSection: FC<CartSectionProps> = memo(({
                                     /* Payment Method Dropdown Selector */
                                     <div className="relative">
                                         <button
+                                            id="cart-btn-payment"
                                             onClick={() => setIsPaymentMenuOpen(!isPaymentMenuOpen)}
-                                            className={`w-full h-full flex items-center justify-between p-2 lg:p-2.5 rounded-xl border transition-all cursor-pointer ${isPaymentMenuOpen ? 'border-primary ring-2 ring-primary/10' : 'bg-surface-light border-border-subtle hover:border-primary/30'}`}
+                                            className={`cart-footer-btn w-full h-full flex items-center justify-between p-2 lg:p-2.5 rounded-xl border transition-all cursor-pointer focus:ring-2 focus:ring-primary focus:outline-none ${isPaymentMenuOpen ? 'border-primary ring-2 ring-primary/10' : 'bg-surface-light border-border-subtle hover:border-primary/30'}`}
                                         >
                                             <div className="flex items-center gap-2.5">
                                                 <div className={`size-7 rounded-lg flex items-center justify-center bg-surface-light border border-border-subtle shadow-sm ${activeMethod.color}`}>
@@ -668,20 +1006,22 @@ const CartSection: FC<CartSectionProps> = memo(({
                                             </div>
                                             <ChevronDown size={14} className={`text-text-muted transition-transform duration-300 ml-1 ${isPaymentMenuOpen ? 'rotate-180' : ''}`} />
                                         </button>
-
+ 
                                         {isPaymentMenuOpen && (
                                             <div className="absolute bottom-full left-0 right-0 mb-2 bg-surface border border-border-subtle rounded-2xl shadow-2xl overflow-hidden z-[100] animate-in slide-in-from-bottom-2 duration-200">
                                                  <div className="p-1.5 bg-surface-light backdrop-blur-md">
                                                     {paymentMethods.map((m) => (
                                                         <button
                                                             key={m.id}
+                                                            data-payment-id={m.id}
                                                             onClick={() => {
                                                                 setPaymentMethod(m.id as any);
                                                                 if (m.id === 'ledger') setIsPaid(false);
                                                                 else setIsPaid(true);
                                                                 setIsPaymentMenuOpen(false);
+                                                                document.getElementById('cart-btn-payment')?.focus();
                                                             }}
-                                                            className={`w-full flex items-center justify-between p-3 rounded-xl transition-all mb-1 last:mb-0 group cursor-pointer ${paymentMethod === m.id ? 'bg-primary/10 text-primary border border-primary/20' : 'hover:bg-surface-lighter text-text-main border border-transparent'}`}
+                                                            className={`payment-option-btn w-full flex items-center justify-between p-3 rounded-xl transition-all mb-1 last:mb-0 group cursor-pointer focus:ring-2 focus:ring-primary focus:outline-none ${paymentMethod === m.id ? 'bg-primary/10 text-primary border border-primary/20' : 'hover:bg-surface-lighter text-text-main border border-transparent'}`}
                                                         >
                                                             <div className="flex items-center gap-3">
                                                                  <div className={`size-8 rounded-lg flex items-center justify-center transition-all ${paymentMethod === m.id ? 'bg-primary text-black' : 'bg-surface group-hover:bg-surface-light text-text-muted'}`}>
@@ -692,7 +1032,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                                                             {paymentMethod === m.id && <Check size={16} className="text-primary" />}
                                                         </button>
                                                     ))}
-                                                </div>
+                                                 </div>
                                             </div>
                                         )}
                                     </div>
@@ -702,16 +1042,17 @@ const CartSection: FC<CartSectionProps> = memo(({
                             {isEditing && originalOrderStatus && onUpdateOrderStatus && canUpdateOrderStatus && (
                                 <div className="flex-1 relative">
                                     <button
+                                        id="cart-btn-status"
                                         type="button"
                                         onClick={() => setIsStatusDropdownOpen(!isStatusDropdownOpen)}
-                                        className={`w-full flex items-center justify-between px-3 py-2 lg:py-2.5 h-full rounded-xl border bg-dark/20 border-border-subtle hover:border-primary/30 text-[10px] lg:text-[11px] uppercase font-black transition-all cursor-pointer shadow-sm ${isStatusDropdownOpen ? 'ring-2 ring-primary/20 border-primary/50' : ''}`}
+                                        className="cart-footer-btn w-full flex items-center justify-between px-3 py-2 lg:py-2.5 h-full rounded-xl border bg-dark/20 border-border-subtle hover:border-primary/30 text-[10px] lg:text-[11px] uppercase font-black transition-all cursor-pointer shadow-sm focus:ring-2 focus:ring-primary focus:outline-none"
                                     >
                                         <div className="flex items-center gap-2">
                                             <span className="text-text-main truncate">{currentStatusOption.label}</span>
                                         </div>
                                         <ChevronDown size={12} className={`text-text-muted transition-transform duration-300 ${isStatusDropdownOpen ? 'rotate-180' : ''}`} />
                                     </button>
-
+ 
                                     {isStatusDropdownOpen && (
                                         <>
                                             <div className="fixed inset-0 z-[110]" onClick={() => setIsStatusDropdownOpen(false)} />
@@ -723,8 +1064,9 @@ const CartSection: FC<CartSectionProps> = memo(({
                                                             onClick={() => {
                                                                 onUpdateOrderStatus(opt.id);
                                                                 setIsStatusDropdownOpen(false);
+                                                                document.getElementById('cart-btn-status')?.focus();
                                                             }}
-                                                            className={`w-full flex items-center justify-between p-3 rounded-xl transition-all mb-1 last:mb-0 group cursor-pointer ${originalOrderStatus === opt.id ? 'bg-primary/10 text-primary border border-primary/20' : 'hover:bg-surface-lighter text-text-main border border-transparent'}`}
+                                                            className={`status-option-btn w-full flex items-center justify-between p-3 rounded-xl transition-all mb-1 last:mb-0 group cursor-pointer focus:ring-2 focus:ring-primary focus:outline-none ${originalOrderStatus === opt.id ? 'bg-primary/10 text-primary border border-primary/20' : 'hover:bg-surface-lighter text-text-main border border-transparent'}`}
                                                         >
                                                             <div className="flex items-center gap-3">
                                                                 <div className={`px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-widest border ${opt.color}`}>
@@ -734,7 +1076,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                                                             {originalOrderStatus === opt.id && <Check size={14} className="text-primary" strokeWidth={3} />}
                                                         </button>
                                                     ))}
-                                                </div>
+                                                 </div>
                                             </div>
                                         </>
                                     )}
@@ -742,7 +1084,7 @@ const CartSection: FC<CartSectionProps> = memo(({
                             )}
                         </div>
                     </div>
-
+ 
                     {/* Quick Account Selector for Single Online Payment */}
                     {paymentMethod === 'card' && !isPartial && (
                         <div className="mt-2 px-1 animate-in slide-in-from-top-1 duration-200">
@@ -751,9 +1093,10 @@ const CartSection: FC<CartSectionProps> = memo(({
                                 <span className="text-[8px] font-black text-text-muted uppercase tracking-[0.2em]">Receiving Account</span>
                             </div>
                             <select
+                                id="cart-online-account-select"
                                 value={onlineAccountId}
                                 onChange={(e) => setOnlineAccountId(e.target.value)}
-                                className="w-full bg-surface-light border border-border-subtle rounded-xl px-2 py-1.5 text-[10px] font-bold text-text-main outline-none focus:border-orange-500/50 transition-all uppercase appearance-none"
+                                className="cart-footer-btn w-full bg-surface-light border border-border-subtle rounded-xl px-2 py-1.5 text-[10px] font-bold text-text-main outline-none focus:border-orange-500/50 focus:ring-2 focus:ring-primary focus:outline-none transition-all uppercase appearance-none"
                                 style={{
                                     backgroundImage: `url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='${encodeURIComponent('rgb(107, 114, 128)')}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e")`,
                                     backgroundRepeat: 'no-repeat',
@@ -771,16 +1114,17 @@ const CartSection: FC<CartSectionProps> = memo(({
                         </div>
                     )}
                 </div>
-
+ 
                 <div className="h-px bg-border-subtle my-1"></div>
                 <div className="flex justify-between items-center py-1.5">
                     <span className="text-[10px] font-black text-text-muted uppercase tracking-widest">Grand Total</span>
                     <span className="text-xl lg:text-2xl font-black text-text-main font-mono tracking-tighter shadow-sm">{total.toFixed(0)}</span>
                 </div>
                 <button
+                    id="cart-btn-place"
                     onClick={() => handlePlaceOrder()}
                     disabled={cart.length === 0 || isPlacing || (paymentMethod === 'card' && !isPartial && !onlineAccountId)}
-                    className={`w-full py-3 lg:py-4 rounded-xl lg:rounded-2xl font-black uppercase tracking-[0.2em] text-[11px] lg:text-sm transition-all flex flex-col items-center justify-center gap-0.5 relative overflow-hidden group/btn ${orderSuccess
+                    className={`cart-footer-btn w-full py-3 lg:py-4 rounded-xl lg:rounded-2xl font-black uppercase tracking-[0.2em] text-[11px] lg:text-sm transition-all flex flex-col items-center justify-center gap-0.5 relative overflow-hidden group/btn focus:ring-4 focus:ring-primary focus:outline-none ${orderSuccess
                         ? 'bg-green-500 text-white shadow-[0_10px_20px_rgba(34,197,94,0.3)]'
                         : 'bg-primary text-black hover:scale-[1.02] shadow-[0_10px_30px_rgba(212,175,55,0.2)] active:scale-95'
                         } disabled:opacity-30 disabled:grayscale disabled:cursor-not-allowed cursor-pointer`}
@@ -814,6 +1158,138 @@ const CartSection: FC<CartSectionProps> = memo(({
                     setIsPartialModalOpen(false);
                 }}
             />
+
+            {/* Rate Selection Fixed Overlay Modal */}
+            {rateModalItem && (
+                <div 
+                    className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+                    onClick={() => setRateModalItem(null)}
+                >
+                    <div 
+                        className="bg-surface border border-border-subtle rounded-2xl max-w-xs w-full p-4 shadow-2xl space-y-3 relative animate-in zoom-in-95 duration-150 text-left"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between border-b border-border-subtle/50 pb-2">
+                            <div>
+                                <h4 className="text-xs font-black uppercase text-text-main truncate max-w-[200px]">
+                                    {rateModalItem.item.title}
+                                </h4>
+                                <p className="text-[10px] text-text-muted">Select Rate Mode to Apply</p>
+                            </div>
+                            <button
+                                onClick={() => setRateModalItem(null)}
+                                className="size-6 rounded-lg bg-surface-lighter hover:bg-red-500/10 hover:text-red-500 flex items-center justify-center text-text-muted text-xs cursor-pointer transition-colors"
+                            >
+                                &times;
+                            </button>
+                        </div>
+
+                        {(() => {
+                            const item = rateModalItem.item;
+                            const rPrice = item.price;
+                            const wPrice = item.wholesalePrice;
+                            const cpPrice = item.companyPrice;
+                            const cPrice = item.costPrice;
+                            const hasWholesale = Boolean(wPrice && Number(wPrice) > 0);
+                            const hasCompany = Boolean(cpPrice && Number(cpPrice) > 0);
+                            const hasCost = Boolean(cPrice && Number(cPrice) > 0);
+                            const currentMode = item.priceMode || 'retail';
+
+                            const handleApply = (mode: 'retail' | 'wholesale' | 'cost' | 'company') => {
+                                onUpdateItemPriceMode?.(rateModalItem.cartItemKey, mode);
+                                setRateModalItem(null);
+                            };
+
+                            return (
+                                <div className="space-y-2">
+                                    {/* Retail Rate Option */}
+                                    <button
+                                        type="button"
+                                        onClick={() => handleApply('retail')}
+                                        className={`w-full p-2.5 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
+                                            currentMode === 'retail'
+                                                ? 'bg-primary/10 border-primary text-primary shadow-sm font-bold'
+                                                : 'bg-surface-lighter/50 border-border-subtle hover:border-primary/40 text-text-main'
+                                        }`}
+                                    >
+                                        <div className="flex flex-col text-left">
+                                            <span className="text-[10px] font-black uppercase">Retail Rate</span>
+                                            <span className="text-[9px] text-text-muted">Standard price</span>
+                                        </div>
+                                        <span className="font-mono font-black text-sm">{rPrice.toFixed(0)}</span>
+                                    </button>
+
+                                    {/* Wholesale Rate Option */}
+                                    <button
+                                        type="button"
+                                        disabled={!hasWholesale}
+                                        onClick={() => hasWholesale && handleApply('wholesale')}
+                                        className={`w-full p-2.5 rounded-xl border flex items-center justify-between transition-all ${
+                                            !hasWholesale
+                                                ? 'opacity-35 cursor-not-allowed border-border-subtle/40 bg-surface-lighter/20 text-text-muted/50'
+                                                : currentMode === 'wholesale'
+                                                    ? 'bg-blue-500/10 border-blue-500 text-blue-400 shadow-sm font-bold cursor-pointer'
+                                                    : 'bg-surface-lighter/50 border-border-subtle hover:border-blue-500/40 text-text-main cursor-pointer'
+                                        }`}
+                                    >
+                                        <div className="flex flex-col text-left">
+                                            <span className={`text-[10px] font-black uppercase ${hasWholesale ? 'text-blue-400' : 'text-text-muted/50'}`}>Wholesale Rate</span>
+                                            <span className="text-[9px] text-text-muted">Bulk price</span>
+                                        </div>
+                                        <span className={`font-mono font-black text-sm ${hasWholesale ? 'text-blue-400' : 'text-text-muted/40'}`}>
+                                            {hasWholesale ? Number(wPrice).toFixed(0) : '-'}
+                                        </span>
+                                    </button>
+
+                                    {/* Company Rate Option */}
+                                    <button
+                                        type="button"
+                                        disabled={!hasCompany}
+                                        onClick={() => hasCompany && handleApply('company')}
+                                        className={`w-full p-2.5 rounded-xl border flex items-center justify-between transition-all ${
+                                            !hasCompany
+                                                ? 'opacity-35 cursor-not-allowed border-border-subtle/40 bg-surface-lighter/20 text-text-muted/50'
+                                                : currentMode === 'company'
+                                                    ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400 shadow-sm font-bold cursor-pointer'
+                                                    : 'bg-surface-lighter/50 border-border-subtle hover:border-emerald-500/40 text-text-main cursor-pointer'
+                                        }`}
+                                    >
+                                        <div className="flex flex-col text-left">
+                                            <span className={`text-[10px] font-black uppercase ${hasCompany ? 'text-emerald-400' : 'text-text-muted/50'}`}>Company Rate</span>
+                                            <span className="text-[9px] text-text-muted">Company rate</span>
+                                        </div>
+                                        <span className={`font-mono font-black text-sm ${hasCompany ? 'text-emerald-400' : 'text-text-muted/40'}`}>
+                                            {hasCompany ? Number(cpPrice).toFixed(0) : '-'}
+                                        </span>
+                                    </button>
+
+                                    {/* Purchase Cost Rate Option */}
+                                    <button
+                                        type="button"
+                                        disabled={!hasCost}
+                                        onClick={() => hasCost && handleApply('cost')}
+                                        className={`w-full p-2.5 rounded-xl border flex items-center justify-between transition-all ${
+                                            !hasCost
+                                                ? 'opacity-35 cursor-not-allowed border-border-subtle/40 bg-surface-lighter/20 text-text-muted/50'
+                                                : currentMode === 'cost'
+                                                    ? 'bg-purple-500/10 border-purple-500 text-purple-400 shadow-sm font-bold cursor-pointer'
+                                                    : 'bg-surface-lighter/50 border-border-subtle hover:border-purple-500/40 text-text-main cursor-pointer'
+                                        }`}
+                                    >
+                                        <div className="flex flex-col text-left">
+                                            <span className={`text-[10px] font-black uppercase ${hasCost ? 'text-purple-400' : 'text-text-muted/50'}`}>Purchase Cost</span>
+                                            <span className="text-[9px] text-text-muted">Cost price</span>
+                                        </div>
+                                        <span className={`font-mono font-black text-sm ${hasCost ? 'text-purple-300' : 'text-text-muted/40'}`}>
+                                            {hasCost ? Number(cPrice).toFixed(0) : '-'}
+                                        </span>
+                                    </button>
+                                </div>
+                            );
+                        })()}
+                    </div>
+                </div>
+            )}
         </div>
     );
 });

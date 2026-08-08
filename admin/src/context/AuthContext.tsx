@@ -2,6 +2,31 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, db } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
+import CryptoJS from 'crypto-js';
+
+const SECRET_KEY = import.meta.env.VITE_OFFLINE_PLAN_SECRET_KEY || 'techdine_pos_offline_secure_plan_key_2026';
+
+function encryptData(data: any): string | null {
+    try {
+        const jsonStr = JSON.stringify(data);
+        return CryptoJS.AES.encrypt(jsonStr, SECRET_KEY).toString();
+    } catch (e) {
+        console.error("Failed to encrypt auth data:", e);
+        return null;
+    }
+}
+
+function decryptData(encryptedStr: string): any | null {
+    try {
+        const bytes = CryptoJS.AES.decrypt(encryptedStr, SECRET_KEY);
+        const decryptedText = bytes.toString(CryptoJS.enc.Utf8);
+        if (!decryptedText) return null;
+        return JSON.parse(decryptedText);
+    } catch (e) {
+        console.error("Failed to decrypt auth data:", e);
+        return null;
+    }
+}
 
 
 interface AuthContextType {
@@ -82,7 +107,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [deliveryMethodAccess, setDeliveryMethodAccess] = useState<string[]>([]);
     const [financeAccountAccess, setFinanceAccountAccess] = useState<string[]>([]);
     const [branchAccess, setBranchAccess] = useState<string[]>([]);
-    const [activeBranchId, setActiveBranchIdState] = useState<string | null>(null);
+    const [activeBranchId, setActiveBranchIdState] = useState<string | null>(() => {
+        return localStorage.getItem('pos_active_branch_id');
+    });
     // Ref to track latest activeBranchId inside closures (prevents stale closure in onSnapshot)
     const activeBranchIdRef = useRef(activeBranchId);
     const [loading, setLoading] = useState(true);
@@ -108,6 +135,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const setActiveBranchId = (id: string) => {
         activeBranchIdRef.current = id;
         setActiveBranchIdState(id);
+        if (id) {
+            localStorage.setItem('pos_active_branch_id', id);
+        } else {
+            localStorage.removeItem('pos_active_branch_id');
+        }
     };
 
     useEffect(() => {
@@ -124,8 +156,130 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setUser(currentUser);
 
             if (currentUser && currentUser.email) {
-                // Listen to the admin document for real-time updates (like walletBalance)
-                const docRef = doc(db, 'admins', currentUser.email.toLowerCase());
+                // Determine the correct casing for the document ID in Firestore
+                const emailOriginal = currentUser.email;
+                const emailLower = currentUser.email.toLowerCase();
+                let docRef = doc(db, 'admins', emailLower);
+
+                // 1. Immediately load local decrypted auth settings if running in local SQLite or MongoDB mode
+                const isLocalServerActive = localStorage.getItem('sqlite_local_enabled') === 'true' || localStorage.getItem('mongo_local_enabled') === 'true';
+                if (isLocalServerActive) {
+                    const cachedAuthStr = localStorage.getItem(`techdine_local_auth_${emailLower}`);
+                    if (cachedAuthStr) {
+                        const cachedAuth = decryptData(cachedAuthStr);
+                        if (cachedAuth) {
+                            setIsAdmin(true);
+                            setRole(cachedAuth.role || 'staff');
+                            setName(cachedAuth.displayName || cachedAuth.name || currentUser.displayName || 'Admin');
+                            setBusinessId(cachedAuth.businessId || null);
+                            setPermissions(cachedAuth.permissions || []);
+                            setCategoryAccess(cachedAuth.categoryAccess || []);
+                            setDeliveryMethodAccess(cachedAuth.deliveryMethodAccess || []);
+                            setStaffRoleAccess(cachedAuth.staffRoleAccess || []);
+                            setFinanceAccountAccess(cachedAuth.financeAccountAccess || []);
+                            setBranchAccess(cachedAuth.branchAccess || []);
+                            setWalletBalance(cachedAuth.walletBalance || 0);
+                            setShiftStart(cachedAuth.shiftStart || '10:00');
+                            setShiftEnd(cachedAuth.shiftEnd || '22:00');
+                            setCanAssignStaff(cachedAuth.canAssignStaff || cachedAuth.role === 'superadmin' || false);
+                            setCanEditOrder(cachedAuth.canEditOrder || cachedAuth.role === 'superadmin' || false);
+                            setCanUpdateOrderStatus(cachedAuth.canUpdateOrderStatus || cachedAuth.role === 'superadmin' || false);
+                            setCanAddDiscount(cachedAuth.canAddDiscount || cachedAuth.role === 'superadmin' || false);
+                            setCanDeleteOrder(cachedAuth.role === 'superadmin');
+                            setDefaultFinanceAccount(cachedAuth.defaultFinanceAccount || null);
+                            setRequireOnlineVerification(cachedAuth.requireOnlineVerification ?? true);
+                            setStationId(cachedAuth.stationId || null);
+                            setAllowedStatusUpdates(cachedAuth.allowedStatusUpdates || []);
+                            setAllowedQuantityReductionStatuses(cachedAuth.allowedQuantityReductionStatuses || []);
+                            setWebsiteOrdersOnly(cachedAuth.websiteOrdersOnly || false);
+                            setIsDeveloper((cachedAuth.isDeveloper || cachedAuth.isdeveloper) || false);
+                            setIsFirebaseLegacy(cachedAuth.firebaseLegacy || false);
+                            
+                            // Instantly allow app startup without blocking
+                            setLoading(false);
+                        }
+                    }
+
+                    // Background fresh load from local database to ensure latest permissions/updates are captured
+                    const loadFromLocalDB = async () => {
+                        try {
+                            let data: any = null;
+                            const isSqlite = localStorage.getItem('sqlite_local_enabled') === 'true';
+                            const isMongo = localStorage.getItem('mongo_local_enabled') === 'true';
+                            
+                            if (isSqlite) {
+                                const { sqliteService } = await import('../services/sqliteService');
+                                await sqliteService.initialize();
+                                const rows = await sqliteService.query('SELECT data FROM admins WHERE id = ?', [emailLower]);
+                                if (rows.length > 0) {
+                                    data = JSON.parse(rows[0].data);
+                                }
+                            } else if (isMongo) {
+                                const localServerIp = localStorage.getItem('mongo_ip') || 'localhost';
+                                const res = await fetch(`http://${localServerIp}:3001/api/admins/${emailLower}`);
+                                if (res.ok) {
+                                    const json = await res.json();
+                                    data = json.data;
+                                }
+                            }
+
+                            if (data) {
+                                const encrypted = encryptData(data);
+                                if (encrypted) {
+                                    localStorage.setItem(`techdine_local_auth_${emailLower}`, encrypted);
+                                }
+
+                                setIsAdmin(true);
+                                setRole(data.role || 'staff');
+                                setName(data.displayName || data.name || currentUser.displayName || 'Admin');
+                                setBusinessId(data.businessId || null);
+                                setPermissions(data.permissions || []);
+                                setCategoryAccess(data.categoryAccess || []);
+                                setDeliveryMethodAccess(data.deliveryMethodAccess || []);
+                                setStaffRoleAccess(data.staffRoleAccess || []);
+                                setFinanceAccountAccess(data.financeAccountAccess || []);
+                                setBranchAccess(data.branchAccess || []);
+                                setWalletBalance(data.walletBalance || 0);
+                                setShiftStart(data.shiftStart || '10:00');
+                                setShiftEnd(data.shiftEnd || '22:00');
+                                setCanAssignStaff(data.canAssignStaff || data.role === 'superadmin' || false);
+                                setCanEditOrder(data.canEditOrder || data.role === 'superadmin' || false);
+                                setCanUpdateOrderStatus(data.canUpdateOrderStatus || data.role === 'superadmin' || false);
+                                setCanAddDiscount(data.canAddDiscount || data.role === 'superadmin' || false);
+                                setCanDeleteOrder(data.role === 'superadmin');
+                                setDefaultFinanceAccount(data.defaultFinanceAccount || null);
+                                setRequireOnlineVerification(data.requireOnlineVerification ?? true);
+                                setStationId(data.stationId || null);
+                                setAllowedStatusUpdates(data.allowedStatusUpdates || []);
+                                setAllowedQuantityReductionStatuses(data.allowedQuantityReductionStatuses || []);
+                                setWebsiteOrdersOnly(data.websiteOrdersOnly || false);
+                                setIsDeveloper((data.isDeveloper || data.isdeveloper) || false);
+                                setIsFirebaseLegacy(data.firebaseLegacy || false);
+                            }
+                        } catch (err) {
+                            console.error('Failed to load fresh auth from local database:', err);
+                        }
+                    };
+                    loadFromLocalDB();
+                }
+
+                try {
+                    // Try exact casing first to handle clients with Capitalized emails in Firestore
+                    const { getDoc, getDocFromServer } = await import('firebase/firestore');
+                    const originalRef = doc(db, 'admins', emailOriginal);
+                    let originalSnap;
+                    try {
+                        originalSnap = await getDocFromServer(originalRef);
+                    } catch (e) {
+                        console.warn('[AuthContext] Failed to getDocFromServer for casing check, trying cache:', e);
+                        originalSnap = await getDoc(originalRef);
+                    }
+                    if (originalSnap.exists()) {
+                        docRef = originalRef;
+                    }
+                } catch (e) {
+                    console.warn('[AuthContext] Error checking original email casing:', e);
+                }
                 
                 // Safety Timeout: If loading takes more than 6 seconds, force it to false
                 // Proactively check claims AND try getDoc while waiting for doc, as a fallback
@@ -138,35 +292,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     });
 
                     if (nextLoadingState) {
+                        setLoading(false);
+                        // Run fallback verification in the background (non-blocking)
                         try {
-                            // 1. Try a one-time getDoc to bypass potential snapshot hang
-                            const { getDoc } = await import('firebase/firestore');
-                            const docSnap = await getDoc(docRef);
-                            if (docSnap.exists()) {
-                                const data = docSnap.data();
-                                setIsAdmin(true);
-                                setRole(data.role || 'staff');
-                                setName(data.displayName || data.name || currentUser.displayName || 'Admin');
-                            } else {
-                                // 2. Try claims fallback
-                                const token = await currentUser.getIdTokenResult(true);
-                                if (token.claims.admin) {
-                                    setIsAdmin(true);
-                                    setRole('superadmin');
-                                    setName(currentUser.displayName || 'Admin');
-                                }
-                            }
+                            import('firebase/firestore').then(async ({ getDoc, getDocFromServer }) => {
+                                getDocFromServer(docRef)
+                                    .catch((e) => {
+                                        console.warn('[AuthContext] getDocFromServer fallback failed, trying getDoc:', e);
+                                        return getDoc(docRef);
+                                    })
+                                    .then(async (docSnap) => {
+                                        if (docSnap.exists()) {
+                                            const data = docSnap.data();
+                                            setIsAdmin(true);
+                                            setRole(data.role || 'staff');
+                                            setName(data.displayName || data.name || currentUser.displayName || 'Admin');
+                                        } else {
+                                        // 2. Try claims fallback
+                                        const token = await currentUser.getIdTokenResult(true);
+                                        if (token.claims.admin) {
+                                            setIsAdmin(true);
+                                            setRole('superadmin');
+                                            setName(currentUser.displayName || 'Admin');
+                                        }
+                                    }
+                                }).catch(async () => {
+                                    // Try claims fallback on getDoc error
+                                    const token = await currentUser.getIdTokenResult(true);
+                                    if (token.claims.admin) {
+                                        setIsAdmin(true);
+                                        setRole('superadmin');
+                                        setName(currentUser.displayName || 'Admin');
+                                    }
+                                });
+                            });
                         } catch (e) {
                             // Ignore error
                         }
-                        setLoading(false);
                     }
                 }, 6000);
 
-                docUnsubscribe = onSnapshot(docRef, (docSnap) => {
+                docUnsubscribe = onSnapshot(docRef, async (docSnap) => {
                     if (safetyTimeout) clearTimeout(safetyTimeout);
                     if (docSnap.exists()) {
                         const data = docSnap.data();
+
+                        // Save details to secure local cache for offline/instant launch
+                        const encrypted = encryptData(data);
+                        if (encrypted) {
+                            localStorage.setItem(`techdine_local_auth_${currentUser.email?.toLowerCase()}`, encrypted);
+                        }
 
                         // Deep compare arrays and objects before setting state to avoid excessive re-renders
                         const isDeepEqual = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
@@ -176,7 +351,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         const nextRole = data.role || 'staff';
                         if (role !== nextRole) setRole(nextRole);
 
-                        const nextBusinessId = data.businessId || null;
+                        let nextBusinessId = data.businessId || null;
+                        if (nextBusinessId) {
+                            try {
+                                const { getDoc, doc } = await import('firebase/firestore');
+                                const busDoc = await getDoc(doc(db, 'businesses', nextBusinessId));
+                                if (!busDoc.exists()) {
+                                    nextBusinessId = null;
+                                }
+                            } catch (e) {
+                                // Ignore
+                            }
+                        }
+
+                        if (!nextBusinessId) {
+                            try {
+                                const { getDocs, collection } = await import('firebase/firestore');
+                                const busSnap = await getDocs(collection(db, 'businesses'));
+                                if (!busSnap.empty) {
+                                    nextBusinessId = busSnap.docs[0].id;
+                                }
+                            } catch (e) {
+                                console.warn('[AuthContext] Error getting fallback businessId:', e);
+                            }
+                        }
+
                         if (businessId !== nextBusinessId) setBusinessId(nextBusinessId);
 
                         const nextPermissions = data.permissions || [];
@@ -197,7 +396,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         // Use ref to get the LATEST value (avoids stale closure from useEffect([]))
                         const currentBranch = activeBranchIdRef.current;
                         if (nextRole === 'superadmin') {
-                            if (!currentBranch && nextBranchAccess.length > 0) {
+                            if (!currentBranch) {
                                 setActiveBranchId('all');
                             }
                         } else {
@@ -256,7 +455,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                         if (isFirebaseLegacy !== nextFirebaseLegacy) setIsFirebaseLegacy(nextFirebaseLegacy);
                     } else {
                         // Fallback to claims if document doesn't exist
-                        currentUser.getIdTokenResult(true).then(token => {
+                        currentUser.getIdTokenResult(true).then(async (token) => {
                             if (token.claims.admin) {
                                 setIsAdmin(true);
                                 setRole('superadmin');
@@ -280,6 +479,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                                 setWebsiteOrdersOnly(false);
                                 setIsDeveloper(false);
                                 setIsFirebaseLegacy(false);
+
+                                // Fallback businessId query
+                                let nextBusinessId = null;
+                                try {
+                                    const { getDocs, collection } = await import('firebase/firestore');
+                                    const busSnap = await getDocs(collection(db, 'businesses'));
+                                    if (!busSnap.empty) {
+                                        nextBusinessId = busSnap.docs[0].id;
+                                    }
+                                } catch (e) {
+                                    console.warn('[AuthContext] Error getting fallback businessId in claims:', e);
+                                }
+                                setBusinessId(nextBusinessId);
+
+                                if (!activeBranchIdRef.current) {
+                                    setActiveBranchId('all');
+                                }
                             } else {
                                 setIsAdmin(false);
                                 setRole(null);
@@ -328,6 +544,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     });
                 });
             } else {
+                // Immediately reset and unsubscribe all Firestore listeners from stores to prevent permission errors on logout
+                import('../store/useOrderStore').then(({ useOrderStore }) => {
+                    useOrderStore.getState().reset();
+                }).catch(() => {});
+                import('../store/useStaffStore').then(({ useStaffStore }) => {
+                    useStaffStore.getState().reset();
+                }).catch(() => {});
+
                 setIsAdmin(false);
                 setRole(null);
                 setPermissions([]);
@@ -363,7 +587,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return (
         <AuthContext.Provider value={{
             user, isAdmin, role, businessId, permissions, categoryAccess, deliveryMethodAccess, financeAccountAccess, branchAccess,
-            activeBranchId, setActiveBranchId, loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff,
+            activeBranchId: loading ? null : activeBranchId, setActiveBranchId, loading, name, walletBalance, shiftStart, shiftEnd, canAssignStaff,
             canEditOrder, canUpdateOrderStatus, canAddDiscount, canDeleteOrder, staffRoleAccess, defaultFinanceAccount, requireOnlineVerification, stationId, allowedStatusUpdates,
             allowedQuantityReductionStatuses, websiteOrdersOnly, isDeveloper, isFirebaseLegacy
         }}>

@@ -57,9 +57,9 @@ export default function FinanceHub() {
     const { user, activeBranchId, branchAccess, role, businessId, isFirebaseLegacy } = useAuth();
     const isSuperAdmin = role === 'superadmin';
     const addNotification = useNotificationStore(state => state.addNotification);
-    const { branding } = useConfig();
+    const { branding, settings } = useConfig();
     const [activeTab, setActiveTab] = useState<'overview' | 'accounts' | 'ledger' | 'reports'>('overview');
-    const { isMongoLocalEnabled, mongoIp, localServerUrl } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, localServerUrl, isSqliteLocalEnabled } = useLocalServerStore();
 
     // Stores
     const {
@@ -80,11 +80,16 @@ export default function FinanceHub() {
     const storeLoading = financeLoading || inventoryLoading;
 
     const [searchTerm, setSearchTerm] = useState('');
-    const [businessDate, setBusinessDate] = useState<string>(new Date().toISOString().split('T')[0]);
+    const [businessDate, setBusinessDate] = useState<string>(() => {
+        return settings?.businessDate || new Date().toISOString().split('T')[0];
+    });
     const [filterMode, setFilterMode] = useState<'single' | 'range'>('single');
-    const [dateRange, setDateRange] = useState({
-        start: new Date().toISOString().split('T')[0],
-        end: new Date().toISOString().split('T')[0]
+    const [dateRange, setDateRange] = useState(() => {
+        const defaultDate = settings?.businessDate || new Date().toISOString().split('T')[0];
+        return {
+            start: defaultDate,
+            end: defaultDate
+        };
     });
     const [txTypeFilter, setTxTypeFilter] = useState<'all' | 'income' | 'expense' | 'transfer'>('all');
     const [isLedgerFilterOpen, setIsLedgerFilterOpen] = useState(false);
@@ -191,6 +196,16 @@ export default function FinanceHub() {
         branchIds: [] as string[],
         showOnAllBranches: activeBranchId === 'all'
     });
+
+    // Sync business date reactively when settings loads or changes
+    useEffect(() => {
+        const currentBusinessDate = settings?.businessDate;
+        if (currentBusinessDate) {
+            setBusinessDate(currentBusinessDate);
+            setDateRange(prev => ({ ...prev, start: currentBusinessDate, end: currentBusinessDate }));
+            setFormData(prev => ({ ...prev, date: currentBusinessDate }));
+        }
+    }, [settings?.businessDate]);
 
     const resetTxForm = (overrides?: Partial<typeof formData>) => {
         setEditingTx(null);
@@ -312,6 +327,231 @@ export default function FinanceHub() {
 
         setIsSaving(true);
         try {
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                let balances: any = {};
+
+                const getLocalBalance = async (id: string, table: string, defaultProp: string) => {
+                    const rows = await sqliteService.query(`SELECT data FROM ${table} WHERE id = ?`, [id]);
+                    if (rows.length > 0) {
+                        const parsed = JSON.parse(rows[0].data);
+                        return parsed[defaultProp] ?? parsed.balance ?? 0;
+                    }
+                    return 0;
+                };
+
+                const getLocalRecord = async (id: string, table: string) => {
+                    const rows = await sqliteService.query(`SELECT data FROM ${table} WHERE id = ?`, [id]);
+                    return rows.length > 0 ? JSON.parse(rows[0].data) : null;
+                };
+
+                // 1. Revert previous transaction if editing
+                if (editingTx && editingTx.status === 'posted') {
+                    if (editingTx.toAccountId) {
+                        const id = editingTx.toAccountId;
+                        const currentBalance = balances[id] ?? await getLocalBalance(id, 'financeaccounts', 'balance');
+                        balances[id] = currentBalance - editingTx.amount;
+                    }
+                    if (editingTx.fromAccountId) {
+                        const id = editingTx.fromAccountId;
+                        const currentBalance = balances[id] ?? await getLocalBalance(id, 'financeaccounts', 'balance');
+                        balances[id] = currentBalance + editingTx.amount;
+                    }
+                    if (editingTx.entityId && editingTx.entityType) {
+                        const prop = (editingTx.entityType === 'staff' || editingTx.entityType === 'partner') 
+                            ? (editingTx.staffBalanceType === 'loan' ? 'loanBalance' : 'walletBalance') 
+                            : (editingTx.entityType === 'supplier' ? 'currentBalance' : 'ledgerBalance');
+                        const tableMap: any = { supplier: 'suppliers', staff: 'admins', customer: 'customers', partner: 'admins' };
+                        const id = editingTx.entityId;
+                        const currentVal = balances[id] ?? await getLocalBalance(id, tableMap[editingTx.entityType], prop);
+
+                        let mod = 0;
+                        if (editingTx.entityType === 'staff' || editingTx.entityType === 'partner' || editingTx.entityType === 'customer') {
+                            mod = editingTx.type === 'expense' ? editingTx.amount : -editingTx.amount;
+                        } else if (editingTx.entityType === 'supplier') {
+                            mod = editingTx.type === 'expense' ? -editingTx.amount : editingTx.amount;
+                        }
+
+                        balances[id] = currentVal - mod;
+                    }
+                }
+
+                // 2. Apply new changes
+                if (formData.status === 'posted') {
+                    if (txType === 'income' && formData.toAccountId) {
+                        const id = formData.toAccountId;
+                        const currentBalance = balances[id] ?? await getLocalBalance(id, 'financeaccounts', 'balance');
+                        balances[id] = currentBalance + amount;
+                    }
+                    else if (txType === 'expense' && formData.fromAccountId) {
+                        const id = formData.fromAccountId;
+                        const currentBalance = balances[id] ?? await getLocalBalance(id, 'financeaccounts', 'balance');
+                        balances[id] = currentBalance - amount;
+                    }
+                    else if (txType === 'transfer' && formData.fromAccountId && formData.toAccountId) {
+                        const idFrom = formData.fromAccountId;
+                        const currentBalanceFrom = balances[idFrom] ?? await getLocalBalance(idFrom, 'financeaccounts', 'balance');
+                        balances[idFrom] = currentBalanceFrom - amount;
+
+                        const idTo = formData.toAccountId;
+                        const currentBalanceTo = balances[idTo] ?? await getLocalBalance(idTo, 'financeaccounts', 'balance');
+                        balances[idTo] = currentBalanceTo + amount;
+                    }
+                    if (formData.entityId && formData.entityType) {
+                        const id = formData.entityId;
+                        const prop = (formData.entityType === 'staff' || formData.entityType === 'partner') 
+                            ? (formData.staffBalanceType === 'loan' ? 'loanBalance' : 'walletBalance') 
+                            : (formData.entityType === 'supplier' ? 'currentBalance' : 'ledgerBalance');
+                        const tableMap: any = { supplier: 'suppliers', staff: 'admins', customer: 'customers', partner: 'admins' };
+                        const currentVal = balances[id] ?? await getLocalBalance(id, tableMap[formData.entityType], prop);
+
+                        let mod = 0;
+                        if (formData.entityType === 'staff' || formData.entityType === 'partner' || formData.entityType === 'customer') {
+                            mod = txType === 'expense' ? amount : -amount;
+                        } else if (formData.entityType === 'supplier') {
+                            mod = txType === 'expense' ? -amount : amount;
+                        }
+
+                        balances[id] = currentVal + mod;
+                    }
+                }
+
+                // Balance safety logic
+                const accountIds = Object.keys(balances).filter(id => accounts.some(a => a.id === id));
+                for (const id of accountIds) {
+                    if (balances[id] < 0) {
+                        const accName = accounts.find(a => a.id === id)?.name || "Account";
+                        throw new Error(`Insufficient Funds in ${accName}: Resulting balance (${balances[id]}) would be below zero.`);
+                    }
+                }
+
+                // 3. Generate Voucher Number
+                let voucherNo = editingTx?.voucherNo;
+                if (!voucherNo) {
+                    const txRows = await sqliteService.query('SELECT data FROM financetransactions');
+                    let nextCount = 1;
+                    txRows.forEach((r: any) => {
+                        try {
+                            const parsed = JSON.parse(r.data);
+                            if (parsed.voucherNo && parsed.voucherNo.startsWith('V-')) {
+                                const num = parseInt(parsed.voucherNo.substring(2));
+                                if (!isNaN(num) && num >= nextCount) {
+                                    nextCount = num + 1;
+                                }
+                            }
+                        } catch (e) {}
+                    });
+                    voucherNo = `V-${String(nextCount).padStart(4, '0')}`;
+                }
+
+                // 4. Save Account / Entity Balances
+                const nowIso = new Date().toISOString();
+                for (const id of Object.keys(balances)) {
+                    const isAccount = accounts.some(a => a.id === id);
+                    if (isAccount) {
+                        const acc = await getLocalRecord(id, 'financeaccounts') || accounts.find(a => a.id === id);
+                        const updatedAcc = {
+                            ...acc,
+                            balance: balances[id],
+                            updatedAt: nowIso
+                        };
+                        await sqliteService.run(
+                            'INSERT INTO financeaccounts (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [id, JSON.stringify(updatedAcc), nowIso, 'pending']
+                        );
+                    } else {
+                        const type = formData.entityId === id ? formData.entityType : (editingTx?.entityId === id ? editingTx.entityType : null);
+                        const subType = formData.entityId === id ? formData.staffBalanceType : (editingTx?.entityId === id ? editingTx.staffBalanceType : null);
+                        if (type) {
+                            const collMap: any = { supplier: 'suppliers', staff: 'admins', customer: 'customers', partner: 'admins' };
+                            const prop = (type === 'staff' || type === 'partner') 
+                                ? (subType === 'loan' ? 'loanBalance' : 'walletBalance') 
+                                : (type === 'supplier' ? 'currentBalance' : 'ledgerBalance');
+                            
+                            const existingEnt = await getLocalRecord(id, collMap[type]) || {};
+                            const updatedEnt = {
+                                ...existingEnt,
+                                id,
+                                [prop]: balances[id],
+                                updatedAt: nowIso
+                            };
+
+                            await sqliteService.run(
+                                `INSERT INTO ${collMap[type]} (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus`,
+                                [id, JSON.stringify(updatedEnt), nowIso, 'pending']
+                            );
+                        }
+                    }
+                }
+
+                const txId = editingTx ? editingTx.id : `ftx_${Date.now()}`;
+
+                // --- Supplier Ledger Integration ---
+                let sTxId = editingTx?.supplierTxId || null;
+
+                if (editingTx?.supplierTxId && (formData.entityType !== 'supplier' || formData.entityId !== editingTx.entityId || formData.status === 'pending')) {
+                    await sqliteService.run('DELETE FROM suppliertransactions WHERE id = ?', [editingTx.supplierTxId]);
+                    sTxId = null;
+                }
+
+                if (formData.entityType === 'supplier' && formData.entityId && formData.status === 'posted') {
+                    if (!sTxId) sTxId = `stx_${Date.now()}`;
+                    const sTxData = {
+                        id: sTxId,
+                        supplierId: formData.entityId,
+                        type: txType === 'expense' ? 'PAYMENT' : 'BILL',
+                        amount: amount,
+                        description: `Voucher ${voucherNo}: ${formData.description || formData.category}`,
+                        date: new Date(formData.date).toISOString(),
+                        reference: formData.reference || '',
+                        financeTxId: txId,
+                        ...(businessId && !isFirebaseLegacy ? { businessId } : {}),
+                    };
+                    await sqliteService.run(
+                        'INSERT INTO suppliertransactions (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [sTxId, JSON.stringify(sTxData), nowIso, 'pending']
+                    );
+                }
+
+                const selectedEntity = entities.find(e => e.id === formData.entityId);
+                const txData: any = {
+                    id: txId,
+                    type: txType, amount, description: formData.description, reference: formData.reference,
+                    voucherNo, date: new Date(formData.date).toISOString(),
+                    category: formData.category, entityId: formData.entityId || null,
+                    entityType: formData.entityType || null, entityName: selectedEntity?.name || null,
+                    staffBalanceType: (formData.entityType === 'staff' || formData.entityType === 'partner') ? formData.staffBalanceType : null,
+                    status: formData.status, businessDate: formData.date,
+                    supplierTxId: sTxId,
+                    updatedAt: nowIso,
+                    branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || (activeBranchId === 'all' ? null : activeBranchId)),
+                    branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
+                    ...(businessId && !isFirebaseLegacy ? { businessId } : {}),
+                };
+                if (editingTx) {
+                    const originalTx = await getLocalRecord(editingTx.id, 'financetransactions');
+                    txData.createdAt = originalTx?.createdAt || nowIso;
+                } else {
+                    txData.createdAt = nowIso;
+                }
+                if (txType !== 'expense') txData.toAccountId = formData.toAccountId;
+                if (txType !== 'income') txData.fromAccountId = formData.fromAccountId;
+
+                await sqliteService.run(
+                    'INSERT INTO financetransactions (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [txId, JSON.stringify(txData), nowIso, 'pending']
+                );
+
+                refreshAll(activeBranchId, businessId, isFirebaseLegacy);
+
+                setIsTxModalOpen(false);
+                resetTxForm();
+                setIsSaving(false);
+                return;
+            }
+
             if (isMongoLocalEnabled) {
                 const getTargetIp = () => {
                     if (!mongoIp) return '127.0.0.1';
@@ -704,6 +944,113 @@ export default function FinanceHub() {
             async () => {
                 setIsSaving(true);
                 try {
+                    if (isSqliteLocalEnabled) {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        let balances: any = {};
+
+                        const getLocalBalance = async (id: string, table: string, defaultProp: string) => {
+                            const rows = await sqliteService.query(`SELECT data FROM ${table} WHERE id = ?`, [id]);
+                            if (rows.length > 0) {
+                                const parsed = JSON.parse(rows[0].data);
+                                return parsed[defaultProp] ?? parsed.balance ?? 0;
+                            }
+                            return 0;
+                        };
+
+                        const getLocalRecord = async (id: string, table: string) => {
+                            const rows = await sqliteService.query(`SELECT data FROM ${table} WHERE id = ?`, [id]);
+                            return rows.length > 0 ? JSON.parse(rows[0].data) : null;
+                        };
+
+                        const nowIso = new Date().toISOString();
+
+                        // 1. Calculate Reversed Balances
+                        if (editingTx.status === 'posted') {
+                            if (editingTx.toAccountId) {
+                                const id = editingTx.toAccountId;
+                                const currentBalance = await getLocalBalance(id, 'financeaccounts', 'balance');
+                                balances[id] = currentBalance - editingTx.amount;
+                            }
+                            if (editingTx.fromAccountId) {
+                                const id = editingTx.fromAccountId;
+                                const currentBalance = await getLocalBalance(id, 'financeaccounts', 'balance');
+                                balances[id] = currentBalance + editingTx.amount;
+                            }
+                            if (editingTx.entityId && editingTx.entityType) {
+                                const propName = (editingTx.entityType === 'staff' || editingTx.entityType === 'partner')
+                                    ? (editingTx.staffBalanceType === 'loan' ? 'loanBalance' : 'walletBalance')
+                                    : (editingTx.entityType === 'supplier' ? 'currentBalance' : 'ledgerBalance');
+                                const id = editingTx.entityId;
+                                const tableMap: any = { supplier: 'suppliers', staff: 'admins', customer: 'customers', partner: 'admins' };
+                                const cur = await getLocalBalance(id, tableMap[editingTx.entityType], propName);
+
+                                let mod = 0;
+                                if (editingTx.entityType === 'staff' || editingTx.entityType === 'partner' || editingTx.entityType === 'customer') {
+                                    mod = editingTx.type === 'expense' ? editingTx.amount : -editingTx.amount;
+                                } else if (editingTx.entityType === 'supplier') {
+                                    mod = editingTx.type === 'expense' ? -editingTx.amount : editingTx.amount;
+                                }
+                                balances[id] = cur - mod;
+                            }
+                        }
+
+                        // 2. Perform Account / Entity Updates
+                        for (const id of Object.keys(balances)) {
+                            const isAccount = accounts.some(a => a.id === id);
+                            if (isAccount) {
+                                const acc = await getLocalRecord(id, 'financeaccounts') || accounts.find(a => a.id === id);
+                                const updatedAcc = {
+                                    ...acc,
+                                    balance: balances[id],
+                                    updatedAt: nowIso
+                                };
+                                await sqliteService.run(
+                                    'INSERT INTO financeaccounts (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                    [id, JSON.stringify(updatedAcc), nowIso, 'pending']
+                                );
+                            } else {
+                                const type = editingTx.entityType;
+                                const subType = editingTx.staffBalanceType;
+                                if (type) {
+                                    const collMap: any = { supplier: 'suppliers', staff: 'admins', customer: 'customers', partner: 'admins' };
+                                    const prop = (type === 'staff' || type === 'partner') 
+                                        ? (subType === 'loan' ? 'loanBalance' : 'walletBalance') 
+                                        : (type === 'supplier' ? 'currentBalance' : 'ledgerBalance');
+
+                                    const existingEnt = await getLocalRecord(id, collMap[type]) || {};
+                                    const updatedEnt = {
+                                        ...existingEnt,
+                                        id,
+                                        [prop]: balances[id],
+                                        updatedAt: nowIso
+                                    };
+
+                                    await sqliteService.run(
+                                        `INSERT INTO ${collMap[type]} (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus`,
+                                        [id, JSON.stringify(updatedEnt), nowIso, 'pending']
+                                    );
+                                }
+                            }
+                        }
+
+                        // 3. Delete Supplier Transaction
+                        if (editingTx.supplierTxId) {
+                            await sqliteService.run('DELETE FROM suppliertransactions WHERE id = ?', [editingTx.supplierTxId]);
+                        }
+
+                        // 4. Delete Finance Transaction
+                        await sqliteService.run('DELETE FROM financetransactions WHERE id = ?', [editingTx.id]);
+
+                        refreshAll(activeBranchId, businessId, isFirebaseLegacy);
+
+                        setIsTxModalOpen(false);
+                        resetTxForm();
+                        setIsSaving(false);
+                        return;
+                    }
+
                     if (isMongoLocalEnabled) {
                         const getTargetIp = () => {
                             if (!mongoIp) return '127.0.0.1';
@@ -884,6 +1231,115 @@ export default function FinanceHub() {
             async () => {
                 setIsSaving(true);
                 try {
+                    if (isSqliteLocalEnabled) {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        let balances: any = {};
+
+                        const getLocalBalance = async (id: string, table: string, defaultProp: string) => {
+                            const rows = await sqliteService.query(`SELECT data FROM ${table} WHERE id = ?`, [id]);
+                            if (rows.length > 0) {
+                                const parsed = JSON.parse(rows[0].data);
+                                return parsed[defaultProp] ?? parsed.balance ?? 0;
+                            }
+                            return 0;
+                        };
+
+                        const getLocalRecord = async (id: string, table: string) => {
+                            const rows = await sqliteService.query(`SELECT data FROM ${table} WHERE id = ?`, [id]);
+                            return rows.length > 0 ? JSON.parse(rows[0].data) : null;
+                        };
+
+                        const nowIso = new Date().toISOString();
+
+                        if (tx.type === 'income' && tx.toAccountId) {
+                            const currentBalance = await getLocalBalance(tx.toAccountId, 'financeaccounts', 'balance');
+                            balances[tx.toAccountId] = currentBalance + tx.amount;
+                        } else if (tx.type === 'expense' && tx.fromAccountId) {
+                            const currentBalance = await getLocalBalance(tx.fromAccountId, 'financeaccounts', 'balance');
+                            balances[tx.fromAccountId] = currentBalance - tx.amount;
+                        } else if (tx.type === 'transfer' && tx.fromAccountId && tx.toAccountId) {
+                            const currentBalanceFrom = await getLocalBalance(tx.fromAccountId, 'financeaccounts', 'balance');
+                            balances[tx.fromAccountId] = currentBalanceFrom - tx.amount;
+
+                            const currentBalanceTo = await getLocalBalance(tx.toAccountId, 'financeaccounts', 'balance');
+                            balances[tx.toAccountId] = currentBalanceTo + tx.amount;
+                        }
+
+                        // Balance safety logic
+                        const accountIds = Object.keys(balances).filter(id => accounts.some(a => a.id === id));
+                        for (const id of accountIds) {
+                            if (balances[id] < 0) {
+                                const accName = accounts.find(a => a.id === id)?.name || "Account";
+                                throw new Error(`Insufficient Funds in ${accName}: Resulting balance (${balances[id]}) would be below zero.`);
+                            }
+                        }
+
+                        // Generate Voucher Number
+                        let voucherNo = tx.voucherNo;
+                        if (!voucherNo) {
+                            const txRows = await sqliteService.query('SELECT data FROM financetransactions');
+                            let nextCount = 1;
+                            txRows.forEach((r: any) => {
+                                try {
+                                    const parsed = JSON.parse(r.data);
+                                    if (parsed.voucherNo && parsed.voucherNo.startsWith('V-')) {
+                                        const num = parseInt(parsed.voucherNo.substring(2));
+                                        if (!isNaN(num) && num >= nextCount) {
+                                            nextCount = num + 1;
+                                        }
+                                    }
+                                } catch (e) {}
+                            });
+                            voucherNo = `V-${String(nextCount).padStart(4, '0')}`;
+                        }
+
+                        // Update Balances
+                        for (const id of Object.keys(balances)) {
+                            const acc = await getLocalRecord(id, 'financeaccounts') || accounts.find(a => a.id === id);
+                            const updatedAcc = {
+                                ...acc,
+                                balance: balances[id],
+                                updatedAt: nowIso
+                            };
+                            await sqliteService.run(
+                                'INSERT INTO financeaccounts (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [id, JSON.stringify(updatedAcc), nowIso, 'pending']
+                            );
+                        }
+
+                        // Update Transaction
+                        const originalTx = await getLocalRecord(tx.id, 'financetransactions') || tx;
+                        const txDateStr = tx.date && typeof tx.date.toDate === 'function'
+                            ? tx.date.toDate().toISOString()
+                            : (typeof tx.date === 'string' ? tx.date : new Date().toISOString());
+
+                        const updatedTx = {
+                            ...originalTx,
+                            date: txDateStr,
+                            status: 'posted',
+                            voucherNo,
+                            updatedAt: nowIso,
+                            verifiedBy: user?.displayName || user?.email || 'System'
+                        };
+
+                        await sqliteService.run(
+                            'INSERT INTO financetransactions (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                            [tx.id, JSON.stringify(updatedTx), nowIso, 'pending']
+                        );
+
+                        refreshAll(activeBranchId, businessId, isFirebaseLegacy);
+
+                        addNotification({
+                            type: 'success',
+                            message: `Voucher verified successfully`,
+                            title: 'Quick Verify'
+                        });
+                        setIsSaving(false);
+                        return;
+                    }
+
                     if (isMongoLocalEnabled) {
                         const getTargetIp = () => {
                             if (!mongoIp) return '127.0.0.1';
@@ -934,7 +1390,7 @@ export default function FinanceHub() {
                         // Update Balances
                         for (const id of Object.keys(balances)) {
                             const acc = accounts.find(a => a.id === id);
-                            await fetch(`${baseUrl}/api/finance_accounts`, {
+                            const balRes = await fetch(`${baseUrl}/api/finance_accounts`, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({
@@ -943,20 +1399,34 @@ export default function FinanceHub() {
                                     updatedAt: new Date().toISOString()
                                 })
                             });
+                            if (!balRes.ok) {
+                                const errorData = await balRes.json();
+                                throw new Error(errorData.error || "Failed to update account balance");
+                            }
                         }
 
                         // Update Transaction
-                        await fetch(`${baseUrl}/api/finance_transactions`, {
+                        const txDateStr = tx.date && typeof tx.date.toDate === 'function'
+                            ? tx.date.toDate().toISOString()
+                            : (typeof tx.date === 'string' ? tx.date : new Date().toISOString());
+
+                        const txRes = await fetch(`${baseUrl}/api/finance_transactions`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
                                 ...tx,
+                                date: txDateStr,
                                 status: 'posted',
                                 voucherNo,
                                 updatedAt: new Date().toISOString(),
                                 verifiedBy: user?.displayName || user?.email || 'System'
                             })
                         });
+
+                        if (!txRes.ok) {
+                            const errorData = await txRes.json();
+                            throw new Error(errorData.error || "Failed to update transaction status");
+                        }
 
                         refreshAll(activeBranchId, businessId, isFirebaseLegacy);
 
@@ -1046,6 +1516,58 @@ export default function FinanceHub() {
         if (!newAccountData.name) return;
         setIsSaving(true);
         try {
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                const nowIso = new Date().toISOString();
+
+                if (editingAccount) {
+                    const rows = await sqliteService.query('SELECT data FROM financeaccounts WHERE id = ?', [editingAccount.id]);
+                    const originalAcc = rows.length > 0 ? JSON.parse(rows[0].data) : editingAccount;
+                    const updatedAcc = {
+                        ...originalAcc,
+                        name: newAccountData.name,
+                        type: newAccountData.type,
+                        category: newAccountData.category,
+                        updatedAt: nowIso,
+                        branchId: editingAccount.branchId || (activeBranchId === 'all' ? null : activeBranchId)
+                    };
+                    await sqliteService.run(
+                        'INSERT INTO financeaccounts (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [editingAccount.id, JSON.stringify(updatedAcc), nowIso, 'pending']
+                    );
+                } else {
+                    if (activeBranchId === 'all') {
+                        showAlert("Action Restricted", "Please select a specific branch before creating an account.", "warning");
+                        setIsSaving(false);
+                        return;
+                    }
+                    const newId = `acc_${Date.now()}`;
+                    const newAcc = {
+                        id: newId,
+                        name: newAccountData.name,
+                        type: newAccountData.type,
+                        category: newAccountData.category,
+                        balance: Number(newAccountData.initialBalance) || 0,
+                        status: 'active',
+                        updatedAt: nowIso,
+                        createdAt: nowIso,
+                        branchId: activeBranchId,
+                        ...(businessId && !isFirebaseLegacy ? { businessId } : {})
+                    };
+                    await sqliteService.run(
+                        'INSERT INTO financeaccounts (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [newId, JSON.stringify(newAcc), nowIso, 'pending']
+                    );
+                }
+                refreshAll(activeBranchId, businessId, isFirebaseLegacy);
+                setIsAccountModalOpen(false);
+                resetAccountForm();
+                setIsSaving(false);
+                return;
+            }
+
             if (isMongoLocalEnabled) {
                 const getTargetIp = () => {
                     if (!mongoIp) return '127.0.0.1';
@@ -1142,6 +1664,18 @@ export default function FinanceHub() {
         confirmAction("Account Deletion", `Confirm Deletion of ${name}?`, async () => {
             setIsSaving(true);
             try {
+                if (isSqliteLocalEnabled) {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    await sqliteService.run('DELETE FROM financeaccounts WHERE id = ?', [id]);
+                    
+                    refreshAll(activeBranchId, businessId, isFirebaseLegacy);
+                    setIsAccountModalOpen(false);
+                    setIsSaving(false);
+                    return;
+                }
+
                 if (isMongoLocalEnabled) {
                     const getTargetIp = () => {
                         if (!mongoIp) return '127.0.0.1';

@@ -28,6 +28,13 @@ interface LocalServerState {
     isPrintBridgeEnabled: boolean;
     printBridgeIp: string;
     isPrintBridgeOnline: boolean;
+    isSqliteLocalEnabled: boolean;
+    isTauriSqliteEnabled: boolean;
+    isSqliteCloudSyncEnabled: boolean;
+    connectionMode: 'direct' | 'tunnel';
+    databaseType: 'mongodb' | 'sqlite';
+    setConnectionMode: (mode: 'direct' | 'tunnel') => void;
+    setDatabaseType: (type: 'mongodb' | 'sqlite') => void;
     setForceLocal: (enabled: boolean) => void;
     setLocalServerEnabled: (enabled: boolean) => void;
     setMongoLocalEnabled: (enabled: boolean) => void;
@@ -46,12 +53,15 @@ interface LocalServerState {
     setPrintBridgeEnabled: (enabled: boolean) => void;
     setPrintBridgeIp: (ip: string) => void;
     setPrintBridgeOnline: (online: boolean) => void;
+    setSqliteLocalEnabled: (enabled: boolean) => void;
+    setTauriSqliteEnabled: (enabled: boolean) => void;
+    setSqliteCloudSyncEnabled: (enabled: boolean) => void;
 }
 
 export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     isLocalFirst: localStorage.getItem('local_first_mode') === 'true',
     isForceLocal: localStorage.getItem('local_force_mode') === 'true',
-    isLocalServerEnabled: localStorage.getItem('local_server_enabled') !== 'false',
+    isLocalServerEnabled: localStorage.getItem('local_server_enabled') === 'true',
     isMongoLocalEnabled: localStorage.getItem('mongo_local_enabled') === 'true',
     isMongoOnline: false,
     mongoIp: localStorage.getItem('mongo_ip') || 'localhost',
@@ -70,11 +80,26 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     isServerOnline: false,
     autoSync: localStorage.getItem('local_auto_sync') !== 'false',
     autoDiscover: localStorage.getItem('local_auto_discover') !== 'false',
-    deviceRole: (localStorage.getItem('local_device_role') as 'server' | 'client') || (!!window.isElectron ? 'server' : 'client'),
+    deviceRole: (localStorage.getItem('local_device_role') as 'server' | 'client') || 'client',
     // Print Bridge state
     isPrintBridgeEnabled: localStorage.getItem('print_bridge_enabled') === 'true',
     printBridgeIp: localStorage.getItem('print_bridge_ip') || 'localhost',
     isPrintBridgeOnline: false,
+    isSqliteLocalEnabled: localStorage.getItem('sqlite_local_enabled') === 'true',
+    isTauriSqliteEnabled: localStorage.getItem('tauri_sqlite_enabled') === 'true',
+    isSqliteCloudSyncEnabled: localStorage.getItem('sqlite_cloud_sync_enabled') !== 'false',
+    connectionMode: (localStorage.getItem('techdine_connection_mode') as 'direct' | 'tunnel') || 'direct',
+    databaseType: (localStorage.getItem('local_database_type') as 'mongodb' | 'sqlite') || 'mongodb',
+    setConnectionMode: (mode) => {
+        if (get().connectionMode === mode) return;
+        localStorage.setItem('techdine_connection_mode', mode);
+        set({ connectionMode: mode });
+    },
+    setDatabaseType: (type) => {
+        if (get().databaseType === type) return;
+        localStorage.setItem('local_database_type', type);
+        set({ databaseType: type });
+    },
     
     setLocalFirst: (enabled) => {
         if (get().isLocalFirst === enabled) return;
@@ -190,5 +215,35 @@ export const useLocalServerStore = create<LocalServerState>((set, get) => ({
     setPrintBridgeOnline: (online) => {
         if (get().isPrintBridgeOnline === online) return;
         set({ isPrintBridgeOnline: online });
+    },
+
+    setSqliteLocalEnabled: (enabled) => {
+        if (get().isSqliteLocalEnabled === enabled) return;
+        localStorage.setItem('sqlite_local_enabled', String(enabled));
+        set({ isSqliteLocalEnabled: enabled });
+    },
+
+    setTauriSqliteEnabled: (enabled) => {
+        localStorage.setItem('tauri_sqlite_enabled', String(enabled));
+        localStorage.setItem('sqlite_local_enabled', String(enabled));
+        if (enabled) {
+            localStorage.setItem('local_database_type', 'sqlite');
+            set({ 
+                isTauriSqliteEnabled: true,
+                isSqliteLocalEnabled: true,
+                databaseType: 'sqlite',
+                isMongoLocalEnabled: false,
+                isLocalServerEnabled: false,
+                isPrintBridgeEnabled: false
+            });
+        } else {
+            set({ isTauriSqliteEnabled: false });
+        }
+    },
+
+    setSqliteCloudSyncEnabled: (enabled) => {
+        if (get().isSqliteCloudSyncEnabled === enabled) return;
+        localStorage.setItem('sqlite_cloud_sync_enabled', String(enabled));
+        set({ isSqliteCloudSyncEnabled: enabled });
     },
 }));

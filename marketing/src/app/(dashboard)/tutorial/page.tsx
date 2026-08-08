@@ -3,8 +3,19 @@
 import React from "react";
 import { BookOpen, PlayCircle, Clock, ArrowRight, Star } from "lucide-react";
 import { Button } from "@/components/Button";
+import Link from "next/link";
 
 export default function TutorialPage() {
+    const modules = [
+        { title: "LAN & MongoDB Setup", category: "Infrastructure", duration: "10m", href: "/tutorial/lan-setup" },
+        { title: "Dashboard Architecture", category: "Core Ops", duration: "15m", href: "#" },
+        { title: "Staff Protocol Setup", category: "HR Management", duration: "20m", href: "#" },
+        { title: "Customer Retention Loops", category: "Growth", duration: "30m", href: "#" },
+        { title: "Cloud Backup Strategy", category: "Infrastructure", duration: "12m", href: "#" },
+        { title: "Kitchen Display Logic", category: "Orders", duration: "25m", href: "#" },
+        { title: "Rider Dispatch Sync", category: "Last Mile", duration: "18m", href: "#" },
+    ];
+
     return (
         <div className="p-6 md:p-10 space-y-12 bg-gray-50/30 min-h-full">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -49,15 +60,8 @@ export default function TutorialPage() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                    {[
-                        { title: "Dashboard Architecture", category: "Core Ops", duration: "15m" },
-                        { title: "Staff Protocol Setup", category: "HR Management", duration: "20m" },
-                        { title: "Customer Retention Loops", category: "Growth", duration: "30m" },
-                        { title: "Cloud Backup Strategy", category: "Infrastructure", duration: "12m" },
-                        { title: "Kitchen Display Logic", category: "Orders", duration: "25m" },
-                        { title: "Rider Dispatch Sync", category: "Last Mile", duration: "18m" },
-                    ].map((module, i) => (
-                        <div key={i} className="group p-10 bg-white border border-[var(--border)] rounded-[var(--radius-xl)] hover:border-brand-accent/30 transition-all cursor-pointer relative overflow-hidden shadow-sm hover:shadow-xl">
+                    {modules.map((module, i) => (
+                        <Link href={module.href} key={i} className="group p-10 bg-white border border-[var(--border)] rounded-[var(--radius-xl)] hover:border-brand-accent/30 transition-all cursor-pointer relative overflow-hidden shadow-sm hover:shadow-xl">
                             <div className="absolute -right-4 -bottom-4 opacity-[0.03] group-hover:scale-125 transition-transform group-hover:opacity-10 text-brand-accent">
                                 <PlayCircle size={100} />
                             </div>
@@ -71,7 +75,7 @@ export default function TutorialPage() {
                                     Proceed <ArrowRight size={14} />
                                 </div>
                             </div>
-                        </div>
+                        </Link>
                     ))}
                 </div>
             </div>

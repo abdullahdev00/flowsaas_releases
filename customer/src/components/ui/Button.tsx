@@ -20,9 +20,9 @@ export default function Button({
 
     const variants = {
         primary: "bg-primary text-white shadow-sm hover:bg-primary-light",
-        outline: "bg-dark/5 backdrop-blur-md border border-dark/10 text-main hover:bg-dark/10 hover:border-primary/50 hover:text-primary",
+        outline: "bg-surface-light backdrop-blur-md border border-main/10 text-main hover:bg-primary hover:border-primary hover:text-black",
         ghost: "bg-transparent text-main hover:text-primary",
-        icon: "bg-dark/5 border border-dark/10 text-main hover:bg-primary hover:text-white"
+        icon: "bg-surface-light border border-main/10 text-main hover:bg-primary hover:text-white"
     };
 
     const sizes = {

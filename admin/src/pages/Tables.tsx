@@ -45,6 +45,18 @@ export default function Tables() {
     const loading = storeLoading;
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingTable, setEditingTable] = useState<Table | null>(null);
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
 
     const [confirmModal, setConfirmModal] = useState<{
         isOpen: boolean;
@@ -155,8 +167,83 @@ export default function Tables() {
         const targetBranchName = targetBranchId ? branches.find(b => b.id === targetBranchId)?.name : null;
         const qrUrl = getEncryptedUrl(data.number, targetBranchId, targetBranchName);
         
-        const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+        const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
         const { sync: refetchMenu } = useMenuStore.getState();
+
+        if (isSqliteLocalEnabled) {
+            try {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                const tableId = editingTable?.id || `table_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                const tableData = {
+                    id: tableId,
+                    number: data.number,
+                    capacity: Number(data.capacity),
+                    status: editingTable?.status || 'available',
+                    isActive: editingTable ? editingTable.isActive : true,
+                    qrUrl,
+                    branchId: data.branchId,
+                    branchIds: data.branchIds,
+                    businessId: isFirebaseLegacy ? null : (editingTable?.businessId || businessId),
+                    firebaseLegacy: isFirebaseLegacy,
+                    updatedAt: new Date().toISOString(),
+                    createdAt: editingTable?.createdAt || new Date().toISOString()
+                };
+
+                let syncStatus = 'pending';
+                if (isSqliteCloudSyncEnabled && isOnline) {
+                    try {
+                        const fbData = {
+                            number: data.number,
+                            capacity: Number(data.capacity),
+                            qrUrl,
+                            branchId: data.branchId,
+                            branchIds: data.branchIds,
+                            businessId: isFirebaseLegacy ? null : (editingTable?.businessId || businessId),
+                            firebaseLegacy: isFirebaseLegacy,
+                        };
+                        if (editingTable) {
+                            await updateDoc(doc(db, 'tables', editingTable.id), fbData);
+                        } else {
+                            await setDoc(doc(db, 'tables', tableId), {
+                                ...fbData,
+                                status: 'available',
+                                isActive: true,
+                                createdAt: serverTimestamp(),
+                            });
+                        }
+                        syncStatus = 'synced';
+                    } catch (fbErr) {
+                        console.error('[Tables SQLite Sync] Firestore save failed, leaving pending:', fbErr);
+                    }
+                }
+
+                await sqliteService.run(
+                    'INSERT INTO tables (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [tableId, JSON.stringify(tableData), new Date().toISOString(), syncStatus]
+                );
+
+                // Trigger an immediate refetch to sync UI
+                refetchMenu('tables-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                
+                setIsModalOpen(false);
+                addNotification({ 
+                    title: editingTable ? 'Table Updated' : 'Table Created', 
+                    message: `Table ${data.number} saved successfully to local SQLite database.`, 
+                    type: 'success' 
+                });
+                return;
+            } catch (err: any) {
+                console.error("SQLite table save failed:", err);
+                addNotification({ 
+                    title: 'Local Save Failed', 
+                    message: `Failed to save table locally: ${err.message}`, 
+                    type: 'error' 
+                });
+                return;
+            }
+        }
 
         if (isMongoLocalEnabled) {
             try {
@@ -182,7 +269,7 @@ export default function Tables() {
                 }
                 
                 // Trigger an immediate refetch to sync UI
-                refetchMenu('tables-page', activeBranchId, businessId, isFirebaseLegacy);
+                refetchMenu('tables-page', activeBranchId, businessId, isFirebaseLegacy, true);
                 
                 setIsModalOpen(false);
                 addNotification({ 
@@ -191,8 +278,14 @@ export default function Tables() {
                     type: 'success' 
                 });
                 return;
-            } catch (err) {
-                console.warn("Local server table save failed, falling back to Firebase", err);
+            } catch (err: any) {
+                console.error("Local server table save failed:", err);
+                addNotification({ 
+                    title: 'Local Save Failed', 
+                    message: `Failed to save table locally: ${err.message || 'Server offline'}`, 
+                    type: 'error' 
+                });
+                return;
             }
         }
 
@@ -226,8 +319,81 @@ export default function Tables() {
         setIsProcessing(true);
 
         try {
-            const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore.getState();
+            const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
             const { sync: refetchMenu } = useMenuStore.getState();
+
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    if (confirmModal.title === "Delete Table") {
+                        let syncStatus = 'pending';
+                        if (isSqliteCloudSyncEnabled && isOnline) {
+                            try {
+                                await deleteDoc(doc(db, 'tables', confirmModal.tableId));
+                                syncStatus = 'synced';
+                            } catch (fbErr) {
+                                console.error('[Tables SQLite Delete Sync] Firestore delete failed:', fbErr);
+                            }
+                        }
+
+                        if (syncStatus === 'synced') {
+                            await sqliteService.run('DELETE FROM tables WHERE id = ?', [confirmModal.tableId]);
+                        } else {
+                            await sqliteService.run('DELETE FROM tables WHERE id = ?', [confirmModal.tableId]);
+                        }
+                        addNotification({ title: 'Deleted', message: 'Table removed from local SQLite database.', type: 'info' });
+                    } else {
+                        // Activate / Deactivate
+                        const table = tables.find((t: Table) => t.id === confirmModal.tableId);
+                        if (table) {
+                            const newStatus = !table.isActive;
+                            const tableData = {
+                                ...table,
+                                isActive: newStatus,
+                                businessId: isFirebaseLegacy ? null : (table.businessId || businessId),
+                                firebaseLegacy: isFirebaseLegacy,
+                                updatedAt: new Date().toISOString()
+                            };
+
+                            let syncStatus = 'pending';
+                            if (isSqliteCloudSyncEnabled && isOnline) {
+                                try {
+                                    await updateDoc(doc(db, 'tables', table.id), {
+                                        isActive: newStatus,
+                                        businessId: isFirebaseLegacy ? null : (table.businessId || businessId),
+                                        firebaseLegacy: isFirebaseLegacy,
+                                    });
+                                    syncStatus = 'synced';
+                                } catch (fbErr) {
+                                    console.error('[Tables SQLite Status Sync] Firestore status update failed:', fbErr);
+                                }
+                            }
+
+                            await sqliteService.run(
+                                'INSERT INTO tables (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [table.id, JSON.stringify(tableData), new Date().toISOString(), syncStatus]
+                            );
+                            addNotification({ title: 'Status Updated', message: `Table ${table.number} ${newStatus ? 'activated' : 'deactivated'} locally in SQLite.`, type: 'info' });
+                        }
+                    }
+
+                    // Trigger refetch
+                    refetchMenu('tables-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                    setConfirmModal({ ...confirmModal, isOpen: false });
+                    return;
+                } catch (err: any) {
+                    console.error("SQLite table action failed:", err);
+                    addNotification({ 
+                        title: 'Local Action Failed', 
+                        message: `Failed to execute table action locally: ${err.message}`, 
+                        type: 'error' 
+                    });
+                    setConfirmModal({ ...confirmModal, isOpen: false });
+                    return;
+                }
+            }
 
             if (isMongoLocalEnabled) {
                 try {
@@ -249,11 +415,18 @@ export default function Tables() {
                     }
                     
                     // Trigger refetch
-                    refetchMenu('tables-page', activeBranchId, businessId, isFirebaseLegacy);
+                    refetchMenu('tables-page', activeBranchId, businessId, isFirebaseLegacy, true);
                     setConfirmModal({ ...confirmModal, isOpen: false });
                     return;
-                } catch (err) {
-                    console.warn("Local server table action failed, falling back to Firebase", err);
+                } catch (err: any) {
+                    console.error("Local server table action failed:", err);
+                    addNotification({ 
+                        title: 'Local Action Failed', 
+                        message: `Failed to execute table action locally: ${err.message || 'Server offline'}`, 
+                        type: 'error' 
+                    });
+                    setConfirmModal({ ...confirmModal, isOpen: false });
+                    return;
                 }
             }
 

@@ -18,14 +18,28 @@ const isUrdu = (text: string) => {
 
 const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, cardDesign = 'classic', selectedPartner }) => {
     const isUrduTitle = isUrdu(item.title);
+    const displayUrduTitle = item.titleUrdu || item.nameUrdu || '';
     const [isAdded, setIsAdded] = useState(false);
     
-    const displayPrice = (() => {
+    const basePrice = (() => {
         if (selectedPartner && item.platformPrices && item.platformPrices[selectedPartner.name]) {
             return Number(item.platformPrices[selectedPartner.name]);
         }
         return item.price;
     })();
+
+    const displayPrice = (() => {
+        if (item.discountValue && item.discountValue > 0) {
+            if (item.discountType === 'percentage') {
+                return basePrice - (basePrice * (item.discountValue / 100));
+            } else if (item.discountType === 'fixed') {
+                return Math.max(0, basePrice - item.discountValue);
+            }
+        }
+        return basePrice;
+    })();
+
+    const hasDiscount = item.discountValue && item.discountValue > 0;
 
     const handleClick = () => {
         if (item.isAvailable === false) return;
@@ -34,12 +48,53 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
         setTimeout(() => setIsAdded(false), 1000);
     };
 
+    // Compute inventory warnings for POS visibility
+    const getAlertFlags = () => {
+        let isLowStock = false;
+        let isExpired = false;
+        let isNearExpiry = false;
+
+        const checkConfig = (config: any) => {
+            if (!config || (config.mode !== 'stock' && config.mode !== 'ready')) return;
+            const currentStock = config.currentStock ?? 0;
+            const lowStockThreshold = config.lowStockThreshold ?? 5;
+            if (currentStock <= lowStockThreshold) isLowStock = true;
+
+            if (config.expiryDate) {
+                const expiry = new Date(config.expiryDate);
+                expiry.setHours(0,0,0,0);
+                const today = new Date();
+                today.setHours(0,0,0,0);
+                if (expiry < today) {
+                    isExpired = true;
+                } else {
+                    const diffTime = expiry.getTime() - today.getTime();
+                    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                    const nearExpiryDaysThreshold = config.nearExpiryDaysThreshold ?? 7;
+                    if (diffDays >= 0 && diffDays <= nearExpiryDaysThreshold) isNearExpiry = true;
+                }
+            }
+        };
+
+        checkConfig((item as any).inventoryConfig);
+        if ((item as any).variants && Array.isArray((item as any).variants)) {
+            (item as any).variants.forEach((v: any) => checkConfig(v.inventoryConfig));
+        }
+
+        return { isLowStock, isExpired, isNearExpiry };
+    };
+
+    const alertFlags = getAlertFlags();
+    const hasWarning = alertFlags.isLowStock || alertFlags.isExpired || alertFlags.isNearExpiry;
+    const warningColor = alertFlags.isExpired ? 'bg-red-500' : alertFlags.isNearExpiry ? 'bg-yellow-500' : 'bg-amber-500';
+    const warningLabel = alertFlags.isExpired ? 'Expired' : alertFlags.isNearExpiry ? 'Expiring' : 'Low';
+
     if (viewMode === 'list') {
         return (
             <button
                 onClick={handleClick}
                 disabled={item.isAvailable === false}
-                className={`group w-full bg-surface-light rounded-xl border border-border-subtle p-2 flex items-center gap-3 transition-all cursor-pointer ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:bg-surface-lighter'}`}
+                className={`pos-item-card group w-full bg-surface-light rounded-xl border border-border-subtle p-2 flex items-center gap-3 transition-all cursor-pointer focus:ring-2 focus:ring-primary focus:outline-none ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:bg-surface-lighter'}`}
             >
                 <div className="size-12 rounded-lg overflow-hidden border border-border-subtle shrink-0 relative flex items-center justify-center bg-surface-lighter">
                     {item.imageUrl ? (
@@ -61,8 +116,20 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                     <h4 className={`text-text-main font-black line-clamp-2 uppercase tracking-normal ${isUrduTitle ? 'text-sm lg:text-lg leading-relaxed' : 'text-[10px] lg:text-[13px] leading-tight'}`}>
                         {item.title}
                     </h4>
-                    <p className="text-text-main/80 font-black text-[9px] lg:text-[11px] uppercase italic">
-                        {item.isCustomizable ? 'Customizable' : (item.variants && item.variants.length > 0 ? 'Options' : `${displayPrice.toFixed(0)}`)}
+                    <p className="text-text-main/80 font-black text-[9px] lg:text-[11px] uppercase italic flex items-center gap-1.5 flex-wrap">
+                        {item.isCustomizable ? 'Customizable' : (item.variants && item.variants.length > 0 ? 'Options' : (
+                            <>
+                                {hasDiscount && (
+                                    <span className="line-through text-text-muted/50 font-normal">{basePrice.toFixed(0)}</span>
+                                )}
+                                <span className={hasDiscount ? 'text-primary font-bold' : ''}>{displayPrice.toFixed(0)}</span>
+                                {hasDiscount && (
+                                    <span className="text-[7.5px] bg-red-500/10 text-red-500 px-1 py-0.2 rounded font-black uppercase">
+                                        {item.discountType === 'percentage' ? `-${item.discountValue}%` : `-${item.discountValue} Off`}
+                                    </span>
+                                )}
+                            </>
+                        ))}
                     </p>
                 </div>
                 <div className={`size-8 rounded-lg flex items-center justify-center transition-all ${isAdded
@@ -87,7 +154,7 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
         <button
             onClick={handleClick}
             disabled={item.isAvailable === false}
-            className={`group relative bg-surface-light rounded-lg lg:rounded-2xl border border-border-subtle overflow-hidden transition-all text-left w-full cursor-pointer flex flex-col ${cardDesign === 'compact' || cardDesign === 'text' ? 'h-auto min-h-[50px] lg:min-h-[64px]' : 'aspect-[4/3.3]'} ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:shadow-xl hover:shadow-primary/5'}`}
+            className={`pos-item-card group relative bg-surface-light rounded-lg lg:rounded-2xl border border-border-subtle overflow-hidden transition-all text-left w-full cursor-pointer flex flex-col focus:ring-4 focus:ring-primary focus:outline-none ${cardDesign === 'compact' || cardDesign === 'text' ? 'h-auto min-h-[50px] lg:min-h-[64px]' : 'aspect-[4/3.3]'} ${item.isAvailable === false ? 'opacity-40 grayscale pointer-events-none' : 'hover:border-primary/50 hover:shadow-xl hover:shadow-primary/5'}`}
         >
             {cardDesign === 'compact' ? (
                 <div className="flex items-center gap-2 p-1.5 h-full w-full">
@@ -106,13 +173,18 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                         <h4 className={`text-text-main font-black line-clamp-1 uppercase tracking-tight ${isUrduTitle ? 'text-xs lg:text-sm' : 'text-[9px] lg:text-[11px] leading-tight'}`}>
                             {item.title}
                         </h4>
-                        <p className="text-text-main/80 font-black text-[8px] lg:text-[10px]">
+                        <p className="text-text-main/80 font-black text-[8px] lg:text-[10px] flex items-center gap-1.5 flex-wrap">
                             {item.isCustomizable ? (
                                 <span className="text-[7px] lg:text-[8px] text-primary uppercase tracking-widest italic">Customizable</span>
                             ) : item.variants && item.variants.length > 0 ? (
                                 <span className="text-[7px] lg:text-[8px] text-text-muted uppercase tracking-widest italic">Options</span>
                             ) : (
-                                `${displayPrice.toFixed(0)}`
+                                <>
+                                    {hasDiscount && (
+                                        <span className="line-through text-text-muted/50 font-normal">{basePrice.toFixed(0)}</span>
+                                    )}
+                                    <span className={hasDiscount ? 'text-primary font-bold' : ''}>{displayPrice.toFixed(0)}</span>
+                                </>
                             )}
                         </p>
                     </div>
@@ -123,13 +195,18 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                         <h4 className={`text-text-main font-black line-clamp-2 uppercase tracking-tight ${isUrduTitle ? 'text-xs lg:text-sm leading-relaxed' : 'text-[9px] lg:text-[11px] leading-tight'}`}>
                             {item.title}
                         </h4>
-                        <p className="text-text-main/80 font-black text-[8.5px] lg:text-[10px] mt-0.5">
+                        <p className="text-text-main/80 font-black text-[8.5px] lg:text-[10px] mt-0.5 flex items-center gap-1.5 flex-wrap">
                             {item.isCustomizable ? (
                                 <span className="text-[7.5px] lg:text-[9px] text-primary uppercase tracking-widest italic">Customizable</span>
                             ) : item.variants && item.variants.length > 0 ? (
                                 <span className="text-[7.5px] lg:text-[9px] text-text-muted uppercase tracking-widest italic">Options</span>
                             ) : (
-                                `${displayPrice.toFixed(0)}`
+                                <>
+                                    {hasDiscount && (
+                                        <span className="line-through text-text-muted/50 font-normal">{basePrice.toFixed(0)}</span>
+                                    )}
+                                    <span className={hasDiscount ? 'text-primary font-bold' : ''}>{displayPrice.toFixed(0)}</span>
+                                </>
                             )}
                         </p>
                     </div>
@@ -151,13 +228,18 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                                 <p className={`text-white font-black line-clamp-2 uppercase tracking-tight mb-0.5 ${isUrduTitle ? 'text-xs lg:text-lg leading-relaxed font-urdu' : 'text-[9px] lg:text-[11px] leading-tight'}`}>
                                     {item.title}
                                 </p>
-                                <p className="text-white/80 font-black text-[8px] lg:text-[10px] leading-none uppercase">
+                                <p className="text-white/80 font-black text-[8px] lg:text-[10px] leading-none uppercase flex items-center gap-1.5 flex-wrap">
                                     {item.isCustomizable ? (
                                         <span className="opacity-100 italic">customizable</span>
                                     ) : item.variants && item.variants.length > 0 ? (
                                         <span className="opacity-80 italic">options</span>
                                     ) : (
-                                        `${displayPrice.toFixed(0)}`
+                                        <>
+                                            {hasDiscount && (
+                                                <span className="line-through opacity-60 font-normal">{basePrice.toFixed(0)}</span>
+                                            )}
+                                            <span className={hasDiscount ? 'text-primary font-bold' : ''}>{displayPrice.toFixed(0)}</span>
+                                        </>
                                     )}
                                 </p>
                             </div>
@@ -181,8 +263,11 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                         <h4 className={`text-text-main font-black uppercase tracking-tight line-clamp-2 ${isUrduTitle ? 'text-xs sm:text-sm lg:text-[17px] leading-relaxed' : 'text-[9px] sm:text-[10px] lg:text-[12px] leading-tight'}`}>
                             {item.title}
                         </h4>
+                        {displayUrduTitle && !isUrduTitle && (
+                            <p className="text-primary text-[9px] lg:text-[11px] font-bold font-serif leading-tight" dir="rtl">{displayUrduTitle}</p>
+                        )}
                         <div className="mt-auto">
-                            <p className="text-text-main font-black text-[9px] sm:text-[11px] lg:text-base leading-none">
+                            <p className="text-text-main font-black text-[9px] sm:text-[11px] lg:text-base leading-none flex items-center gap-1.5 flex-wrap">
                                 {item.isAvailable === false ? (
                                     <span className="text-red-500 text-[8px] lg:text-xs">OUT OF STOCK</span>
                                 ) : item.isCustomizable ? (
@@ -190,7 +275,17 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                                 ) : item.variants && item.variants.length > 0 ? (
                                     <span className="text-[7.5px] sm:text-[9px] lg:text-[10px] text-text-muted uppercase tracking-widest font-black italic">Options</span>
                                 ) : (
-                                    `${displayPrice.toFixed(0)}`
+                                    <>
+                                        {hasDiscount && (
+                                            <span className="line-through text-[8px] sm:text-[9.5px] lg:text-xs text-text-muted/50 font-normal">{basePrice.toFixed(0)}</span>
+                                        )}
+                                        <span className={hasDiscount ? 'text-primary font-bold' : ''}>{displayPrice.toFixed(0)}</span>
+                                        {hasDiscount && (
+                                            <span className="text-[7.5px] bg-red-500/10 text-red-500 px-1 py-0.2 rounded font-black uppercase">
+                                                {item.discountType === 'percentage' ? `-${item.discountValue}%` : `-${item.discountValue} Off`}
+                                            </span>
+                                        )}
+                                    </>
                                 )}
                             </p>
                         </div>
@@ -203,6 +298,14 @@ const PosItemCard: FC<PosItemCardProps> = memo(({ item, addToCart, viewMode, car
                     <div className="bg-red-500 text-white text-[8px] lg:text-[10px] font-black px-3 py-1 rounded-full uppercase tracking-widest -rotate-12 border-2 border-white/20 shadow-2xl">
                         Out of Stock
                     </div>
+                </div>
+            )}
+
+            {hasWarning && item.isAvailable !== false && (
+                <div className="absolute bottom-1 left-1 lg:bottom-1.5 lg:left-1.5 z-20">
+                    <span className={`px-1.5 py-0.5 rounded text-[6px] lg:text-[7px] font-black uppercase tracking-widest text-white shadow-lg ${warningColor}`}>
+                        ⚠ {warningLabel}
+                    </span>
                 </div>
             )}
 

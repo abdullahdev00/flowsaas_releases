@@ -1,8 +1,9 @@
 import {
     Wallet, Landmark, Plus, Edit3, Trash2,
-    ArrowUpRight, ArrowDownLeft, History as HistoryIcon
+    ArrowUpRight, ArrowDownLeft, History as HistoryIcon, Server
 } from 'lucide-react';
 import type { FinanceAccount } from '../../types/finance';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 interface AccountGridProps {
     accounts: FinanceAccount[];
@@ -21,6 +22,7 @@ export default function AccountGrid({
     setIsAccountModalOpen,
     onViewHistory
 }: AccountGridProps) {
+    const { isMongoLocalEnabled } = useLocalServerStore();
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             {accounts.map(acc => (
@@ -48,6 +50,14 @@ export default function AccountGrid({
                                     {acc.category}
                                 </span>
                                 <span className="text-[8px] font-black text-text-muted uppercase tracking-[0.2em] opacity-40">{acc.type}</span>
+                                {isMongoLocalEnabled && (
+                                    <span
+                                        title={acc.isSynced !== false ? 'Synced to Cloud' : 'Sync Pending'}
+                                        className={`shrink-0 ${acc.isSynced !== false ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                    >
+                                        <Server size={10} />
+                                    </span>
+                                )}
                             </div>
                         </div>
 

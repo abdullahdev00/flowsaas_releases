@@ -1,22 +1,102 @@
-import { Trash2, Edit2, BarChart3, ChevronDown, TrendingUp } from 'lucide-react';
+import { Trash2, Edit2, BarChart3, ChevronDown, TrendingUp, Server, Barcode } from 'lucide-react';
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useConfig } from '../../context/ConfigContext';
 
 interface MenuItemCardProps {
     item: any;
     categoryLabel: string;
+    companyLabel?: string;
     inventory?: Record<string, number>;
     onDelete: (id: string) => void;
     onEdit: (item: any) => void;
     onToggle: (id: string, isAvailable: boolean) => void;
     onViewStock: (item: any) => void;
     isTable?: boolean;
+    isSelected?: boolean;
+    onSelect?: (id: string, selected: boolean) => void;
 }
 
-export default function MenuItemCard({ item, categoryLabel, inventory, onDelete, onEdit, onToggle, onViewStock, isTable }: MenuItemCardProps) {
+export default function MenuItemCard({ item, categoryLabel, companyLabel = '', inventory, onDelete, onEdit, onToggle, onViewStock, isTable, isSelected = false, onSelect }: MenuItemCardProps) {
+    const navigate = useNavigate();
+    const { features } = useConfig();
     const [isExpanded, setIsExpanded] = useState(false);
-    const { title, price, description, imageUrl, isAvailable, inventoryConfig, variants, costPrice } = item;
+    const { title, titleUrdu, nameUrdu, price, wholesalePrice, companyPrice, description, imageUrl, isAvailable, inventoryConfig, variants, costPrice, discountType, discountValue, isOpenPrice } = item;
+    const displayUrdu = titleUrdu || nameUrdu || '';
+
+    const hasDiscount = !isOpenPrice && discountValue && discountValue > 0;
+    const discountedPrice = hasDiscount
+        ? (discountType === 'percentage'
+            ? price - (price * (discountValue / 100))
+            : Math.max(0, price - discountValue))
+        : price;
 
     const priceColor = 'text-primary';
+
+    const getAlertStatus = (config: any) => {
+        if (!config || (config.mode !== 'stock' && config.mode !== 'ready')) return null;
+
+        const currentStock = config.currentStock ?? 0;
+        const lowStockThreshold = config.lowStockThreshold ?? 5;
+        const isLowStock = currentStock <= lowStockThreshold;
+
+        let isExpired = false;
+        let isNearExpiry = false;
+        let diffDays = 0;
+
+        if (config.expiryDate) {
+            const expiry = new Date(config.expiryDate);
+            expiry.setHours(0,0,0,0);
+            const today = new Date();
+            today.setHours(0,0,0,0);
+
+            if (expiry < today) {
+                isExpired = true;
+            } else {
+                const diffTime = expiry.getTime() - today.getTime();
+                diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                const nearExpiryDaysThreshold = config.nearExpiryDaysThreshold ?? 7;
+                if (diffDays >= 0 && diffDays <= nearExpiryDaysThreshold) {
+                    isNearExpiry = true;
+                }
+            }
+        }
+
+        return { isLowStock, isExpired, isNearExpiry, diffDays, currentStock, expiryDate: config.expiryDate };
+    };
+
+    const getWarnings = () => {
+        const warnings: { type: 'low_stock' | 'near_expiry' | 'expired'; message: string }[] = [];
+
+        const addWarnings = (config: any, label?: string) => {
+            const status = getAlertStatus(config);
+            if (!status) return;
+
+            const prefix = label ? `${label}: ` : '';
+
+            if (status.isExpired) {
+                warnings.push({ type: 'expired', message: `${prefix}Expired (${status.expiryDate})` });
+            } else if (status.isNearExpiry) {
+                warnings.push({ type: 'near_expiry', message: `${prefix}Expires in ${status.diffDays}d` });
+            }
+
+            if (status.isLowStock) {
+                warnings.push({ type: 'low_stock', message: `${prefix}Low Stock (${status.currentStock} left)` });
+            }
+        };
+
+        if (!variants || variants.length === 0) {
+            addWarnings(inventoryConfig);
+        } else {
+            variants.forEach((v: any) => {
+                addWarnings(v.inventoryConfig, v.label);
+            });
+        }
+
+        return warnings;
+    };
+
+    const warningsList = getWarnings();
 
     const getStockDisplay = (config: any) => {
         if (!config || config.mode === 'none') {
@@ -46,13 +126,25 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
 
     const mainStock = getStockDisplay(inventoryConfig);
 
-    const profit = price - (costPrice || 0);
+    const profit = discountedPrice - (costPrice || 0);
 
     if (isTable) {
         return (
-            <div className={`group bg-surface rounded-2xl border border-border-subtle hover:border-primary/20 transition-all shadow-sm overflow-hidden ${!isAvailable ? 'opacity-70' : ''}`}>
+            <div className={`group bg-surface rounded-2xl border transition-all shadow-sm overflow-hidden ${isSelected ? 'border-primary bg-primary/5' : 'border-border-subtle hover:border-primary/20'} ${!isAvailable ? 'opacity-70' : ''}`}>
                 <div className="p-3 md:px-5 md:py-4">
-                    <div className="hidden md:grid md:grid-cols-[3.5rem_2fr_1fr_1.2fr_0.8fr_0.8fr_12rem] lg:grid-cols-[3.5rem_1.5fr_1.5fr_1fr_1.2fr_0.8fr_0.8fr_12rem] items-center gap-6">
+                    <div className="hidden md:grid md:grid-cols-[2rem_3.5rem_2fr_1fr_1.2fr_0.8fr_0.8fr_12rem] lg:grid-cols-[2rem_3.5rem_1.5fr_1.5fr_1fr_1.2fr_0.8fr_0.8fr_12rem] items-center gap-4 md:gap-6">
+                        {/* Checkbox for Select */}
+                        {onSelect && (
+                            <div className="flex items-center justify-center shrink-0">
+                                <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={(e) => onSelect(item.id, e.target.checked)}
+                                    className="size-4 rounded accent-primary border-border-subtle cursor-pointer"
+                                />
+                            </div>
+                        )}
+
                         {/* Desktop View: Full Details */}
                         <div className="size-12 rounded-xl overflow-hidden shrink-0 bg-surface-lighter shadow-inner group-hover:scale-110 transition-transform duration-500">
                             <img 
@@ -63,11 +155,33 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
                         </div>
 
                         <div className="min-w-0">
-                            <h3 className="text-[13px] font-black text-text-main truncate uppercase tracking-tight">{title}</h3>
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <h3 className="text-[13px] font-black text-text-main truncate uppercase tracking-tight">{title}</h3>
+                                {displayUrdu && <span className="text-xs font-bold text-primary font-serif shrink-0" dir="rtl">({displayUrdu})</span>}
+                            </div>
                             <div className="flex items-center gap-2 mt-0.5">
                                 <span className="text-[9px] font-black text-text-muted uppercase tracking-[0.15em] leading-none shrink-0">
                                     {categoryLabel}
                                 </span>
+                                {companyLabel && (
+                                    <>
+                                        <span className="text-[9px] text-text-muted/40">•</span>
+                                        <span className="text-[9px] font-black text-primary uppercase tracking-[0.15em] leading-none shrink-0" title="Company">
+                                            {companyLabel}
+                                        </span>
+                                    </>
+                                )}
+                                {(() => {
+                                    const isSynced = (item as any).isSynced !== false && (item as any).sync !== false && (item as any).synced !== false;
+                                    return (
+                                        <span
+                                            title={isSynced ? 'Synced' : 'Sync Pending'}
+                                            className={isSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}
+                                        >
+                                            <Server size={10} />
+                                        </span>
+                                    );
+                                })()}
                                 {variants && variants.length > 0 && (
                                     <span className="text-[8px] font-black bg-primary/10 text-primary px-1.5 py-0.5 rounded uppercase leading-none">
                                         {variants.length} Variants
@@ -87,23 +201,58 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
                                 <div className={`size-1.5 rounded-full ${mainStock.isLimited ? (mainStock.qty && mainStock.qty > 0 ? 'bg-orange-500' : 'bg-red-500') : 'bg-green-500'}`} />
                                 {mainStock.label}
                             </div>
+                            {warningsList.length > 0 && (
+                                <div className="flex flex-col gap-1 mt-1">
+                                    {warningsList.map((warn, wIdx) => {
+                                        const textColor = warn.type === 'expired' 
+                                            ? 'text-red-500' 
+                                            : warn.type === 'near_expiry'
+                                                ? 'text-yellow-500'
+                                                : 'text-amber-500';
+                                        return (
+                                            <span key={wIdx} className={`text-[8px] font-black uppercase tracking-tight ${textColor}`}>
+                                                ⚠️ {warn.message}
+                                            </span>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
 
                         <div className="flex flex-col">
                             <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-0.5">Selling Price</span>
-                            <div className="flex items-center gap-2">
-                                <span className={`text-[12px] font-black ${priceColor}`}>{price}</span>
-                                {costPrice > 0 && (
-                                    <span className="text-[9px] text-text-muted line-through opacity-40">{costPrice}</span>
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <span className={`text-[12px] font-black ${priceColor}`}>{isOpenPrice ? 'Open Price' : discountedPrice}</span>
+                                {wholesalePrice && wholesalePrice > 0 ? (
+                                    <span className="text-[9px] font-bold text-blue-400 font-mono bg-blue-500/10 px-1 py-0.2 rounded border border-blue-500/20" title="Wholesale Price">
+                                        WS: {wholesalePrice}
+                                    </span>
+                                ) : null}
+                                {companyPrice && companyPrice > 0 ? (
+                                    <span className="text-[9px] font-bold text-emerald-400 font-mono bg-emerald-500/10 px-1 py-0.2 rounded border border-emerald-500/20" title="Company Price">
+                                        CP: {companyPrice}
+                                    </span>
+                                ) : null}
+                                {!isOpenPrice && hasDiscount ? (
+                                    <span className="text-[9px] text-text-muted line-through opacity-40">{price}</span>
+                                ) : (
+                                    !isOpenPrice && costPrice > 0 && (
+                                        <span className="text-[9px] text-text-muted line-through opacity-40">{costPrice}</span>
+                                    )
+                                )}
+                                {!isOpenPrice && hasDiscount && (
+                                    <span className="text-[8px] bg-red-500/10 text-red-500 px-1 py-0.2 rounded font-black uppercase">
+                                        {discountType === 'percentage' ? `-${discountValue}%` : `-${discountValue} Off`}
+                                    </span>
                                 )}
                             </div>
                         </div>
 
                         <div className="flex flex-col">
                             <span className="text-[8px] font-black text-text-muted uppercase tracking-widest mb-0.5">Profit Est.</span>
-                            <div className={`flex items-center gap-1 text-[11px] font-black ${profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                <TrendingUp size={10} className={profit < 0 ? 'rotate-180' : ''} />
-                                {profit.toFixed(0)}
+                            <div className={`flex items-center gap-1 text-[11px] font-black ${isOpenPrice ? 'text-text-muted' : (profit >= 0 ? 'text-green-500' : 'text-red-500')}`}>
+                                {!isOpenPrice && <TrendingUp size={10} className={profit < 0 ? 'rotate-180' : ''} />}
+                                {isOpenPrice ? '-' : profit.toFixed(0)}
                             </div>
                         </div>
 
@@ -121,6 +270,15 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
                         </div>
 
                         <div className="flex items-center justify-end gap-1.5">
+                            {features.barcodePrinting && (
+                                <button
+                                    onClick={() => navigate(`/barcode-printer?productId=${item.id}`)}
+                                    className="size-9 rounded-xl bg-surface-lighter flex items-center justify-center text-text-muted hover:text-primary transition-all cursor-pointer border border-transparent hover:border-primary/20"
+                                    title="Print Barcodes"
+                                >
+                                    <Barcode size={14} />
+                                </button>
+                            )}
                             <button
                                 onClick={() => onViewStock(item)}
                                 className="size-9 rounded-xl bg-surface-lighter flex items-center justify-center text-text-muted hover:text-primary transition-all cursor-pointer border border-transparent hover:border-primary/20"
@@ -153,7 +311,18 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
                             <div className="min-w-0 flex-1">
                                 <h3 className="text-[13px] font-black text-text-main leading-tight uppercase tracking-tight break-words">{title}</h3>
                                 <div className="flex items-center gap-2 mt-0.5">
-                                    <span className={`text-[12px] font-black ${priceColor}`}>{price}</span>
+                                    <span className={`text-[12px] font-black ${priceColor}`}>{isOpenPrice ? 'Open Price' : price}</span>
+                                    {(() => {
+                                        const isSynced = (item as any).isSynced !== false && (item as any).sync !== false && (item as any).synced !== false;
+                                        return (
+                                            <span
+                                                title={isSynced ? 'Synced' : 'Sync Pending'}
+                                                className={isSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}
+                                            >
+                                                <Server size={10} />
+                                            </span>
+                                        );
+                                    })()}
                                     <div className={`flex items-center gap-1 text-[9px] font-black ${mainStock.color} uppercase tracking-tighter`}>
                                         <div className={`size-1 rounded-full ${mainStock.isLimited ? (mainStock.qty && mainStock.qty > 0 ? 'bg-orange-500' : 'bg-red-500') : 'bg-green-500'}`} />
                                         {mainStock.label}
@@ -190,13 +359,38 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
                                     <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Category</span>
                                     <p className="text-[10px] font-black text-text-main uppercase">{categoryLabel}</p>
                                 </div>
+                                {companyLabel && (
+                                    <div className="space-y-1">
+                                        <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Company</span>
+                                        <p className="text-[10px] font-black text-primary uppercase">{companyLabel}</p>
+                                    </div>
+                                )}
                                 <div className="space-y-1">
                                     <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Profit Est.</span>
-                                    <div className={`flex items-center gap-1 text-[10px] font-black ${profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                        <TrendingUp size={10} className={profit < 0 ? 'rotate-180' : ''} />
-                                        {profit.toFixed(0)}
+                                    <div className={`flex items-center gap-1 text-[10px] font-black ${isOpenPrice ? 'text-text-muted' : (profit >= 0 ? 'text-green-500' : 'text-red-500')}`}>
+                                        {!isOpenPrice && <TrendingUp size={10} className={profit < 0 ? 'rotate-180' : ''} />}
+                                        {isOpenPrice ? '-' : profit.toFixed(0)}
                                     </div>
                                 </div>
+                                {warningsList.length > 0 && (
+                                    <div className="space-y-1 col-span-2">
+                                        <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Alerts</span>
+                                        <div className="flex flex-wrap gap-1">
+                                            {warningsList.map((warn, wIdx) => {
+                                                const badgeColor = warn.type === 'expired' 
+                                                    ? 'bg-red-500/10 text-red-500 border-red-500/20' 
+                                                    : warn.type === 'near_expiry'
+                                                        ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20'
+                                                        : 'bg-amber-500/10 text-amber-500 border-amber-500/20';
+                                                return (
+                                                    <span key={wIdx} className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-tight border ${badgeColor}`}>
+                                                        {warn.message}
+                                                    </span>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
                                 {description && (
                                     <div className="space-y-1 col-span-2">
                                         <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">Description</span>
@@ -235,12 +429,29 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
     }
 
     return (
-        <div className={`group relative bg-surface rounded-[2rem] border border-border-subtle overflow-hidden transition-all duration-300 hover:border-primary/20 shadow-sm hover:shadow-[0_20px_40px_-15px_rgba(0,0,0,0.1)] dark:hover:shadow-[0_20px_40px_rgba(0,0,0,0.4)] flex flex-col ${!isAvailable ? 'opacity-70 hover:opacity-100' : ''}`}>
+        <div className={`group relative bg-surface rounded-[2rem] border transition-all duration-300 overflow-hidden shadow-sm hover:shadow-[0_20px_40px_-15px_rgba(0,0,0,0.1)] dark:hover:shadow-[0_20px_40px_rgba(0,0,0,0.4)] flex flex-col ${isSelected ? 'border-primary ring-2 ring-primary/20 bg-primary/5' : 'border-border-subtle hover:border-primary/20'} ${!isAvailable ? 'opacity-70 hover:opacity-100' : ''}`}>
             {/* Top Bar Badges */}
-            <div className="absolute top-3 left-3 right-3 z-10 flex justify-between items-center pointer-events-none">
-                <span className={`px-2 py-0.5 rounded-lg backdrop-blur-md border border-white/10 text-[8px] md:text-[9px] font-black text-white uppercase tracking-widest pointer-events-auto shadow-sm ${!isAvailable ? 'bg-black/60' : 'bg-primary/90 text-black'}`}>
-                    {categoryLabel}
-                </span>
+            <div className="absolute top-3 left-3 right-3 z-10 flex justify-between items-start pointer-events-none">
+                <div className="flex items-center gap-2 pointer-events-auto">
+                    {onSelect && (
+                        <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={(e) => onSelect(item.id, e.target.checked)}
+                            className="size-5 rounded accent-primary border-border-subtle cursor-pointer shadow-md bg-surface"
+                        />
+                    )}
+                    <div className="flex flex-col gap-1.5 items-start">
+                        <span className={`px-2 py-0.5 rounded-lg backdrop-blur-md border border-white/10 text-[8px] md:text-[9px] font-black text-white uppercase tracking-widest shadow-sm ${!isAvailable ? 'bg-black/60' : 'bg-primary/90 text-black'}`}>
+                            {categoryLabel}
+                        </span>
+                        {companyLabel && (
+                            <span className="px-2 py-0.5 rounded-lg backdrop-blur-md border border-white/10 text-[8px] md:text-[9px] font-black bg-surface/80 text-primary uppercase tracking-widest shadow-sm">
+                                {companyLabel}
+                            </span>
+                        )}
+                    </div>
+                </div>
                 <button
                     onClick={() => onDelete(item.id)}
                     className="size-7 md:size-8 rounded-xl bg-surface-lighter/80 backdrop-blur-md border border-border-subtle text-text-muted hover:text-red-500 hover:bg-surface flex items-center justify-center transition-all cursor-pointer opacity-100 md:opacity-0 md:group-hover:opacity-100 transform md:translate-y-2 md:group-hover:translate-y-0 pointer-events-auto shadow-sm"
@@ -267,7 +478,10 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
             {/* Content section */}
             <div className="px-3.5 py-3.5 md:p-6 flex flex-col flex-1 -mt-6 md:-mt-10 relative z-20 min-w-0">
                 <div className="flex justify-between items-start gap-2 mb-1 md:mb-2">
-                    <h3 className="text-xs sm:text-base md:text-lg lg:text-xl font-black text-text-main drop-shadow-sm leading-tight tracking-tight line-clamp-1 min-w-0">{title}</h3>
+                    <div>
+                        <h3 className="text-xs sm:text-base md:text-lg lg:text-xl font-black text-text-main drop-shadow-sm leading-tight tracking-tight line-clamp-1 min-w-0">{title}</h3>
+                        {displayUrdu && <p className="text-[10px] md:text-xs font-bold text-primary font-serif leading-none mt-0.5" dir="rtl">{displayUrdu}</p>}
+                    </div>
                     <div className="flex flex-col items-end shrink-0">
                         <span className="text-[7px] md:text-[9px] text-text-muted font-bold uppercase tracking-tight leading-none mb-0.5">
                             {variants && variants.length > 0 ? 'Options' : 'Profit'}
@@ -286,11 +500,21 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
                         ) : (
                             <div className="flex flex-col items-end">
                                 <span className="text-xs md:text-lg lg:text-xl font-black text-primary drop-shadow-sm leading-none whitespace-nowrap">
-                                    {price}
+                                    {isOpenPrice ? 'Open Price' : discountedPrice}
                                 </span>
-                                {item.costPrice > 0 && (
-                                    <span className={`text-[7px] md:text-[10px] font-black mt-1 ${(price - item.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                        {(price - item.costPrice).toFixed(0)} Prof.
+                                {!isOpenPrice && hasDiscount && (
+                                    <span className="text-[9px] text-text-muted line-through opacity-40 leading-none mt-1">
+                                        {price}
+                                    </span>
+                                )}
+                                {!isOpenPrice && hasDiscount && (
+                                    <span className="text-[7.5px] bg-red-500/10 text-red-500 px-1 py-0.2 rounded font-black uppercase mt-1 leading-none">
+                                        {discountType === 'percentage' ? `-${discountValue}%` : `-${discountValue} Off`}
+                                    </span>
+                                )}
+                                {!isOpenPrice && item.costPrice > 0 && (
+                                    <span className={`text-[7px] md:text-[10px] font-black mt-1 ${(discountedPrice - item.costPrice) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                        {(discountedPrice - item.costPrice).toFixed(0)} Prof.
                                     </span>
                                 )}
                             </div>
@@ -317,6 +541,43 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
                         })
                     )}
                 </div>
+                {warningsList.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mb-2">
+                        {warningsList.map((warn, wIdx) => {
+                            const badgeColor = warn.type === 'expired' 
+                                ? 'bg-red-500/10 text-red-500 border-red-500/20' 
+                                : warn.type === 'near_expiry'
+                                    ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20'
+                                    : 'bg-amber-500/10 text-amber-500 border-amber-500/20';
+                            return (
+                                <span key={wIdx} className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-tight border ${badgeColor}`}>
+                                    {warn.message}
+                                </span>
+                            );
+                        })}
+                    </div>
+                )}
+
+                {/* Models, Formulas, Batches Chips */}
+                {((item.models && item.models.length > 0) || (item.formulas && item.formulas.length > 0) || (item.batches && item.batches.length > 0)) && (
+                    <div className="flex flex-wrap gap-1 mb-2">
+                        {item.models?.map((m: string, idx: number) => (
+                            <span key={`m-${idx}`} className="px-1.5 py-0.5 rounded text-[8px] font-mono font-bold bg-primary/10 text-primary border border-primary/20">
+                                M: {m}
+                            </span>
+                        ))}
+                        {item.formulas?.map((f: string, idx: number) => (
+                            <span key={`f-${idx}`} className="px-1.5 py-0.5 rounded text-[8px] font-mono font-bold bg-blue-500/10 text-blue-500 border border-blue-500/20">
+                                F: {f}
+                            </span>
+                        ))}
+                        {item.batches?.map((b: string, idx: number) => (
+                            <span key={`b-${idx}`} className="px-1.5 py-0.5 rounded text-[8px] font-mono font-bold bg-purple-500/10 text-purple-500 border border-purple-500/20">
+                                B: {b}
+                            </span>
+                        ))}
+                    </div>
+                )}
 
                 <p className="text-text-muted text-[9px] md:text-sm line-clamp-2 md:line-clamp-3 mb-4 md:mb-6 font-medium leading-relaxed mt-2 md:mt-4">
                     {description}
@@ -324,20 +585,42 @@ export default function MenuItemCard({ item, categoryLabel, inventory, onDelete,
 
                 {/* Footer and Toggle */}
                 <div className="mt-auto flex items-center justify-between gap-3 pt-3 md:pt-4 border-t border-border-subtle">
-                    <label className="flex items-center gap-2 cursor-pointer group/toggle">
-                        <input
-                            type="checkbox"
-                            className="sr-only peer"
-                            checked={isAvailable}
-                            onChange={() => onToggle(item.id, isAvailable)}
-                        />
-                        <div className="relative w-8 h-4 bg-border-subtle rounded-full peer peer-checked:bg-primary/20 transition-all border border-border peer-checked:border-primary/30 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:size-2.5 after:bg-text-muted after:rounded-full after:transition-all peer-checked:after:translate-x-4 peer-checked:after:bg-primary"></div>
-                        <span className={`text-[8px] md:text-[9px] font-black uppercase tracking-widest ${isAvailable ? 'text-primary' : 'text-text-muted'}`}>
-                            {isAvailable ? 'Live' : 'Off'}
-                        </span>
-                    </label>
+                    <div className="flex items-center gap-2.5">
+                        <label className="flex items-center gap-2 cursor-pointer group/toggle">
+                            <input
+                                type="checkbox"
+                                className="sr-only peer"
+                                checked={isAvailable}
+                                onChange={() => onToggle(item.id, isAvailable)}
+                            />
+                            <div className="relative w-8 h-4 bg-border-subtle rounded-full peer peer-checked:bg-primary/20 transition-all border border-border peer-checked:border-primary/30 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:size-2.5 after:bg-text-muted after:rounded-full after:transition-all peer-checked:after:translate-x-4 peer-checked:after:bg-primary"></div>
+                            <span className={`text-[8px] md:text-[9px] font-black uppercase tracking-widest ${isAvailable ? 'text-primary' : 'text-text-muted'}`}>
+                                {isAvailable ? 'Live' : 'Off'}
+                            </span>
+                        </label>
+                        {(() => {
+                            const isSynced = (item as any).isSynced !== false && (item as any).sync !== false && (item as any).synced !== false;
+                            return (
+                                <span
+                                    title={isSynced ? 'Synced' : 'Sync Pending'}
+                                    className={`shrink-0 ${isSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                >
+                                    <Server size={12} />
+                                </span>
+                            );
+                        })()}
+                    </div>
 
                     <div className="flex items-center gap-1.5 md:gap-2">
+                        {features.barcodePrinting && (
+                            <button
+                                onClick={() => navigate(`/barcode-printer?productId=${item.id}`)}
+                                title="Print Barcodes"
+                                className="flex items-center justify-center size-8 md:size-10 rounded-xl bg-surface-lighter border border-border-subtle text-text-muted hover:text-primary active:bg-surface-light hover:border-primary/50 transition-all cursor-pointer"
+                            >
+                                <Barcode className="w-4 h-4 md:w-5 md:h-5" />
+                            </button>
+                        )}
                         <button
                             onClick={() => onViewStock(item)}
                             title="View Detailed Stock Stats"

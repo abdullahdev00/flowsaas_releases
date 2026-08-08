@@ -7,7 +7,11 @@ export interface Category {
 export interface Variant {
     id: string;
     label: string;
+    labelUrdu?: string;
+    nameUrdu?: string;
     price: number;
+    wholesalePrice?: number;
+    companyPrice?: number;
     isAvailable: boolean;
     costPrice?: number;
     inventoryConfig?: {
@@ -30,12 +34,18 @@ export interface Flavor {
 export interface MenuItem {
     id: string;
     title: string;
+    titleUrdu?: string;
+    nameUrdu?: string;
     description: string;
     price: number;
+    wholesalePrice?: number;
+    companyPrice?: number;
     imageUrl: string;
     category: string; // Foreign key to Category.id
     tags?: string[];
     isAvailable: boolean;
+    discountType?: 'percentage' | 'fixed';
+    discountValue?: number;
     branchId?: string;
     branchIds?: string[];
     costPrice?: number;
@@ -51,4 +61,7 @@ export interface MenuItem {
         costPrice?: number;
         isAvailable?: boolean;
     }>;
+    models?: string[];
+    formulas?: string[];
+    batches?: string[];
 }

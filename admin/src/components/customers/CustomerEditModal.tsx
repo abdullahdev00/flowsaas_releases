@@ -26,7 +26,7 @@ export default function CustomerEditModal({ customer, onClose, onSuccess }: Cust
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
-    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
 
     // Smart IP resolution
     const getTargetIp = () => {
@@ -69,6 +69,45 @@ export default function CustomerEditModal({ customer, onClose, onSuccess }: Cust
 
         try {
             const searchKeywords = generateSearchKeywords(formData.displayName, formData.phoneNumber, formData.whatsappNumber);
+
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+
+                const now = new Date().toISOString();
+                const customerData = {
+                    ...customer,
+                    ...formData,
+                    searchKeywords,
+                    updatedAt: now
+                };
+
+                let syncStatus = 'pending';
+                if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                    try {
+                        const { doc, updateDoc, serverTimestamp } = await import('firebase/firestore');
+                        const userRef = doc(db, 'users', customer.id);
+                        await updateDoc(userRef, {
+                            ...formData,
+                            searchKeywords,
+                            updatedAt: serverTimestamp()
+                        });
+                        syncStatus = 'synced';
+                    } catch (fbErr) {
+                        console.error('[CustomerEdit SQLite Cloud Sync failed]', fbErr);
+                    }
+                }
+
+                await sqliteService.run(
+                    'INSERT INTO customers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [customer.id, JSON.stringify(customerData), now, syncStatus]
+                );
+
+                if (onSuccess) onSuccess({ ...formData, searchKeywords });
+                onClose();
+                return;
+            }
 
             // --- MONGO MODE ---
             if (isMongoLocalEnabled) {
@@ -116,6 +155,43 @@ export default function CustomerEditModal({ customer, onClose, onSuccess }: Cust
         setLoading(true);
         try {
             const newBlockedState = !customer.isBlocked;
+
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+
+                const now = new Date().toISOString();
+                const newBlockedState = !customer.isBlocked;
+                const customerData = {
+                    ...customer,
+                    isBlocked: newBlockedState,
+                    updatedAt: now
+                };
+
+                let syncStatus = 'pending';
+                if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                    try {
+                        const { doc, updateDoc, serverTimestamp } = await import('firebase/firestore');
+                        const userRef = doc(db, 'users', customer.id);
+                        await updateDoc(userRef, {
+                            isBlocked: newBlockedState,
+                            updatedAt: serverTimestamp()
+                        });
+                        syncStatus = 'synced';
+                    } catch (fbErr) {
+                        console.error('[CustomerBlock SQLite Cloud Sync failed]', fbErr);
+                    }
+                }
+
+                await sqliteService.run(
+                    'INSERT INTO customers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [customer.id, JSON.stringify(customerData), now, syncStatus]
+                );
+
+                onClose();
+                return;
+            }
 
             // --- MONGO MODE ---
             if (isMongoLocalEnabled) {

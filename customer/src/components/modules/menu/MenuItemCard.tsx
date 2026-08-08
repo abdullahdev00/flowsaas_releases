@@ -9,18 +9,22 @@ import VariantSelectionModal from './VariantSelectionModal';
 interface MenuItemCardProps {
     id: string;
     title: string;
+    titleUrdu?: string;
+    nameUrdu?: string;
     description: string;
     price: number;
     image: string;
     isAvailable?: boolean;
     variants?: any[];
-    onAdd?: (variant?: any) => void;
+    flavors?: any[];
+    onAdd?: (variant?: any, flavor?: any) => void;
     variant?: 'list' | 'grid' | 'table';
 }
 
 import { useCartStore } from '../../../store/useCartStore';
 
-export default function MenuItemCard({ id, title, price, description, image, isAvailable = true, variants, onAdd, variant = 'list' }: MenuItemCardProps) {
+export default function MenuItemCard({ id, title, titleUrdu, nameUrdu, price, description, image, isAvailable = true, variants, flavors, onAdd, variant = 'list' }: MenuItemCardProps) {
+    const displayUrdu = titleUrdu || nameUrdu || '';
     const { profile, toggleFavorite } = useUserProfileStore();
     const { settings, isTableActive } = useSettingsStore();
     const tableNumber = useCartStore(state => state.tableNumber);
@@ -56,9 +60,9 @@ export default function MenuItemCard({ id, title, price, description, image, isA
         }, 2000);
     };
 
-    const handleVariantSelect = (variant: any) => {
+    const handleVariantSelect = (variant?: any, flavor?: any) => {
         setIsAdded(true);
-        onAdd?.(variant);
+        onAdd?.(variant, flavor);
         setTimeout(() => setIsAdded(false), 2000);
     };
 
@@ -83,7 +87,7 @@ export default function MenuItemCard({ id, title, price, description, image, isA
                 </div>
                 
                 <div className="min-w-0 pr-4">
-                    <h3 className="text-[10px] md:text-sm font-bold text-white uppercase italic truncate group-hover:text-primary transition-colors">{title}</h3>
+                    <h3 className="text-[10px] md:text-sm font-bold text-main uppercase italic truncate group-hover:text-primary transition-colors">{title}</h3>
                     <p className="hidden md:block text-[9px] text-muted italic opacity-40 truncate">{description}</p>
                 </div>
 
@@ -96,25 +100,25 @@ export default function MenuItemCard({ id, title, price, description, image, isA
                 <div className="flex items-center justify-center gap-1.5 md:gap-3">
                     <button
                         onClick={() => setIsExpanded(!isExpanded)}
-                        className="md:hidden size-8 rounded-lg flex items-center justify-center transition-all bg-white/5 text-white/40 hover:text-primary"
+                        className="md:hidden size-8 rounded-lg flex items-center justify-center transition-all bg-dark/5 text-main/40 hover:text-primary"
                     >
                         <List size={14} className={`transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`} />
                     </button>
                     <button
                         disabled={!isAvailable || isAdded || isStoreClosed || isInvalidMethod}
                         onClick={handleAdd}
-                        className={`size-8 md:size-10 rounded-lg flex items-center justify-center transition-all ${
+                        className={`size-8 md:size-10 rounded-lg flex items-center justify-center border transition-all ${
                             isAvailable && !isStoreClosed && !isInvalidMethod
-                            ? isAdded ? 'bg-primary text-black' : 'bg-white/5 text-white hover:bg-primary hover:text-black hover:scale-105'
-                            : 'bg-white/5 text-muted/30 cursor-not-allowed'
+                            ? isAdded ? 'bg-primary text-black border-primary' : 'bg-surface-light text-main border-main/10 hover:bg-primary hover:text-black hover:scale-105'
+                            : 'bg-surface-light text-muted/30 border-main/10 cursor-not-allowed'
                         }`}
                     >
                         {isAdded ? <CheckCircle size={14} strokeWidth={3} /> : <ShoppingCart size={14} />}
                     </button>
                     <button
                         onClick={handleToggleFavorite}
-                        className={`size-8 md:size-10 rounded-lg flex items-center justify-center transition-all border border-white/5 ${
-                            isFavorite ? 'bg-primary text-black' : 'bg-white/5 text-white'
+                        className={`size-8 md:size-10 rounded-lg flex items-center justify-center transition-all border ${
+                            isFavorite ? 'bg-primary text-black border-primary' : 'bg-surface-light text-main border-main/10 hover:text-primary'
                         }`}
                     >
                         <Heart size={14} className={isFavorite ? 'fill-current' : ''} />
@@ -135,7 +139,7 @@ export default function MenuItemCard({ id, title, price, description, image, isA
 
                 {showVariantModal && (
                     <VariantSelectionModal
-                        item={{ id, title, description, price, imageUrl: image, category: '', isAvailable, variants }}
+                        item={{ id, title, description, price, imageUrl: image, category: '', isAvailable, variants, flavors }}
                         onClose={() => setShowVariantModal(false)}
                         onSelect={handleVariantSelect}
                     />
@@ -186,9 +190,10 @@ export default function MenuItemCard({ id, title, price, description, image, isA
                 <div className={`flex flex-col flex-1 min-w-0 ${isGrid ? 'p-1' : 'py-1'}`}>
                     <div className={`flex gap-4 ${isGrid ? 'flex-col items-start mb-2' : 'flex-col md:flex-row md:items-center justify-between'}`}>
                         <div className="flex-1 min-w-0">
-                            <h3 className={`${isGrid ? 'text-[11px] md:text-sm' : 'text-sm md:text-xl'} font-black text-white group-hover:text-primary transition-colors truncate uppercase tracking-tight italic`}>
+                            <h3 className={`${isGrid ? 'text-[11px] md:text-sm' : 'text-sm md:text-xl'} font-black text-main group-hover:text-primary transition-colors truncate uppercase tracking-tight italic`}>
                                 {title}
                             </h3>
+                            {displayUrdu && <p className="text-[10px] md:text-xs font-bold text-primary font-serif leading-none mt-0.5" dir="rtl">{displayUrdu}</p>}
                             {!isGrid && description && (
                                 <p className="hidden md:block text-muted text-[11px] font-medium leading-relaxed mt-2 opacity-50 line-clamp-2 italic">
                                     {description}
@@ -237,8 +242,8 @@ export default function MenuItemCard({ id, title, price, description, image, isA
                                 isAvailable && !isStoreClosed && !isInvalidMethod
                                 ? isAdded
                                     ? 'bg-primary text-black shadow-lg shadow-primary/20'
-                                    : 'bg-white/5 text-white border border-white/5 hover:bg-primary hover:text-black hover:scale-[1.02] cursor-pointer'
-                                : 'bg-white/5 text-muted/30 border border-white/5 cursor-not-allowed'
+                                    : 'bg-surface-light text-main border border-main/10 hover:bg-primary hover:text-black hover:scale-[1.02] cursor-pointer'
+                                : 'bg-surface-light text-muted/30 border border-main/10 cursor-not-allowed'
                             } ${isGrid ? 'h-9 text-[7px] rounded-xl' : 'h-10 md:h-12 md:px-8 md:flex-initial rounded-xl md:rounded-[1rem]'}`}
                             onClick={handleAdd}
                         >
@@ -268,8 +273,8 @@ export default function MenuItemCard({ id, title, price, description, image, isA
 
                         <button
                             onClick={handleToggleFavorite}
-                            className={`shrink-0 rounded-xl flex items-center justify-center transition-all border border-white/10 ${
-                                isFavorite ? 'bg-primary text-black' : 'bg-white/5 text-white hover:text-primary'
+                            className={`shrink-0 rounded-xl flex items-center justify-center transition-all border ${
+                                isFavorite ? 'bg-primary text-black border-primary' : 'bg-surface-light text-main border-main/10 hover:text-primary'
                             } ${isGrid ? 'size-9' : 'size-10 md:size-12'}`}
                         >
                             <Heart size={isGrid ? 12 : 16} className={isFavorite ? 'fill-current' : ''} />
@@ -280,7 +285,7 @@ export default function MenuItemCard({ id, title, price, description, image, isA
 
             {showVariantModal && (
                 <VariantSelectionModal
-                    item={{ id, title, description, price, imageUrl: image, category: '', isAvailable, variants }}
+                    item={{ id, title, description, price, imageUrl: image, category: '', isAvailable, variants, flavors }}
                     onClose={() => setShowVariantModal(false)}
                     onSelect={handleVariantSelect}
                 />

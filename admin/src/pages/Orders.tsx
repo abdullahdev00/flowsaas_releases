@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback, memo, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, memo } from 'react';
 import { db } from '../firebase';
 import {
     collection,
@@ -21,12 +21,12 @@ import {
     writeBatch,
     serverTimestamp
 } from 'firebase/firestore';
-import { ClipboardList, Printer, ChartPie, List, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical, ChevronUp, HandCoins, Check, Server } from 'lucide-react';
+import { ClipboardList, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical, ChevronUp, HandCoins, Check } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
+import { usePlan } from '../context/PlanContext';
+import { getPageOverrides } from '../config/sidebarConfig';
 import { useLocalServerStore } from '../store/useLocalServerStore';
-import { isPrinterActive } from '../utils/printer';
-import { PrinterConnectionModal } from '../components/common/PrinterConnectionModal';
 import OrderStats from '../components/orders/OrderStats';
 import OrderFilters from '../components/orders/OrderFilters';
 import OrderSettingsModal from '../components/orders/OrderSettingsModal';
@@ -40,13 +40,13 @@ import { useConfig } from '../context/ConfigContext';
 
 import { processOrderInventory, revertOrderInventory } from '../utils/inventory_control';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
+import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
 import { useThermalPrint } from '../hooks/useThermalPrint';
 import { arrayUnion } from 'firebase/firestore';
 import { useOrderStore } from '../store/useOrderStore';
 import { useNotificationStore } from '../store/useNotificationStore';
 
-// --- LAZY COMPONENTS ---
-const OrderAnalytics = lazy(() => import('../components/orders/OrderAnalytics'));
+const getNumeric = (val: any) => parseInt(String(val).replace(/\D/g, ''), 10) || 0;
 
 // --- ROW COMPONENT TO ISOLATE RE-RENDERS ---
 const OrderRow = memo(({ order, index, isSelected, onStatusChange, onViewDetails, onHover }: any) => (
@@ -75,7 +75,6 @@ const OrderRow = memo(({ order, index, isSelected, onStatusChange, onViewDetails
 // --- Memoized Local Components for Performance Optimization ---
 
 const OrderActionMenu = ({
-    showAnalytics, setShowAnalytics,
     showStats, setShowStats,
     isDeepSearch, setIsDeepSearch,
     handleExportPDF, hasOrders
@@ -104,13 +103,6 @@ const OrderActionMenu = ({
 
             {isOpen && (
                 <div className="absolute right-0 top-full mt-2 w-61 max-w-[calc(100vw-2rem)] bg-surface-dark/95 backdrop-blur-xl border border-border-subtle rounded-2xl shadow-2xl p-2 z-[100] animate-in fade-in zoom-in-95 duration-200 shadow-primary/10">
-                    <button
-                        onClick={() => { setShowAnalytics(!showAnalytics); setIsOpen(false); }}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 cursor-pointer ${showAnalytics ? 'bg-primary text-white font-bold' : 'hover:bg-surface-light text-text-muted hover:text-primary'}`}
-                    >
-                        {showAnalytics ? <List size={18} /> : <ChartPie size={18} />}
-                        <span className="text-[11px] font-black uppercase tracking-wider">{showAnalytics ? 'View Logs' : 'Analytics Center'}</span>
-                    </button>
 
                     <button
                         onClick={() => { handleExportPDF(); setIsOpen(false); }}
@@ -153,6 +145,10 @@ const OrderActionMenu = ({
 };
 
 export default function Orders() {
+    const { plan } = usePlan();
+    const isRestaurant = !plan?.businessType || plan?.businessType.toLowerCase() === 'restaurant';
+    const { settings, features, receiptSettings, branding } = useConfig();
+    const pageOverrides = getPageOverrides(plan?.businessType, features?.scanCentricMode);
     const { addNotification } = useNotificationStore();
     const [isPageMounted, setIsPageMounted] = useState(false);
     const [orders, setOrders] = useState<any[]>([]);
@@ -175,10 +171,11 @@ export default function Orders() {
     const isLocalFirst = useLocalServerStore(state => state.isLocalFirst);
     const isServerOnline = useLocalServerStore(state => state.isServerOnline);
     const localServerIp = useLocalServerStore(state => state.localServerIp);
-    const detectedInterface = useLocalServerStore(state => state.detectedInterface);
     const isMongoLocalEnabled = useLocalServerStore(state => state.isMongoLocalEnabled);
     const isMongoOnline = useLocalServerStore(state => state.isMongoOnline);
     const mongoIp = useLocalServerStore(state => state.mongoIp);
+    const isSqliteLocalEnabled = useLocalServerStore(state => state.isSqliteLocalEnabled);
+    const isSqliteCloudSyncEnabled = useLocalServerStore(state => state.isSqliteCloudSyncEnabled);
 
     // Unified local mode check
     const isLocalMode = (isLocalFirst && isServerOnline && localServerIp) || (isMongoLocalEnabled && isMongoOnline);
@@ -190,10 +187,11 @@ export default function Orders() {
         return 'Last 24 Hours';
     });
     const [selectedPaymentStatus, setSelectedPaymentStatus] = useState('All');
+    const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('All');
     const [selectedDiscountFilter, setSelectedDiscountFilter] = useState('All');
+    const [selectedEditFilter, setSelectedEditFilter] = useState('All');
     const { searchQuery } = useSearch();
     const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
-    const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
     const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
     const [batchSize, setBatchSize] = useState<'30' | '50' | '100' | 'All'>(() => {
         return (localStorage.getItem('orders_batch_size') as '30' | '50' | '100' | 'All') || '50';
@@ -222,10 +220,8 @@ export default function Orders() {
         scrollBottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
     };
 
-    const [printerStatus, setPrinterStatus] = useState(isPrinterActive());
     const [isOnline, setIsOnline] = useState(navigator.onLine);
     const { user, name, role, permissions, categoryAccess, deliveryMethodAccess, canAddDiscount, activeBranchId, canDeleteOrder, websiteOrdersOnly } = useAuth();
-    const { settings, features, receiptSettings, branding } = useConfig();
 
     const handleViewDetails = useCallback((order: any) => setSelectedOrder(order), []);
 
@@ -248,7 +244,7 @@ export default function Orders() {
         deductFromWallet: true // Default to true for safety
     });
 
-    const [soundEnabled, setSoundEnabled] = useState(() => {
+    const [soundEnabled] = useState(() => {
         return localStorage.getItem('orders_sound_enabled') !== 'false'; // Default to true
     });
 
@@ -256,7 +252,6 @@ export default function Orders() {
     const [hasMore, setHasMore] = useState(true);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const { printOrder, lastOrder, activePrintType, isPrinting } = useThermalPrint();
-    const [showAnalytics, setShowAnalytics] = useState(false);
     const [showStats, setShowStats] = useState(() => {
         return localStorage.getItem('orders_show_stats') !== 'false';
     });
@@ -301,7 +296,7 @@ export default function Orders() {
         setLimitCount(20);
         setHasMore(true);
         setSelectedIndex(0);
-    }, [selectedTimeRange, selectedMethod, selectedStatus, selectedPaymentStatus, activeBranchId]);
+    }, [selectedTimeRange, selectedMethod, selectedStatus, selectedPaymentStatus, selectedPaymentMethod, activeBranchId]);
 
     // 🌐 GLOBAL STORE CONNECTION (For Current / 12H / 16H / 24H)
     const isWithinPulseRange = useMemo(() => {
@@ -381,9 +376,9 @@ export default function Orders() {
                     } catch (e) {}
                 }
 
-                // Auto Print KOT
+                // Auto Print KOT (Restaurant Only)
                 const autoPrintKOTEnabled = localStorage.getItem('orders_auto_print_kot') === 'true';
-                if (autoPrintKOTEnabled) {
+                if (autoPrintKOTEnabled && isRestaurant) {
                     // Print the first newest available order
                     printOrder(newlyArrived[0], 'kot');
                 }
@@ -391,14 +386,7 @@ export default function Orders() {
         }
     }, [effectiveOrders, isPageMounted, soundEnabled, printOrder]);
 
-    // --- Dynamic Source Stats for Hybrid View ---
-    const sourceStats = useMemo(() => {
-        return effectiveOrders.reduce((acc, order) => {
-            const src = order._source || 'cloud';
-            acc[src] = (acc[src] || 0) + 1;
-            return acc;
-        }, { local: 0, cloud: 0, both: 0 } as Record<string, number>);
-    }, [effectiveOrders]);
+
 
     useEffect(() => {
         if (isWithinPulseRange || !isPageMounted) return; // Managed by Global Store or Waiting for mount
@@ -508,11 +496,11 @@ export default function Orders() {
 
     const filteredOrders = useMemo(() => {
         // Optimization: Handle sorting-only path correctly with sourceFilter
-        if (!searchQuery && sourceFilter === 'all' && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All' && selectedDiscountFilter === 'All') {
+        if (!searchQuery && sourceFilter === 'all' && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All' && selectedPaymentMethod === 'All' && selectedDiscountFilter === 'All' && selectedEditFilter === 'All') {
             return [...effectiveOrders].sort((a, b) => {
                 if (sortType === 'number') {
-                    const orderA = Number(a.orderNumber) || 0;
-                    const orderB = Number(b.orderNumber) || 0;
+                    const orderA = getNumeric(a.orderNumber);
+                    const orderB = getNumeric(b.orderNumber);
                     if (orderA !== orderB) {
                         return sortDirection === 'asc' ? orderA - orderB : orderB - orderA;
                     }
@@ -554,7 +542,23 @@ export default function Orders() {
 
             const orderPaymentStatus = (order.paymentStatus || 'unpaid').toLowerCase();
             const filterPaymentStatus = selectedPaymentStatus.toLowerCase();
-            const matchesPayment = selectedPaymentStatus === 'All' || orderPaymentStatus === filterPaymentStatus;
+            let matchesPayment = selectedPaymentStatus === 'All' || orderPaymentStatus === filterPaymentStatus;
+
+            if (matchesPayment && selectedPaymentStatus === 'Paid' && selectedPaymentMethod !== 'All') {
+                const method = (order.paymentMethod || 'cash').toLowerCase();
+                const filterMethod = selectedPaymentMethod.toLowerCase();
+                const splits = order.paymentSplits || order.partialAmounts || {};
+                const splitCash = Number(splits.cash) || 0;
+                const splitCard = Number(splits.card) || 0;
+
+                if (filterMethod === 'cash') {
+                    matchesPayment = method === 'cash' || (method === 'split' && splitCash > 0);
+                } else if (filterMethod === 'online') {
+                    matchesPayment = method === 'card' || (method === 'split' && splitCard > 0);
+                } else if (filterMethod === 'split') {
+                    matchesPayment = method === 'split';
+                }
+            }
 
             const dVal = typeof order.discount === 'number' ? order.discount :
                 (typeof order.discount === 'object' ? (Number(order.discount?.calculatedValue) || 0) : Number(order.discount || 0));
@@ -566,7 +570,12 @@ export default function Orders() {
                 (selectedDiscountFilter === 'Applied' && hasDiscount) ||
                 (selectedDiscountFilter === 'No Discount' && !hasDiscount);
 
-            if (!matchesMethod || !matchesStatus || !matchesPayment || !matchesDiscount) {
+            const isEdited = Array.isArray(order.timeline) && order.timeline.some((item: any) => item.action === 'order_updated');
+            const matchesEdit = selectedEditFilter === 'All' ||
+                (selectedEditFilter === 'Edited' && isEdited) ||
+                (selectedEditFilter === 'Not Edited' && !isEdited);
+
+            if (!matchesMethod || !matchesStatus || !matchesPayment || !matchesDiscount || !matchesEdit) {
                 if (order.id !== searchQuery.trim()) return false;
             }
 
@@ -591,10 +600,10 @@ export default function Orders() {
             );
         }).sort((a, b) => {
             if (sortType === 'number') {
-                const orderA = Number(a.orderNumber) || 0;
-                const orderB = Number(b.orderNumber) || 0;
+                const orderA = getNumeric(a.orderNumber);
+                const orderB = getNumeric(b.orderNumber);
 
-                if (orderA && orderB && orderA !== orderB) {
+                if (orderA !== orderB) {
                     return sortDirection === 'asc' ? orderA - orderB : orderB - orderA;
                 }
             }
@@ -610,7 +619,26 @@ export default function Orders() {
             const timeB = extractTime(b);
             return sortDirection === 'asc' ? timeA - timeB : timeB - timeA;
         });
-    }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, selectedDiscountFilter, searchQuery, sortDirection, sortType, sourceFilter]);
+    }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, selectedPaymentMethod, selectedDiscountFilter, selectedEditFilter, searchQuery, sortDirection, sortType, sourceFilter]);
+
+    const filteredTotalAmount = useMemo(() => {
+        return filteredOrders.reduce((sum, order) => {
+            const total = Number(order.total) || 0;
+            if (selectedPaymentStatus === 'Paid') {
+                const method = (order.paymentMethod || 'cash').toLowerCase();
+                const filterMethod = selectedPaymentMethod.toLowerCase();
+                const splits = order.paymentSplits || order.partialAmounts || {};
+
+                if (filterMethod === 'cash' && method === 'split') {
+                    return sum + (Number(splits.cash) || 0);
+                }
+                if (filterMethod === 'online' && method === 'split') {
+                    return sum + (Number(splits.card) || 0);
+                }
+            }
+            return sum + total;
+        }, 0);
+    }, [filteredOrders, selectedPaymentStatus, selectedPaymentMethod]);
 
     // --- RENDER PAGINATION (Virtualization alternative for 400+ orders) ---
     const [renderLimit, setRenderLimit] = useState(() => {
@@ -623,7 +651,7 @@ export default function Orders() {
     useEffect(() => {
         if (batchSize === 'All') setRenderLimit(1000);
         else setRenderLimit(Number(batchSize));
-    }, [selectedMethod, selectedStatus, selectedPaymentStatus, searchQuery, selectedTimeRange, batchSize]);
+    }, [selectedMethod, selectedStatus, selectedPaymentStatus, selectedPaymentMethod, searchQuery, selectedTimeRange, batchSize]);
 
     const handleInitialLoadMore = useCallback(() => {
         if (renderLimit < filteredOrders.length) {
@@ -646,7 +674,7 @@ export default function Orders() {
         },
         'ctrl+k': () => {
             const selected = filteredOrders[selectedIndex];
-            if (selected) printOrder(selected, 'kot');
+            if (selected && isRestaurant) printOrder(selected, 'kot');
         },
         'alt+1': () => setSelectedMethod('All'),
         'alt+2': () => setSelectedMethod('Delivery'),
@@ -665,6 +693,31 @@ export default function Orders() {
     }), [filteredOrders, selectedIndex, printOrder, selectedOrder, confirmAction.isOpen, setSelectedOrder, setSelectedMethod, sortDirection, setSortDirection]);
 
     useKeyboardShortcuts(shortcutActions);
+
+    useBarcodeScanner((barcode) => {
+        const cleanedBarcode = barcode.trim();
+        if (!cleanedBarcode) return;
+
+        const foundOrder = effectiveOrders.find(
+            o => o.id === cleanedBarcode || 
+            String(o.orderNumber).toLowerCase().trim() === cleanedBarcode.toLowerCase()
+        );
+
+        if (foundOrder) {
+            setSelectedOrder(foundOrder);
+            addNotification({
+                title: 'Order Found',
+                message: `Opened order details for #${foundOrder.orderNumber}`,
+                type: 'success'
+            });
+        } else {
+            addNotification({
+                title: 'Order Not Found',
+                message: `No order found with number or ID "${cleanedBarcode}" in this view.`,
+                type: 'info'
+            });
+        }
+    });
 
     // Auto-scroll to selected index with a small delay or rAF to avoid stutter
     useEffect(() => {
@@ -752,7 +805,67 @@ export default function Orders() {
                 if (user?.email) {
                     try {
                         const staffId = user.email.toLowerCase();
-                        if (isLocalMode) {
+                        if (isSqliteLocalEnabled) {
+                            const { sqliteService } = await import('../services/sqliteService');
+                            await sqliteService.initialize();
+
+                            const walletLogId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                            const walletLogData = {
+                                id: walletLogId,
+                                staffId: staffId,
+                                type: 'order_collection',
+                                amount: currentOrder.total || 0,
+                                orderId: orderId,
+                                orderNumber: currentOrder.orderNumber,
+                                timestamp: new Date().toISOString(),
+                                note: `Quick pay collection for order #${currentOrder.orderNumber}`,
+                                performedBy: {
+                                    uid: user?.uid || 'unknown',
+                                    name: name || user?.displayName || user?.email || 'Admin'
+                                }
+                            };
+
+                            const initialSyncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+
+                            await sqliteService.transaction(async (dbInstance) => {
+                                const staffRes = await dbInstance.query('SELECT data FROM admins WHERE id = ?', [staffId]);
+                                const staffRows = staffRes.values || [];
+                                if (staffRows.length > 0) {
+                                    const staffData = JSON.parse(staffRows[0].data);
+                                    staffData.walletBalance = (Number(staffData.walletBalance) || 0) + (currentOrder.total || 0);
+                                    staffData.updatedAt = new Date().toISOString();
+
+                                    await dbInstance.run(
+                                        'UPDATE admins SET data = ?, updatedAt = ? WHERE id = ?',
+                                        [JSON.stringify(staffData), new Date().toISOString(), staffId]
+                                    );
+
+                                    await dbInstance.run(
+                                        'INSERT INTO walletlogs (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                                        [walletLogId, JSON.stringify(walletLogData), new Date().toISOString(), initialSyncStatus]
+                                    );
+                                }
+                            });
+
+                            if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                                try {
+                                    const { doc, updateDoc, setDoc, serverTimestamp } = await import('firebase/firestore');
+                                    await updateDoc(doc(db, 'admins', staffId), {
+                                        walletBalance: increment(currentOrder.total || 0),
+                                        updatedAt: serverTimestamp()
+                                    });
+                                    await setDoc(doc(db, 'wallet_logs', walletLogId), {
+                                        ...walletLogData,
+                                        timestamp: serverTimestamp()
+                                    });
+
+                                    await sqliteService.run('UPDATE admins SET syncStatus = ? WHERE id = ?', ['synced', staffId]);
+                                    await sqliteService.run('UPDATE walletlogs SET syncStatus = ? WHERE id = ?', ['synced', walletLogId]);
+                                } catch (syncErr) {
+                                    console.error('[Orders SQLite QuickPay Sync failed]', syncErr);
+                                }
+                            }
+                        } else if (isLocalMode) {
                             // Update local staff wallet balance
                             await fetch(`http://${effectiveIp}:3001/api/admins/${staffId}`, {
                                 method: 'PATCH',
@@ -799,7 +912,67 @@ export default function Orders() {
                 const isRestore = deductInfo.isRestore;
 
                 try {
-                    if (isLocalMode) {
+                    if (isSqliteLocalEnabled) {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        const walletLogId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                        const walletLogData = {
+                            id: walletLogId,
+                            staffId: targetEmail,
+                            type: isRestore ? 'order_collection' : 'reversal',
+                            amount: isRestore ? amount : -amount,
+                            orderId: orderId,
+                            orderNumber: currentOrder.orderNumber,
+                            timestamp: new Date().toISOString(),
+                            note: isRestore ? `Refund added back for restored order #${currentOrder.orderNumber}` : `Deduction for ${newStatus} order #${currentOrder.orderNumber}`,
+                            performedBy: {
+                                uid: user?.uid || 'unknown',
+                                name: name || user?.displayName || user?.email || 'Admin'
+                            }
+                        };
+
+                        const initialSyncStatus = isSqliteCloudSyncEnabled ? 'pending' : 'synced';
+
+                        await sqliteService.transaction(async (dbInstance) => {
+                            const staffRes = await dbInstance.query('SELECT data FROM admins WHERE id = ?', [targetEmail]);
+                            const staffRows = staffRes.values || [];
+                            if (staffRows.length > 0) {
+                                const staffData = JSON.parse(staffRows[0].data);
+                                staffData.walletBalance = (Number(staffData.walletBalance) || 0) + (isRestore ? amount : -amount);
+                                staffData.updatedAt = new Date().toISOString();
+
+                                await dbInstance.run(
+                                    'UPDATE admins SET data = ?, updatedAt = ? WHERE id = ?',
+                                    [JSON.stringify(staffData), new Date().toISOString(), targetEmail]
+                                );
+
+                                await dbInstance.run(
+                                    'INSERT INTO walletlogs (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                                    [walletLogId, JSON.stringify(walletLogData), new Date().toISOString(), initialSyncStatus]
+                                );
+                            }
+                        });
+
+                        if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                            try {
+                                const { doc, updateDoc, serverTimestamp, setDoc } = await import('firebase/firestore');
+                                await updateDoc(doc(db, 'admins', targetEmail), {
+                                    walletBalance: increment(isRestore ? amount : -amount),
+                                    updatedAt: serverTimestamp()
+                                });
+                                await setDoc(doc(db, 'wallet_logs', walletLogId), {
+                                    ...walletLogData,
+                                    timestamp: serverTimestamp()
+                                });
+
+                                await sqliteService.run('UPDATE admins SET syncStatus = ? WHERE id = ?', ['synced', targetEmail]);
+                                await sqliteService.run('UPDATE walletlogs SET syncStatus = ? WHERE id = ?', ['synced', walletLogId]);
+                            } catch (syncErr) {
+                                console.error('[Orders SQLite Reversal Sync failed]', syncErr);
+                            }
+                        }
+                    } else if (isLocalMode) {
                         // Update local staff wallet balance
                         await fetch(`http://${effectiveIp}:3001/api/admins/${targetEmail}`, {
                             method: 'PATCH',
@@ -864,6 +1037,24 @@ export default function Orders() {
                     });
                 } catch (walletErr: any) {
                     addNotification({ title: 'Error', type: 'error', message: `[Wallet] update failed: ${walletErr.message}` });
+                }
+
+                // Mark order as unpaid after wallet deduction (payment reversed)
+                if (!isRestore) {
+                    updateData.paymentStatus = 'unpaid';
+                    timelineEntries.push({
+                        action: 'payment_status_change',
+                        value: 'unpaid',
+                        at: new Date().toISOString(),
+                        user: {
+                            name: name || 'Admin',
+                            email: user?.email || '',
+                            role: role || 'admin'
+                        },
+                        note: `Payment reversed — Rs. ${amount} deducted from ${targetEmail}'s wallet`
+                    });
+                    // Update optimistic UI
+                    setOrders(prev => prev.map(o => o.id === orderId ? { ...o, paymentStatus: 'unpaid' } : o));
                 }
             }
 
@@ -953,12 +1144,55 @@ export default function Orders() {
                 }
             }
 
-            // --- HYBRID UPDATE LOGIC (Electron + Mongo) ---
+            // --- HYBRID UPDATE LOGIC (Electron + Mongo / SQLite) ---
             const orderSource = currentOrder._source || 'cloud';
             const isActuallyLocal = orderSource === 'local_server' || orderSource === 'mongo_local' || orderSource === 'browser_fallback';
             
-            // Route based on either current mode OR order's origin
-            if (isLocalMode || isActuallyLocal) {
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    const localUpdateData = {
+                        ...updateData,
+                        updatedAt: new Date().toISOString()
+                    };
+
+                    const updatedOrder = {
+                        ...currentOrder,
+                        ...localUpdateData,
+                        timeline: [...(currentOrder.timeline || []), ...timelineEntries]
+                    };
+
+                    // Optimistic update in Zustand store
+                    useOrderStore.getState().updateLocalOrder(orderId, {
+                        ...localUpdateData,
+                        timeline: [...(currentOrder.timeline || []), ...timelineEntries]
+                    });
+
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const fbUpdate = {
+                                ...updateData,
+                                updatedAt: serverTimestamp(),
+                                timeline: arrayUnion(...timelineEntries)
+                            };
+                            await updateDoc(doc(db, 'orders', orderId), fbUpdate);
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Orders SQLite Sync] Firestore upload failed, leaving pending:', fbErr);
+                        }
+                    }
+
+                    await sqliteService.run(
+                        'INSERT INTO orders (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [orderId, JSON.stringify(updatedOrder), new Date().toISOString(), syncStatus]
+                    );
+                } catch (sqliteErr) {
+                    console.error('[Orders SQLite] Local save failed:', sqliteErr);
+                }
+            } else if (isLocalMode || isActuallyLocal) {
                 try {
                     const currentTimeline = currentOrder.timeline || [];
                     const updatedTimeline = [...currentTimeline, ...timelineEntries];
@@ -1032,18 +1266,7 @@ export default function Orders() {
                 addNotification({ title: 'Error', type: 'error', message: `Analytics update failed: ${analyticsErr.message}` });
             }
 
-            // Inventory - Background Execution
-            // Trigger on 'ready' or 'completed' and any item not already processed
-            const hasPendingInventory = currentOrder.items?.some((i: any) => !i.inventoryDeducted);
-            const isDeductionState = newStatus === 'ready' || newStatus === 'completed' || newStatus === 'cooking' || newStatus === 'out_for_delivery';
 
-            if (isDeductionState && hasPendingInventory) {
-                // Ensure we pass the updated items/status to the processor
-                const refreshedOrder = { ...currentOrder, status: newStatus, items: currentOrder.items?.map((item: any) => ({ ...item })) };
-                processOrderInventory(refreshedOrder).catch((invErr: any) => {
-                    addNotification({ title: 'Error', type: 'error', message: `[Inventory] Background deduction failed: ${invErr.message}` });
-                });
-            }
 
             /* 
             // --- TAX COMPLIANCE SYNC (Temporarily Disabled) ---
@@ -1211,8 +1434,8 @@ export default function Orders() {
             <div className="px-1 flex flex-col sm:flex-row sm:items-end justify-between gap-4 sm:gap-4">
                 <div className="flex items-start sm:items-center justify-between sm:justify-start gap-3 w-full sm:w-auto">
                     <div>
-                        <h1 className="text-2xl md:text-3xl font-black text-text-main uppercase tracking-tight">Order Log</h1>
-                        <p className="text-text-muted text-xs md:text-sm">Real-time Transaction Matrix</p>
+                        <h1 className="text-2xl md:text-3xl font-black text-text-main uppercase tracking-tight">{pageOverrides.orders.title}</h1>
+                        <p className="text-text-muted text-xs md:text-sm">{pageOverrides.orders.description}</p>
                     </div>
                     <div className={`mt-1 px-2 py-0.5 rounded-md border text-[8px] font-black uppercase tracking-widest flex items-center gap-1.5 shrink-0 ${isOnline ? 'bg-green-500/10 border-green-500/20 text-green-500' : 'bg-red-500/10 border-red-500/20 text-red-500 animate-pulse'}`}>
                         <div className={`size-1.5 rounded-full ${isOnline ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]'}`}></div>
@@ -1223,21 +1446,8 @@ export default function Orders() {
 
                 {/* Action Buttons */}
                 <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                    {/* Printer Setup Button - Always Visible */}
-                    <button
-                        onClick={() => setIsPrinterModalOpen(true)}
-                        className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-3 py-2 rounded-xl cursor-pointer transition-all border ${printerStatus ? 'bg-green-500/10 border-green-500/20 text-green-500 shadow-[0_0_15px_rgba(34,197,94,0.1)]' : 'bg-primary/10 border-primary/20 text-primary'}`}
-                    >
-                        <Printer className="w-5 h-5 md:w-6 md:h-6" />
-                        <span className="text-[10px] font-black uppercase inline sm:inline">
-                            {printerStatus ? 'Printer Ready' : 'Setup Printer'}
-                        </span>
-                    </button>
-
                     {/* More Actions Dropdown */}
                     <OrderActionMenu
-                        showAnalytics={showAnalytics}
-                        setShowAnalytics={setShowAnalytics}
                         showStats={showStats}
                         setShowStats={setShowStats}
                         isDeepSearch={isDeepSearch}
@@ -1248,55 +1458,7 @@ export default function Orders() {
                 </div>
             </div>
 
-            {/* Hybrid Mode / Local First Indicator */}
-            {isLocalFirst && showStats && (
-                <div className="px-1 animate-in slide-in-from-top-4 duration-500">
-                    <div className="bg-surface/40 backdrop-blur-xl border border-border-subtle rounded-3xl p-4 md:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-[0_8px_32px_rgba(0,0,0,0.12)] border-t-primary/20">
-                        <div className="flex items-center gap-4 sm:gap-5 min-w-0">
-                            <div className={`size-11 sm:size-14 rounded-[18px] sm:rounded-[22px] flex items-center justify-center shadow-2xl transition-all duration-500 transform hover:scale-105 shrink-0 ${isServerOnline ? 'bg-amber-500/20 text-amber-500 shadow-amber-500/20 ring-1 ring-amber-500/30' : 'bg-red-500/20 text-red-500 shadow-red-500/20 ring-1 ring-red-500/30'}`}>
-                                <Server className={`w-5 h-5 sm:w-7 sm:h-7 ${isServerOnline && 'animate-[pulse_2s_infinite]'}`} />
-                            </div>
-                            <div className="flex flex-col gap-1 min-w-0 overflow-hidden">
-                                <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-                                    <h2 className="text-text-main font-black text-lg sm:text-xl tracking-tight uppercase leading-none truncate">Hybrid POS Mode</h2>
-                                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                                        <div className={`px-2 py-0.5 rounded-md text-[7px] sm:text-[8px] font-black uppercase tracking-wider flex items-center gap-1 whitespace-nowrap ${isServerOnline ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' : 'bg-red-500/10 text-red-500 border border-red-500/20'}`}>
-                                            <div className={`size-1 sm:size-1.5 rounded-full ${isServerOnline ? 'bg-amber-500 animate-pulse' : 'bg-red-500'}`}></div>
-                                            Local: {isServerOnline ? 'Online' : 'Off'}
-                                        </div>
-                                        <div className={`px-2 py-0.5 rounded-md text-[7px] sm:text-[8px] font-black uppercase tracking-wider flex items-center gap-1 whitespace-nowrap ${isOnline ? 'bg-blue-500/10 text-blue-500 border border-blue-500/20' : 'bg-slate-500/10 text-slate-500 border border-slate-500/20'}`}>
-                                            <div className={`size-1 sm:size-1.5 rounded-full ${isOnline ? 'bg-blue-500 animate-pulse' : 'bg-slate-500'}`}></div>
-                                            Cloud: {isOnline ? 'Live' : 'Off'}
-                                        </div>
-                                    </div>
-                                </div>
-                                <p className="text-text-muted text-[10px] sm:text-[11px] font-medium tracking-tight opacity-70 flex flex-wrap items-center gap-2 pr-2">
-                                    <span className="shrink-0">Terminal IP:</span> 
-                                    <span className="text-amber-500 font-bold bg-amber-500/5 px-1.5 rounded border border-amber-500/10 truncate max-w-[120px] sm:max-w-none">
-                                        {localServerIp || 'Discovering...'}
-                                    </span>
-                                    {detectedInterface && <span className="text-[8px] sm:text-[9px] opacity-40 italic shrink-0 hidden md:inline ml-auto">({detectedInterface})</span>}
-                                </p>
-                            </div>
-                        </div>
 
-                        <div className="grid grid-cols-3 sm:flex items-center gap-2 sm:gap-3 w-full lg:w-auto shrink-0">
-                            <div className="flex flex-col items-center px-1.5 sm:px-5 py-2 sm:py-3 bg-surface-light/50 border border-border-subtle rounded-[15px] sm:rounded-[20px] backdrop-blur-sm group hover:border-amber-500/30 transition-all">
-                                <span className="text-[6px] sm:text-[9px] text-text-muted font-black uppercase tracking-widest mb-1 opacity-60 text-center">Local</span>
-                                <span className="text-lg sm:text-2xl font-black text-amber-500 leading-none tracking-tighter">{sourceStats.local}</span>
-                            </div>
-                            <div className="flex flex-col items-center px-1.5 sm:px-5 py-2 sm:py-3 bg-surface-light/50 border border-border-subtle rounded-[15px] sm:rounded-[20px] backdrop-blur-sm group hover:border-blue-500/30 transition-all">
-                                <span className="text-[6px] sm:text-[9px] text-text-muted font-black uppercase tracking-widest mb-1 opacity-60 text-center">Cloud</span>
-                                <span className="text-lg sm:text-2xl font-black text-blue-500 leading-none tracking-tighter">{sourceStats.cloud}</span>
-                            </div>
-                            <div className="flex flex-col items-center px-1.5 sm:px-5 py-2 sm:py-3 bg-surface-light/50 border border-border-subtle rounded-[15px] sm:rounded-[20px] backdrop-blur-sm group hover:border-primary/30 transition-all">
-                                <span className="text-[6px] sm:text-[9px] text-text-muted font-black uppercase tracking-widest mb-1 opacity-60 text-center">Synced</span>
-                                <span className="text-lg sm:text-2xl font-black text-primary leading-none tracking-tighter">{sourceStats.both}</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
 
             {/* Stats Header */}
             {showStats ? (
@@ -1317,10 +1479,10 @@ export default function Orders() {
             )}
 
             {/* Main Content Area */}
-            <div className={`lg:bg-surface lg:border lg:border-border-subtle lg:shadow-2xl overflow-hidden flex flex-col no-print relative w-full min-w-0 ${showAnalytics ? 'lg:border-none lg:bg-transparent lg:shadow-none' : ''}`}>
+            <div className="lg:bg-surface lg:border lg:border-border-subtle lg:shadow-2xl overflow-hidden flex flex-col no-print relative w-full min-w-0">
                 <div className="absolute top-0 left-0 w-1 h-full bg-primary opacity-5"></div>
 
-                {!showAnalytics && <OrderFilters
+                <OrderFilters
                     selectedMethod={selectedMethod}
                     onMethodChange={setSelectedMethod}
                     selectedStatus={selectedStatus}
@@ -1333,24 +1495,46 @@ export default function Orders() {
                         else if (val === 'Last 24 Hours') setPulseHours(24);
                     }}
                     selectedPaymentStatus={selectedPaymentStatus}
-                    onPaymentStatusChange={setSelectedPaymentStatus}
+                    onPaymentStatusChange={(val) => {
+                        setSelectedPaymentStatus(val);
+                        if (val !== 'Paid') {
+                            setSelectedPaymentMethod('All');
+                        }
+                    }}
+                    selectedPaymentMethod={selectedPaymentMethod}
+                    onPaymentMethodChange={setSelectedPaymentMethod}
                     selectedDiscountFilter={selectedDiscountFilter}
                     onDiscountFilterChange={setSelectedDiscountFilter}
+                    selectedEditFilter={selectedEditFilter}
+                    onEditFilterChange={setSelectedEditFilter}
                     onScrollToBottom={scrollToBottom}
                     onOpenSettings={() => setIsSettingsModalOpen(true)}
-                />}
+                />
 
-                {showAnalytics ? (
-                    <div className="flex-1 min-w-0 overflow-hidden">
-                        <Suspense fallback={<div className="p-20 text-center uppercase font-black text-[10px] tracking-widest opacity-30">Initializing Intelligence...</div>}>
-                            <OrderAnalytics
-                                orders={effectiveOrders}
-                                onOrderClick={handleViewDetails}
-                            />
-                        </Suspense>
+                {/* Filter Summary / Total Bar */}
+                {filteredOrders.length > 0 && (
+                    <div className="mx-3 lg:mx-8 my-3 p-3.5 bg-primary/5 border border-primary/20 rounded-2xl flex items-center justify-between gap-4 animate-in fade-in slide-in-from-top-2 duration-300">
+                        <div className="flex items-center gap-2">
+                            <div className="size-2 rounded-full bg-primary animate-pulse" />
+                            <span className="text-[9px] font-black uppercase tracking-wider text-text-main">
+                                Filtered Result Matrix
+                            </span>
+                            <span className="px-2 py-0.5 bg-dark/40 text-text-muted rounded-md text-[8px] font-black border border-border-subtle tracking-normal">
+                                {filteredOrders.length} {filteredOrders.length === 1 ? 'Order' : 'Orders'}
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <span className="text-[8px] font-black text-text-muted uppercase tracking-widest">
+                                Total Valuation:
+                            </span>
+                            <span className="text-xs md:text-sm font-black text-primary tracking-tight">
+                                {filteredTotalAmount.toLocaleString()}
+                            </span>
+                        </div>
                     </div>
-                ) : (
-                    <div className="flex flex-col h-full overflow-hidden">
+                )}
+
+                <div className="flex flex-col h-full overflow-hidden">
                         <div ref={scrollTopRef} className="hidden lg:grid grid-cols-12 gap-4 px-8 py-5 bg-surface-lighter border-b border-border-subtle text-[9px] font-black uppercase tracking-[0.2em] text-text-muted">
                             <div className="lg:col-span-1">ID</div>
                             <div className="lg:col-span-3">Entity Profile</div>
@@ -1447,8 +1631,7 @@ export default function Orders() {
                             )}
                         </div>
                     </div>
-                )}
-            </div>
+                </div>
 
             {/* Details Modal */}
             {selectedOrder && (
@@ -1499,7 +1682,7 @@ export default function Orders() {
                 confirmText={`Confirm ${confirmAction.newStatus.charAt(0).toUpperCase() + confirmAction.newStatus.slice(1)}`}
                 variant="danger"
             >
-                {confirmAction.originalPayer && (
+                {confirmAction.originalPayer ? (
                     <div className={`mt-6 rounded-2xl overflow-hidden border ${confirmAction.isRestore ? 'bg-green-500/5 border-green-500/20' : 'bg-orange-500/5 border-orange-500/20'}`}>
                         {/* Header Section */}
                         <div className={`px-4 py-3 flex items-center justify-between border-b ${confirmAction.isRestore ? 'border-green-500/10' : 'border-orange-500/10'}`}>
@@ -1518,12 +1701,12 @@ export default function Orders() {
                             </div>
                             <div className={`text-right ${confirmAction.isRestore ? 'text-green-600' : 'text-orange-500'}`}>
                                 <p className="text-[10px] font-black uppercase tracking-widest mb-1.5 leading-none">Amount</p>
-                                <p className="text-sm font-black leading-none">{confirmAction.isRestore ? '+' : '-'}Rs. {confirmAction.orderTotal?.toFixed(0)}</p>
+                                <p className="text-sm font-black leading-none">{confirmAction.isRestore ? '+' : '-'}Rs. {(confirmAction.orderTotal ?? 0).toFixed(0)}</p>
                             </div>
                         </div>
 
                         {/* Action Section */}
-                        {confirmAction.orderTotal !== undefined && confirmAction.orderTotal > 0 && (
+                        {(confirmAction.orderTotal ?? 0) > 0 && (
                             <label className={`flex items-start gap-3 px-4 py-4 cursor-pointer group transition-colors ${confirmAction.isRestore ? 'hover:bg-green-500/10' : 'hover:bg-orange-500/5'}`}>
                                 <div className="relative flex items-center justify-center mt-0.5">
                                     <input
@@ -1547,44 +1730,26 @@ export default function Orders() {
                                         {confirmAction.isRestore ? 'Refund Staff Wallet' : 'Deduct Staff Wallet'}
                                     </p>
                                     <p className="text-xs text-text-muted font-medium italic">
-                                        {confirmAction.isRestore ? 'Return ' : 'Subtract '} Rs. {confirmAction.orderTotal?.toFixed(0)} {confirmAction.isRestore ? 'to' : 'from'} balance
+                                        {confirmAction.isRestore ? 'Return ' : 'Subtract '} Rs. {(confirmAction.orderTotal ?? 0).toFixed(0)} {confirmAction.isRestore ? 'to' : 'from'} balance
                                     </p>
                                 </div>
                             </label>
                         )}
-                        {!confirmAction.isRestore && confirmAction.onlineAmount !== undefined && confirmAction.onlineAmount > 0 && (
+                        {!confirmAction.isRestore && (confirmAction.onlineAmount ?? 0) > 0 && (
                             <div className="px-4 py-3 bg-blue-500/5 border-t border-blue-500/10 flex items-center gap-3">
                                 <div className="size-8 rounded-lg bg-blue-500/20 text-blue-500 flex items-center justify-center shrink-0">
                                     <HandCoins size={16} />
                                 </div>
                                 <div>
                                     <p className="text-xs font-bold text-text-main mb-0.5">Online Payment Reversal</p>
-                                    <p className="text-[11px] text-text-muted">Rs. {confirmAction.onlineAmount.toFixed(0)} online payment will be auto-reversed in Finance.</p>
+                                    <p className="text-[11px] text-text-muted">Rs. {(confirmAction.onlineAmount ?? 0).toFixed(0)} online payment will be auto-reversed in Finance.</p>
                                 </div>
                             </div>
                         )}
                     </div>
-                )}
+                ) : null}
             </ConfirmationModal>
 
-            <PrinterConnectionModal
-                isOpen={isPrinterModalOpen}
-                onClose={() => {
-                    setIsPrinterModalOpen(false);
-                    setPrinterStatus(isPrinterActive());
-                }}
-                soundEnabled={soundEnabled}
-                onToggleSound={() => {
-                    const newValue = !soundEnabled;
-                    setSoundEnabled(newValue);
-                    localStorage.setItem('orders_sound_enabled', String(newValue));
-                    if (newValue) {
-                        const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-                        audio.play().catch(e => console.log('Audio playback blocked:', e));
-                    }
-                }}
-                title="Orders Matrix"
-            />
             <ConfirmationModal
                 isOpen={feedbackModal.isOpen}
                 onClose={() => setFeedbackModal(prev => ({ ...prev, isOpen: false }))}

@@ -8,6 +8,27 @@ import {
     QRCode,
 } from 'react-thermal-printer';
 
+const groupSubItems = (items: any[]): { item: any; quantity: number; key: string }[] => {
+    const groups: { item: any; quantity: number; key: string }[] = [];
+    if (!items) return groups;
+    items.forEach((item) => {
+        const id = item.id || item.productId;
+        const title = item.title || item.productTitle;
+        const price = item.price || 0;
+        const variant = item.variantId || item.variantLabel || '';
+        const flavor = item.flavorId || item.flavorLabel || '';
+        
+        const groupKey = `${id}-${title}-${price}-${variant}-${flavor}`;
+        const existing = groups.find(g => g.key === groupKey);
+        if (existing) {
+            existing.quantity += 1;
+        } else {
+            groups.push({ item, quantity: 1, key: groupKey });
+        }
+    });
+    return groups;
+};
+
 /**
  * Generates the ESC/POS binary data for a thermal receipt.
  */
@@ -19,6 +40,97 @@ export const generateThermalReceiptData = async (
     branches: any[] = []
 ): Promise<Uint8Array> => {
     const isKOT = type === 'kot';
+
+    const getKOTItems = () => {
+        const editHistory = order.editHistory || [];
+        const currentItems = order.items || [];
+        const kotPrintMode = receiptSettings?.kotPrintMode || 'consolidated';
+
+        const getItemKey = (item: any) => {
+            return `${item.id}-${item.selectedVariant?.id || item.selectedVariant?.label || ''}-${item.selectedFlavor?.id || item.selectedFlavor?.label || ''}`;
+        };
+
+        if (editHistory.length <= 1) {
+            return currentItems.map((item: any) => ({
+                ...item,
+                changeType: 'added' as const,
+                diffQty: item.quantity,
+                displayQty: item.quantity,
+            }));
+        }
+
+        const currentEdit = editHistory[editHistory.length - 1];
+        const prevEdit = editHistory[editHistory.length - 2];
+
+        const currentEditItems = currentEdit?.items || currentItems;
+        const prevEditItems = prevEdit?.items || [];
+
+        const prevItemsMap = new Map<string, any>();
+        prevEditItems.forEach((item: any) => {
+            prevItemsMap.set(getItemKey(item), item);
+        });
+
+        const printedItems: any[] = [];
+        const processedKeys = new Set<string>();
+
+        currentEditItems.forEach((item: any) => {
+            const key = getItemKey(item);
+            processedKeys.add(key);
+
+            const prevItem = prevItemsMap.get(key);
+            if (prevItem) {
+                const diff = item.quantity - prevItem.quantity;
+                if (diff > 0) {
+                    printedItems.push({
+                        ...item,
+                        changeType: 'increased' as const,
+                        diffQty: diff,
+                        displayQty: item.quantity,
+                    });
+                } else if (diff < 0) {
+                    printedItems.push({
+                        ...item,
+                        changeType: 'decreased' as const,
+                        diffQty: diff,
+                        displayQty: item.quantity,
+                    });
+                } else {
+                    printedItems.push({
+                        ...item,
+                        changeType: 'unchanged' as const,
+                        diffQty: 0,
+                        displayQty: item.quantity,
+                    });
+                }
+            } else {
+                printedItems.push({
+                    ...item,
+                    changeType: 'added' as const,
+                    diffQty: item.quantity,
+                    displayQty: item.quantity,
+                });
+            }
+        });
+
+        prevEditItems.forEach((prevItem: any) => {
+            const key = getItemKey(prevItem);
+            if (!processedKeys.has(key)) {
+                printedItems.push({
+                    ...prevItem,
+                    changeType: 'deleted' as const,
+                    diffQty: -prevItem.quantity,
+                    displayQty: 0,
+                });
+            }
+        });
+
+        if (kotPrintMode === 'incremental') {
+            return printedItems.filter(item => item.changeType !== 'unchanged');
+        }
+        return printedItems;
+    };
+
+    const kotItems = isKOT ? getKOTItems() : [];
 
     const branch = (order.branchId && order.branchId !== 'all') 
         ? branches.find((b: any) => b.id === order.branchId)
@@ -56,7 +168,12 @@ export const generateThermalReceiptData = async (
     const showQRCode = getFlag('showQRCode');
     const showCashierName = getFlag('showCashierName');
     const showRiderName = getFlag('showRiderName');
+    const showLedgerBalance = getFlag('showLedgerBalance', false);
     
+    const isLedgerOrder = order.paymentMethod === 'ledger' || 
+                          order.paymentStatus === 'ledger' || 
+                          (order.paymentMethod === 'split' && order.paymentSplits?.ledger > 0);
+
     const footerMessage = typeSettings.footerMessage || receiptSettings?.showFooterMessage || receiptSettings?.footerMessage || receiptSettings?.common?.footerMessage || 'Thank you! Visit again.';
     const printerWidth = 46; // Hardcoded to 80mm (Approx 46-48 characters)
 
@@ -73,6 +190,7 @@ export const generateThermalReceiptData = async (
                             {addressLine && <Text align="center" size={{ width: 1, height: 1 }}>{addressLine}</Text>}
                             {displayPhone && <Text align="center" size={{ width: 1, height: 1 }}>{displayPhone}</Text>}
                             <Br />
+                            <Line />
                         </>
                     )}
 
@@ -91,7 +209,7 @@ export const generateThermalReceiptData = async (
                     {/* 3. Order Metadata */}
                     {showOrderInfo && (
                         <>
-                            <Line />
+                            {(showOrderNumber || !showRestaurantInfo) && <Line />}
                             <Row left="DATE/TIME:" right={`${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`} />
                             <Row left="PAYMENT:" right={order.paymentMethod === 'split' ? 'SPLIT (MIXED)' : (order.paymentMethod || 'Cash').toUpperCase()} />
                             {order.paymentMethod === 'split' && order.paymentSplits && (
@@ -141,9 +259,28 @@ export const generateThermalReceiptData = async (
                                     {item.selectedVariant && (
                                         <Text>  {'>'} {item.selectedVariant.label || item.selectedVariant.name}</Text>
                                     )}
-                                    {item.category === 'deals' && item.items && item.items.map((sub: any, sIdx: number) => (
-                                        <Text key={sIdx}>  - {sub.quantity}x {sub.productTitle}</Text>
-                                    ))}
+                                     {item.category === 'deals' && item.items && item.items
+                                         .filter((sub: any, idx: number) => {
+                                             if (sub.selectionType === 'category' || sub.isFlavorDynamic) return false;
+                                             return !item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === idx);
+                                         })
+                                         .map((sub: any, sIdx: number) => (
+                                             <Text key={sIdx}>  - {sub.quantity}x {sub.productTitle}</Text>
+                                         ))
+                                     }
+                                    {item.category === 'deals' && item.selectedSelections && item.selectedSelections.length > 0 && 
+                                        groupSubItems(item.selectedSelections).map((group: any, sIdx: number) => {
+                                            const variantText = group.item.selectedVariant?.label || group.item.variantLabel;
+                                            const flavorText = group.item.selectedFlavor?.label || group.item.flavorLabel;
+                                            let label = `  - ${group.quantity}x ${group.item.productTitle || group.item.title}`;
+                                            if (variantText) label += ` - ${variantText}`;
+                                            if (flavorText) label += ` / ${flavorText}`;
+                                            return <Text key={`sel-${sIdx}`}>{label}</Text>;
+                                        })
+                                    }
+                                    {(item.notes || item.instructions) && receiptSettings?.showItemNotesOnReceipt !== false && (
+                                        <Text>  * NOTE: {(item.notes || item.instructions).toUpperCase()}</Text>
+                                    )}
                                     <Br />
                                 </div>
                             ))}
@@ -165,12 +302,15 @@ export const generateThermalReceiptData = async (
                                 left={<Text bold size={{ width: 1, height: 1 }}>TOTAL</Text>}
                                 right={<Text bold size={{ width: 1, height: 1 }}>{`${order.total?.toFixed(0)}`}</Text>}
                             />
+                            {showLedgerBalance && isLedgerOrder && order.customerLedgerBalance !== undefined && (
+                                <Row left="REMAINING" right={`${order.customerLedgerBalance.toLocaleString()}`} />
+                            )}
                             <Br />
                         </>
                     )}
 
                     {/* Instructions */}
-                    {(order.deliveryInstructions || order.instructions) && (
+                    {(order.deliveryInstructions || order.instructions) && receiptSettings?.showGeneralNotesOnReceipt !== false && (
                         <>
                             <Text bold>NOTES:</Text>
                             <Text>{order.deliveryInstructions || order.instructions}</Text>
@@ -241,13 +381,14 @@ export const generateThermalReceiptData = async (
                                 </>
                             )}
                             {showOrderNumber && (
-                                <>
-                                    <Text align="center" size={{ width: 2, height: 2 }} bold>
-                                        #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
-                                    </Text>
-                                    <Br />
-                                </>
-                            )}
+                                 <>
+                                     <Text align="center" size={{ width: 2, height: 2 }} bold>
+                                         #{order.orderNumber ? order.orderNumber.toString().padStart(3, '0') : order.id.slice(-6).toUpperCase()}
+                                     </Text>
+                                     <Br />
+                                     <Line />
+                                 </>
+                             )}
                         </>
                     )}
 
@@ -315,50 +456,99 @@ export const generateThermalReceiptData = async (
                     )}
                     <Line />
 
-                    {order.items.map((item: any, idx: number) => (
-                        <div key={idx}>
-                            {isKOT ? (
-                                <Row
-                                    left={<Text bold>{`${item.quantity}  ${item.title.toUpperCase()}`}</Text>}
-                                    right=""
-                                />
-                            ) : (
-                                <Row
-                                    left={`${item.quantity} x ${item.title.toUpperCase()}`}
-                                    right={(item.price * item.quantity).toFixed(0)}
-                                />
-                            )}
+                    {(isKOT ? kotItems : order.items).map((item: any, idx: number) => {
+                        const isAdded = item.changeType === 'added';
+                        const isDeleted = item.changeType === 'deleted';
+                        const isIncreased = item.changeType === 'increased';
+                        const isDecreased = item.changeType === 'decreased';
+                        
+                        const kotPrintMode = receiptSettings?.kotPrintMode || 'consolidated';
 
-                            {/* Variant Details */}
-                            {item.selectedVariant && (
-                                <Text>  - {item.selectedVariant.label || item.selectedVariant.name}</Text>
-                            )}
-                            {item.selectedFlavor && (
-                                <Text>  - {item.selectedFlavor.label || item.selectedFlavor.name}</Text>
-                            )}
+                        let qtyStr = '';
+                        if (isKOT) {
+                            if (kotPrintMode === 'incremental') {
+                                if (isAdded) qtyStr = `+${item.diffQty}`;
+                                else if (isIncreased) qtyStr = `+${item.diffQty}`;
+                                else if (isDecreased) qtyStr = `${item.diffQty}`;
+                                else if (isDeleted) qtyStr = `${item.diffQty}`;
+                            } else {
+                                qtyStr = `${item.displayQty}`;
+                            }
+                        } else {
+                            qtyStr = `${item.quantity}`;
+                        }
 
-                            {/* Deal Contents Breakdown */}
-                            {item.category === 'deals' && item.items && (
-                                <div className="pl-4">
-                                    {item.items.map((sub: any, sIdx: number) => (
-                                        <Text key={sIdx}>  + {sub.quantity}x {sub.productTitle}</Text>
-                                    ))}
-                                </div>
-                            )}
+                        let titleSuffix = '';
+                        if (isKOT && order.editHistory && order.editHistory.length > 1) {
+                            if (isAdded) titleSuffix = ' (ADDED)';
+                            else if (isDeleted) titleSuffix = ' (DELETED)';
+                            else if (isIncreased) titleSuffix = ` (+${item.diffQty})`;
+                            else if (isDecreased) titleSuffix = ` (${item.diffQty})`;
+                        }
 
-                            {/* Cooking/Special Notes */}
-                            {item.notes && (
-                                <Text bold> NOTE: {item.notes.toUpperCase()} </Text>
-                            )}
+                        const displayTitle = `${item.title.toUpperCase()}${titleSuffix}`;
 
-                            {!isKOT && <Br />}
-                        </div>
-                    ))}
+                        return (
+                            <div key={idx}>
+                                {isKOT ? (
+                                    <Row
+                                        left={<Text bold>{`${qtyStr}  ${displayTitle}`}</Text>}
+                                        right=""
+                                    />
+                                ) : (
+                                    <Row
+                                        left={`${qtyStr} x ${displayTitle}`}
+                                        right={(item.price * item.quantity).toFixed(0)}
+                                    />
+                                )}
+
+                                {/* Variant Details */}
+                                {item.selectedVariant && (
+                                    <Text>  - {item.selectedVariant.label || item.selectedVariant.name}</Text>
+                                )}
+                                {item.selectedFlavor && (
+                                    <Text>  - {item.selectedFlavor.label || item.selectedFlavor.name}</Text>
+                                )}
+
+                                {/* Deal Contents Breakdown */}
+                                {item.category === 'deals' && (
+                                    <div className="pl-4">
+                                        {item.items && item.items
+                                            .filter((sub: any, idx: number) => {
+                                                if (sub.selectionType === 'category' || sub.isFlavorDynamic) return false;
+                                                return !item.selectedSelections?.some((sel: any) => sel && sel.itemIndex === idx);
+                                            })
+                                            .map((sub: any, sIdx: number) => (
+                                                <Text key={sIdx}>  + {sub.quantity}x {sub.productTitle}</Text>
+                                            ))
+                                        }
+                                        {item.selectedSelections && item.selectedSelections.length > 0 && 
+                                            groupSubItems(item.selectedSelections).map((group: any, sIdx: number) => {
+                                                const variantText = group.item.selectedVariant?.label || group.item.variantLabel;
+                                                const flavorText = group.item.selectedFlavor?.label || group.item.flavorLabel;
+                                                let label = `  + ${group.quantity}x ${group.item.productTitle || group.item.title}`;
+                                                if (variantText) label += ` - ${variantText}`;
+                                                if (flavorText) label += ` / ${flavorText}`;
+                                                return <Text key={`sel-${sIdx}`}>{label}</Text>;
+                                            })
+                                        }
+                                    </div>
+                                )}
+
+                                {/* Cooking/Special Notes */}
+                                {(item.notes || item.instructions) && (isKOT ? receiptSettings?.showItemNotesOnKOT !== false : receiptSettings?.showItemNotesOnReceipt !== false) && (
+                                    <Text bold> NOTE: {(item.notes || item.instructions).toUpperCase()} </Text>
+                                )}
+
+                                {!isKOT && <Br />}
+                            </div>
+                        );
+                    })}
 
                     <Line />
 
                     {/* Kitchen Instructions */}
-                    {(order.kitchenInstructions || order.instructions) && (
+                    {(order.kitchenInstructions || order.instructions) && receiptSettings?.showGeneralNotesOnKOT !== false && (
                         <>
                             <Text bold> MSG: {String(order.kitchenInstructions || order.instructions).toUpperCase()} </Text>
                             <Line />
@@ -377,6 +567,9 @@ export const generateThermalReceiptData = async (
                                 left={<Text bold>TOTAL</Text>}
                                 right={<Text bold>{`${order.total?.toFixed(0)}`}</Text>}
                             />
+                            {showLedgerBalance && isLedgerOrder && order.customerLedgerBalance !== undefined && (
+                                <Row left="REMAINING" right={`${order.customerLedgerBalance.toLocaleString()}`} />
+                            )}
                             <Line />
                             {showFooter ? <Text align="center">{footerMessage}</Text> : null}
                             <Br />

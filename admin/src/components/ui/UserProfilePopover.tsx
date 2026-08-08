@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { User, Shield, Calendar, Mail, Loader2, Store } from 'lucide-react';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 interface UserProfilePopoverProps {
     userId?: string;
@@ -84,6 +85,60 @@ export default function UserProfilePopover({ userId, fallbackName, children }: U
     const fetchUserData = async (uid: string) => {
         setIsLoading(true);
         try {
+            // Check local server store state
+            const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore.getState();
+            const isAnyLocalMode = isLocalFirst || isMongoLocalEnabled;
+            const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
+            const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
+
+            if (isAnyLocalMode && isAnyOnline) {
+                try {
+                    // Try fetch by ID/email first
+                    const res = await fetch(`http://${activeIp}:3001/api/admins/${uid}`);
+                    if (res.ok) {
+                        const json = await res.json();
+                        if (json.success && json.data) {
+                            setUserData(json.data);
+                            setIsLoading(false);
+                            return;
+                        }
+                    }
+                } catch (err) {
+                    console.error("Local user lookup by ID failed:", err);
+                }
+
+                // If not found by exact ID, fallback search by name in all admins
+                if (fallbackName) {
+                    try {
+                        const res = await fetch(`http://${activeIp}:3001/api/admins`);
+                        if (res.ok) {
+                            const json = await res.json();
+                            if (json.success && Array.isArray(json.data)) {
+                                const foundUser = json.data.find((admin: any) => 
+                                    admin.displayName === fallbackName || 
+                                    admin.name === fallbackName ||
+                                    admin.email === fallbackName ||
+                                    admin.email?.split('@')[0] === fallbackName
+                                );
+                                if (foundUser) {
+                                    setUserData(foundUser);
+                                    setIsLoading(false);
+                                    return;
+                                }
+                            }
+                        }
+                    } catch (err) {
+                        console.error("Local user fallback lookup failed:", err);
+                    }
+                }
+                
+                // If not found locally but in local first mode, fallback to basic info
+                setUserData({ notFound: true, name: fallbackName || 'Unknown User' });
+                setIsLoading(false);
+                return;
+            }
+
+            // --- Cloud Fallback ---
             // 1. First try by exact document ID (uid might match if they used email)
             const userDoc = await getDoc(doc(db, 'admins', uid));
             if (userDoc.exists()) {
@@ -96,7 +151,6 @@ export default function UserProfilePopover({ userId, fallbackName, children }: U
             // We can search by displayName if we have a fallbackName
             if (fallbackName) {
                 // We'll fetch all admins to find a match (the collection is very small)
-                // This is safer than multiple explicit queries if we aren't sure if it's 'name' or 'displayName'
                 const { collection, getDocs } = await import('firebase/firestore');
                 const adminSnap = await getDocs(collection(db, 'admins'));
                 

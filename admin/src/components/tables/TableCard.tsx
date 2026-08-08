@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 
 import type { Table } from './types';
-import { Eye, EyeOff, Edit2, Trash2, Loader2, Download, Ticket, Check, Copy, FileSignature, Globe, Store } from 'lucide-react';
+import { Eye, EyeOff, Edit2, Trash2, Loader2, Download, Ticket, Check, Copy, FileSignature, Globe, Store, Server } from 'lucide-react';
 import { useMenuStore } from '../../store/useMenuStore';
 
 interface TableCardProps {
@@ -55,7 +55,20 @@ export default function TableCard({
                                 {branchName}
                             </span>
                         </div>
-                        <span className="text-[8px] font-bold text-text-muted uppercase tracking-tight">{table.capacity} Guests Max</span>
+                        <div className="flex items-center gap-1.5">
+                            <span className="text-[8px] font-bold text-text-muted uppercase tracking-tight">{table.capacity} Guests Max</span>
+                            {(() => {
+                                const isSynced = (table as any).isSynced !== false && (table as any).sync !== false && (table as any).synced !== false;
+                                return (
+                                    <span
+                                        title={isSynced ? 'Synced' : 'Sync Pending'}
+                                        className={isSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}
+                                    >
+                                        <Server size={10} />
+                                    </span>
+                                );
+                            })()}
+                        </div>
                     </div>
                 </div>
 
@@ -119,8 +132,8 @@ export default function TableCard({
                         </button>
                     </div>
                 </div>
-                <div className="bg-surface border border-border-subtle rounded-lg p-2 overflow-hidden group/url max-h-8 shadow-sm">
-                    <p className="text-[7px] font-mono text-text-muted truncate mb-0 group-hover/url:whitespace-normal group-hover/url:max-h-full transition-all">
+                <div className="bg-surface border border-border-subtle rounded-lg p-2 overflow-hidden shadow-sm">
+                    <p className="text-[7px] font-mono text-text-muted truncate mb-0">
                         {table.qrUrl}
                     </p>
                 </div>

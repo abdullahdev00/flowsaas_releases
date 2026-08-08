@@ -59,10 +59,25 @@ export default function Hero() {
                         (settings?.restaurantName?.length || 0) > 15 ? 'text-5xl md:text-6xl lg:text-7xl' :
                             'text-5xl md:text-7xl lg:text-8xl'
                         }`}>
-                        <span className="mr-3">{settings?.restaurantName.split(' ')[0] || 'Modern'}</span>
-                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-primary-light to-primary">
-                            {settings?.restaurantName.split(' ').slice(1).join(' ') || 'Dining'}
-                        </span>
+                        {(() => {
+                            const name = settings?.restaurantName?.trim() || 'Modern Dining';
+                            const words = name.split(' ');
+                            if (words.length > 1) {
+                                return (
+                                    <>
+                                        <span className="mr-3">{words[0]}</span>
+                                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-primary-light to-primary">
+                                            {words.slice(1).join(' ')}
+                                        </span>
+                                    </>
+                                );
+                            }
+                            return (
+                                <span className="text-white">
+                                    {name}
+                                </span>
+                            );
+                        })()}
                     </h1>
                     <p className="text-gray-300 text-lg md:text-xl font-light max-w-2xl leading-relaxed drop-shadow-md">
                         {RESTAURANT_CONFIG.hero.subtitle}
@@ -76,7 +91,6 @@ export default function Hero() {
                         </Link>
                     </div>
                 </div>
-                <div className="absolute bottom-0 left-0 w-full h-32 bg-gradient-to-t from-dark via-dark/10 to-transparent"></div>
             </div>
         </div>
     );

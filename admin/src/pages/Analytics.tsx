@@ -9,16 +9,76 @@ import {
     LineChart as LucideLineChart, Activity, TrendingUp,
     TrendingDown, Package, ArrowRight, ChevronUp, Package2, BarChart3,
     BookOpen, CreditCard, DollarSign, Tag, Ticket, HelpCircle, Boxes,
-    PieChart
+    PieChart, Printer
 } from 'lucide-react';
 import RevenueLineChart from '../components/analytics/RevenueLineChart';
 import { useConfig } from '../context/ConfigContext';
 import { useLocalServerStore } from '../store/useLocalServerStore';
+import { useThermalPrint } from '../hooks/useThermalPrint';
+import SalesSummaryReceipt from '../components/analytics/SalesSummaryReceipt';
+import PrintSummaryModal, { type PrintConfig } from '../components/analytics/PrintSummaryModal';
+
 
 
 export default function Analytics() {
+    const { printSalesSummary, isPrintingSummary, lastSummary } = useThermalPrint();
     const [orders, setOrders] = useState<any[]>([]);
-    const [snapshots, setSnapshots] = useState<any[]>([]); 
+    const [snapshots, setSnapshots] = useState<any[]>([]);
+    const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+    const [printConfig, setPrintConfig] = useState<PrintConfig>(() => {
+        try {
+            const saved = localStorage.getItem('sales_summary_print_config');
+            return saved ? JSON.parse(saved) : {
+                showBranding: true,
+                showFinancialStats: true,
+                showPaymentsBreakdown: true,
+                showOrderTypeBreakdown: true,
+                showCategoryRevenue: true,
+                showTopItems: true,
+            };
+        } catch {
+            return {
+                showBranding: true,
+                showFinancialStats: true,
+                showPaymentsBreakdown: true,
+                showOrderTypeBreakdown: true,
+                showCategoryRevenue: true,
+                showTopItems: true,
+            };
+        }
+    });
+
+    useEffect(() => {
+        try {
+            localStorage.setItem('sales_summary_print_config', JSON.stringify(printConfig));
+        } catch (e) {
+            console.error('Failed to save print config to localStorage', e);
+        }
+    }, [printConfig]);
+
+    const handlePrint = (config: PrintConfig) => {
+        setPrintConfig(config);
+        setIsPrintModalOpen(false);
+        const allItems = [...itemsSummary.regular, ...itemsSummary.bundles].sort((a, b) => b.sold - a.sold);
+        const summaryPayload = {
+            businessDate: branchBusinessDate || settings?.businessDate || new Date().toISOString().split('T')[0],
+            timeRange: selectedTimeRange,
+            revenue: stats.revenue,
+            profit: stats.profit,
+            discounts: stats.discounts,
+            orders: stats.orders,
+            avgValue: stats.avgValue,
+            paid: chartTotals.paid.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
+            unpaid: chartTotals.unpaid.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
+            paymentBreakdown: stats.paymentBreakdown,
+            deliveryBreakdown: stats.deliveryBreakdown,
+            categoryStats: categoryStats,
+            items: allItems,
+            config
+        };
+        printSalesSummary(summaryPayload);
+    };
+
     const [developers, setDevelopers] = useState<Set<string>>(new Set()); // UIDs to exclude from analysis
     const [loading, setLoading] = useState(true);
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
@@ -53,7 +113,7 @@ export default function Analytics() {
         return () => unsyncMenu('analytics-page');
     }, [syncMenu, unsyncMenu, activeBranchId]);
 
-    const { isMongoLocalEnabled, mongoIp, localServerIp, isMongoOnline } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, localServerIp, isMongoOnline, isSqliteLocalEnabled } = useLocalServerStore();
 
     // Smart IP resolution for Mongo mode
     const getTargetIp = () => {
@@ -70,29 +130,16 @@ export default function Analytics() {
 
     const effectiveOrders = useMemo(() => {
         const base = isWithinPulseRange ? storeOrders : orders;
-        
+
         // System-wide filter: Exclude orders placed/prepared by developers
-        return base.filter(o => 
-            !developers.has(o.createdBy || '') && 
+        return base.filter(o =>
+            !developers.has(o.createdBy || '') &&
             !developers.has(o.preparedBy || '') &&
             !developers.has(o.staffId || '')
         );
     }, [isWithinPulseRange, storeOrders, orders, developers]);
 
-    // 🚀 Bidirectional Sync: Keep UI in sync with Global Pulse
-    useEffect(() => {
-        if (isWithinPulseRange) {
-            let h = 0;
-            if (selectedTimeRange === 'Business Date') h = -1;
-            else if (selectedTimeRange === 'Current Session') h = 0;
-            else h = parseInt(selectedTimeRange.replace('Last ', '').replace(' Hours', ''));
-
-            if (pulseHours !== h) {
-                setPulseHours(h);
-            }
-        }
-    }, [selectedTimeRange, isWithinPulseRange]);
-
+    // Sync local selectedTimeRange with global pulseHours when pulseHours changes
     useEffect(() => {
         const h = parseInt(String(pulseHours));
         let expectedRange = '';
@@ -100,10 +147,11 @@ export default function Analytics() {
         else if (h === 0) expectedRange = 'Current Session';
         else expectedRange = `Last ${h} Hours`;
 
-        if (isWithinPulseRange && selectedTimeRange !== expectedRange) {
+        const isCurrentPulseRange = ['Business Date', 'Current Session', 'Last 24 Hours'].includes(selectedTimeRange);
+        if (isCurrentPulseRange && selectedTimeRange !== expectedRange) {
             setSelectedTimeRange(expectedRange);
         }
-    }, [pulseHours]);
+    }, [pulseHours, selectedTimeRange]);
 
     const syncConfig = useMemo(() => ({
         user,
@@ -112,7 +160,7 @@ export default function Analytics() {
         categoryAccess: categoryAccess || [],
         deliveryMethodAccess: deliveryMethodAccess || [],
         activeBranchId
-    }), [user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId]);
+    }), [user, role, JSON.stringify(permissions || []), JSON.stringify(categoryAccess || []), JSON.stringify(deliveryMethodAccess || []), activeBranchId]);
 
     // 🚀 Fetch branch-specific business date
     useEffect(() => {
@@ -136,10 +184,10 @@ export default function Analytics() {
             const devIds = snap.docs
                 .filter(doc => {
                     const data = doc.data();
-                    return data.isDeveloper === true || 
-                           String(data.isDeveloper).toLowerCase() === 'true' || 
-                           data.isdeveloper === true || 
-                           String(data.isdeveloper).toLowerCase() === 'true';
+                    return data.isDeveloper === true ||
+                        String(data.isDeveloper).toLowerCase() === 'true' ||
+                        data.isdeveloper === true ||
+                        String(data.isdeveloper).toLowerCase() === 'true';
                 })
                 .map(doc => doc.id);
             setDevelopers(new Set(devIds));
@@ -163,19 +211,92 @@ export default function Analytics() {
         const startOfToday = new Date(now);
         startOfToday.setHours(0, 0, 0, 0);
 
+        // Define range dates
+        let startDate = new Date();
+        let endDate = new Date(now);
+        endDate.setHours(23, 59, 59, 999);
+
+        if (selectedTimeRange === 'Yesterday') {
+            startDate.setDate(startDate.getDate() - 1);
+            startDate.setHours(0, 0, 0, 0);
+            endDate.setDate(endDate.getDate() - 1);
+            endDate.setHours(23, 59, 59, 999);
+        } else if (selectedTimeRange === 'Last 7 Days') {
+            startDate.setDate(startDate.getDate() - 7);
+            startDate.setHours(0, 0, 0, 0);
+        } else if (selectedTimeRange === 'Last 30 Days') {
+            startDate.setDate(startDate.getDate() - 30);
+            startDate.setHours(0, 0, 0, 0);
+        } else if (selectedTimeRange === 'This Year') {
+            startDate = new Date(now.getFullYear(), 0, 1);
+        } else if (selectedTimeRange === 'All Time') {
+            startDate = new Date(2020, 0, 1); // Older date
+        } else if (selectedTimeRange === 'Custom Range') {
+            startDate = new Date(appliedCustomRange.start);
+            startDate.setHours(0, 0, 0, 0);
+            endDate = new Date(appliedCustomRange.end);
+            endDate.setHours(23, 59, 59, 999);
+        } else if (selectedTimeRange === 'Single Date') {
+            startDate = new Date(appliedCustomRange.start);
+            startDate.setHours(0, 0, 0, 0);
+            endDate = new Date(appliedCustomRange.start);
+            endDate.setHours(23, 59, 59, 999);
+        }
+
+        const dateToId = (d: Date) => {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        };
+
+        const todayId = dateToId(now);
+        const startId = dateToId(startDate);
+        const endId = dateToId(endDate);
+
         // Fetch Raw Orders ONLY if NOT using store pulse range
         let unsubscribeOrders = () => { };
-        if (!isWithinPulseRange && selectedTimeRange !== 'Single Date') {
-            const startOfToday = new Date(now);
-            startOfToday.setHours(0, 0, 0, 0);
+        if (!isWithinPulseRange) {
+            if (isSqliteLocalEnabled) {
+                const fetchSqliteOrders = async () => {
+                    try {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+                        
+                        const rows = await sqliteService.query('SELECT data FROM orders');
+                        const rawOrders = rows.map((r: any) => {
+                            const o = JSON.parse(r.data);
+                            return {
+                                ...o,
+                                id: o.id || r.id,
+                                createdAt: o.createdAt ? Timestamp.fromMillis(new Date(o.createdAt).getTime()) : null,
+                                _source: 'sqlite_local'
+                            };
+                        });
 
-            if (isMongoLocalEnabled && isMongoOnline) {
+                        const startMs = startDate.getTime();
+                        const endMs = endDate.getTime();
+                        
+                        const filtered = rawOrders.filter((o: any) => {
+                            if (activeBranchId && activeBranchId !== 'all') {
+                                if (o.branchId !== activeBranchId) return false;
+                            }
+                            const t = o.createdAt ? o.createdAt.toMillis() : 0;
+                            return t >= startMs && t <= endMs;
+                        });
+
+                        setOrders(filtered);
+                        setLoading(false);
+                    } catch (err) {
+                        console.error("SQLite orders query failed in Analytics:", err);
+                    }
+                };
+                fetchSqliteOrders();
+                const ordersInterval = setInterval(fetchSqliteOrders, 5000);
+                unsubscribeOrders = () => clearInterval(ordersInterval);
+            } else if (isMongoLocalEnabled && isMongoOnline) {
                 const fetchLocalOrders = async () => {
                     try {
                         const ip = getTargetIp();
-                        // For Today's orders in Mongo, we use businessDate or since today ISO
-                        const since = startOfToday.toISOString();
-                        const url = `http://${ip}:3001/api/orders?branchId=${activeBranchId || 'all'}&since=${since}&limit=500`;
+                        const since = startDate.toISOString();
+                        const url = `http://${ip}:3001/api/orders?branchId=${activeBranchId || 'all'}&since=${since}&limit=1000`;
                         const res = await fetch(url);
                         if (res.ok) {
                             const result = await res.json();
@@ -193,22 +314,21 @@ export default function Analytics() {
                     }
                 };
                 fetchLocalOrders();
-                // Polling for local orders if needed, but here a single fetch might suffice for historical view
             } else {
                 const qConstraints = [
-                    where('createdAt', '>=', Timestamp.fromDate(startOfToday)),
+                    where('createdAt', '>=', Timestamp.fromDate(startDate)),
                     orderBy('createdAt', 'desc')
                 ];
                 if (activeBranchId && activeBranchId !== 'all') {
                     qConstraints.push(where('branchId', '==', activeBranchId));
                 }
 
-                const qToday = query(
+                const qRange = query(
                     collection(db, 'orders'),
                     ...qConstraints
                 );
 
-                unsubscribeOrders = onSnapshot(qToday, (snapshot) => {
+                unsubscribeOrders = onSnapshot(qRange, (snapshot) => {
                     setOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
                     setLoading(false);
                 });
@@ -216,75 +336,98 @@ export default function Analytics() {
         }
 
         // Fetch Snapshots for Historical Data
-        let startDate = new Date();
-        let endDate = new Date(now);
-        endDate.setHours(23, 59, 59, 999);
+        let unsubscribeSnapshots = () => { };
 
-        if (selectedTimeRange === 'Yesterday') {
-            startDate.setDate(startDate.getDate() - 1);
-            startDate.setHours(0, 0, 0, 0);
-            endDate.setDate(endDate.getDate() - 1);
-            endDate.setHours(23, 59, 59, 999);
-        } else if (selectedTimeRange === 'Last 7 Days') {
-            startDate.setDate(startDate.getDate() - 7);
-        } else if (selectedTimeRange === 'Last 30 Days') {
-            startDate.setDate(startDate.getDate() - 30);
-        } else if (selectedTimeRange === 'This Year') {
-            startDate = new Date(now.getFullYear(), 0, 1);
-        } else if (selectedTimeRange === 'All Time') {
-            startDate = new Date(2020, 0, 1); // Older date
-        } else if (selectedTimeRange === 'Custom Range') {
-            startDate = new Date(appliedCustomRange.start);
-            startDate.setHours(0, 0, 0, 0);
-            endDate = new Date(appliedCustomRange.end);
-            endDate.setHours(23, 59, 59, 999);
-        } else if (selectedTimeRange === 'Single Date') {
-            startDate = new Date(appliedCustomRange.start);
-            startDate.setHours(0, 0, 0, 0);
-            endDate = new Date(appliedCustomRange.start);
-            endDate.setHours(23, 59, 59, 999);
+        if (isSqliteLocalEnabled) {
+            const fetchSqliteSnapshots = async () => {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    
+                    const rows = await sqliteService.query('SELECT data FROM analyticsvaults');
+                    const rawSnaps = rows.map((r: any) => JSON.parse(r.data));
+                    
+                    const filtered = rawSnaps.filter((s: any) => {
+                        const date = s.metadata?.date || '';
+                        const isMatch = date >= startId && date <= endId;
+                        if (!isMatch) return false;
+                        
+                        if (selectedTimeRange !== 'Single Date' && date === todayId) return false;
+                        
+                        if (activeBranchId && activeBranchId !== 'all') {
+                            if (s.branchId !== activeBranchId) return false;
+                        }
+                        
+                        return true;
+                    });
+                    
+                    filtered.sort((a: any, b: any) => {
+                        const dateA = a.metadata?.date || '';
+                        const dateB = b.metadata?.date || '';
+                        return dateB.localeCompare(dateA);
+                    });
+                    
+                    setSnapshots(filtered);
+                    setLoading(false);
+                } catch (err) {
+                    console.error("SQLite snapshots fetch failed in Analytics:", err);
+                }
+            };
+            fetchSqliteSnapshots();
+            const snapInterval = setInterval(fetchSqliteSnapshots, 5000);
+            unsubscribeSnapshots = () => clearInterval(snapInterval);
+        } else if (isMongoLocalEnabled && isMongoOnline) {
+            const fetchLocalSnapshots = async () => {
+                try {
+                    const ip = getTargetIp();
+                    const branchParam = activeBranchId && activeBranchId !== 'all' ? `&branchId=${activeBranchId}` : '';
+                    const excludeParam = selectedTimeRange !== 'Single Date' ? `&excludeDate=${todayId}` : '';
+                    const url = `http://${ip}:3001/api/analytics_vault?startDate=${startId}&endDate=${endId}${branchParam}${excludeParam}`;
+                    
+                    const res = await fetch(url);
+                    if (res.ok) {
+                        const result = await res.json();
+                        setSnapshots(result.data || []);
+                        setLoading(false);
+                    }
+                } catch (e) {
+                    console.error("Local snapshots fetch failed in Analytics:", e);
+                }
+            };
+            fetchLocalSnapshots();
+            const snapInterval = setInterval(fetchLocalSnapshots, 10000);
+            unsubscribeSnapshots = () => clearInterval(snapInterval);
+        } else {
+            const snapConstraints = [
+                where('metadata.date', '>=', startId),
+                where('metadata.date', '<=', endId + '\uf8ff'),
+                orderBy('metadata.date', 'desc')
+            ];
+
+            if (selectedTimeRange !== 'Single Date') {
+                snapConstraints.push(where('metadata.date', '!=', todayId));
+            }
+
+            if (activeBranchId && activeBranchId !== 'all') {
+                snapConstraints.push(where('branchId', '==', activeBranchId));
+            }
+
+            const qSnapshots = query(
+                collection(db, 'analytics_vault'),
+                ...snapConstraints
+            );
+
+            unsubscribeSnapshots = onSnapshot(qSnapshots, (snapshot) => {
+                setSnapshots(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+                setLoading(false);
+            });
         }
-
-        // Format dates for snapshot IDs (YYYY-MM-DD)
-        const dateToId = (d: Date) => {
-            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        };
-
-        const todayId = dateToId(now);
-        const startId = dateToId(startDate);
-        const endId = dateToId(endDate);
-
-        // Define query - For 'Single Date', we allow Today's snapshot. 
-        // For other ranges, we exclude Today to avoid double-counting with live effectiveOrders.
-        const snapConstraints = [
-            where('metadata.date', '>=', startId),
-            where('metadata.date', '<=', endId + '\uf8ff'),
-            orderBy('metadata.date', 'desc')
-        ];
-
-        if (selectedTimeRange !== 'Single Date') {
-            snapConstraints.push(where('metadata.date', '!=', todayId));
-        }
-
-        if (activeBranchId && activeBranchId !== 'all') {
-            snapConstraints.push(where('branchId', '==', activeBranchId));
-        }
-
-        const qSnapshots = query(
-            collection(db, 'analytics_vault'),
-            ...snapConstraints
-        );
-
-        const unsubscribeSnapshots = onSnapshot(qSnapshots, (snapshot) => {
-            setSnapshots(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-            setLoading(false);
-        });
 
         return () => {
             unsubscribeOrders();
             unsubscribeSnapshots();
         };
-    }, [selectedTimeRange, isWithinPulseRange, appliedCustomRange, activeBranchId, isMongoLocalEnabled, isMongoOnline]);
+    }, [selectedTimeRange, isWithinPulseRange, appliedCustomRange, activeBranchId, isMongoLocalEnabled, isMongoOnline, isSqliteLocalEnabled]);
 
 
     const deliveryPartnerStats = useMemo(() => {
@@ -300,7 +443,7 @@ export default function Analytics() {
 
             const name = o.deliveryPartnerName || 'Direct';
             if (!partners[name]) partners[name] = { count: 0, revenue: 0, profit: 0 };
-            
+
             const total = o.total || 0;
             const orderCost = o.items?.reduce((iSum: number, item: any) => {
                 const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
@@ -501,7 +644,7 @@ export default function Analytics() {
             if (!isAccounted) return;
             const processItem = (item: any, parentQty: number = 1, isRecursive: boolean = false, parentKey?: string) => {
                 const qty = (item.quantity || 1) * parentQty;
-                
+
                 const itemRevenue = isRecursive ? (item.price || 0) * qty : (item.price || 0) * (item.quantity || 1);
                 const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
                 const itemCost = isRecursive ? cp * qty : cp * (item.quantity || 1);
@@ -609,7 +752,7 @@ export default function Analytics() {
             const processForCategory = (item: any, parentQty: number = 1, isRecursive: boolean = false) => {
                 const cat = item.category || 'General';
                 const qty = item.quantity || 1;
-                
+
                 // Financials at top level, or at sub-item if price exists
                 const rev = isRecursive ? (item.price || 0) * qty * parentQty : (item.price || 0) * qty;
                 const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
@@ -664,7 +807,7 @@ export default function Analytics() {
                 };
             })
             .sort((a, b) => b.revenue - a.revenue);
-    }, [orders, snapshots, categories]);
+    }, [effectiveOrders, snapshots, categories]);
 
     const revenueChartData = useMemo(() => {
         if (loading) return [];
@@ -753,11 +896,11 @@ export default function Analytics() {
                         const rawDate = o.createdAt;
                         if (!rawDate) return false;
                         const d = rawDate.toDate ? rawDate.toDate() : (rawDate instanceof Date ? rawDate : new Date(rawDate));
-                        
+
                         // Check if order matches this specific hour bucket
                         const sameHour = d && d.getHours() === date.getHours();
                         const sameDay = d && d.toDateString() === date.toDateString();
-                        
+
                         // In Pulse mode, we show any order from the current session that matches the hour
                         // In Single Date mode, we only show orders from that specific calendar day
                         return sameHour && (isSingleDate ? sameDay : true);
@@ -834,39 +977,119 @@ export default function Analytics() {
                         else if (os === 'both') srcBoth++;
                         else srcCloud++;
                     });
-                } else if (isSingleDate && snap) {
-                    const hData = snap.breakdowns?.hourly?.[date.getHours()] || {};
-                    rev = hData.revenue || 0;
-                    prof = hData.profit || 0;
-                    count = hData.orders || 0;
-                    cash = hData.cash || 0;
-                    online = hData.online || 0;
-                    ledger = hData.ledger || 0;
-                    disc = hData.discount || 0;
-                    dineIn = hData.dineIn || 0;
-                    delivery = hData.delivery || 0;
-                    takeaway = hData.takeaway || 0;
-                    kiosk = hData.kiosk || 0;
-                    dineInRev = hData.dineInRev || 0;
-                    deliveryRev = hData.deliveryRev || 0;
-                    takeawayRev = hData.takeawayRev || 0;
-                    kioskRev = hData.kioskRev || 0;
-                    paidRev = hData.paidRev || 0;
-                    unpaidRev = hData.unpaidRev || 0;
-                    webOrdersCount = hData.webOrders || 0;
-                    staffOrdersCount = hData.staffOrders || 0;
-                    completedCount = hData.completedCount || 0;
-                    cancelledCount = hData.cancelledCount || 0;
-                    rejectedCount = hData.rejectedCount || 0;
-                    pRev_Direct = hData.pRev_Direct || 0;
-                    pRev_Foodpanda = hData.pRev_Foodpanda || 0;
-                    pRev_Others = hData.pRev_Others || 0;
+                } else if (isSingleDate) {
+                    if (snap) {
+                        const hData = snap.breakdowns?.hourly?.[date.getHours()] || {};
+                        rev = hData.revenue || 0;
+                        prof = hData.profit || 0;
+                        count = hData.orders || 0;
+                        cash = hData.cash || 0;
+                        online = hData.online || 0;
+                        ledger = hData.ledger || 0;
+                        disc = hData.discount || 0;
+                        dineIn = hData.dineIn || 0;
+                        delivery = hData.delivery || 0;
+                        takeaway = hData.takeaway || 0;
+                        kiosk = hData.kiosk || 0;
+                        dineInRev = hData.dineInRev || 0;
+                        deliveryRev = hData.deliveryRev || 0;
+                        takeawayRev = hData.takeawayRev || 0;
+                        kioskRev = hData.kioskRev || 0;
+                        paidRev = hData.paidRev || 0;
+                        unpaidRev = hData.unpaidRev || 0;
+                        webOrdersCount = hData.webOrders || 0;
+                        staffOrdersCount = hData.staffOrders || 0;
+                        completedCount = hData.completedCount || 0;
+                        cancelledCount = hData.cancelledCount || 0;
+                        rejectedCount = hData.rejectedCount || 0;
+                        pRev_Direct = hData.pRev_Direct || 0;
+                        pRev_Foodpanda = hData.pRev_Foodpanda || 0;
+                        pRev_Others = hData.pRev_Others || 0;
 
-                    // Source from Snapshot Hourly Breakdown
-                    const hSrc = hData.source || {};
-                    srcCloud = Number(hSrc.cloud) || 0;
-                    srcLocal = Number(hSrc.local) || 0;
-                    srcBoth = Number(hSrc.both) || 0;
+                        // Source from Snapshot Hourly Breakdown
+                        const hSrc = hData.source || {};
+                        srcCloud = Number(hSrc.cloud) || 0;
+                        srcLocal = Number(hSrc.local) || 0;
+                        srcBoth = Number(hSrc.both) || 0;
+                    } else {
+                        // Fallback: calculate hourly stats dynamically from effectiveOrders
+                        const hourlyOrders = effectiveOrders.filter(o => {
+                            const rawDate = o.createdAt;
+                            if (!rawDate) return false;
+                            const d = rawDate.toDate ? rawDate.toDate() : (rawDate instanceof Date ? rawDate : new Date(rawDate));
+                            return d && d.getHours() === date.getHours();
+                        });
+
+                        count = hourlyOrders.length;
+                        hourlyOrders.forEach(o => {
+                            const status = (o.status || 'pending').toLowerCase();
+                            const payStatus = (o.paymentStatus || 'unpaid').toLowerCase();
+                            const isAccounted = !['cancelled', 'rejected', 'returned'].includes(status);
+                            const orderAmt = o.total || 0;
+
+                            const isLedger = (o.paymentMethod || '').toLowerCase() === 'ledger';
+                            const isSplit = (o.paymentMethod || '').toLowerCase() === 'split';
+                            const isFinanciallyAccounted = ['paid', 'partial_ledger', 'ledger'].includes(payStatus) || isLedger || isSplit;
+
+                            if (isAccounted && isFinanciallyAccounted) {
+                                rev += orderAmt;
+                                disc += (o.discount || 0);
+
+                                const orderCost = o.items?.reduce((iSum: number, item: any) => {
+                                    const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                                    return iSum + (cp * (item.quantity || 1));
+                                }, 0) || 0;
+                                const netAmount = (o.total || 0) - ((o.tax || 0) + (o.deliveryFee || 0) + (o.packagingCharges || 0));
+                                prof += (netAmount - orderCost);
+
+                                // Liquidity (Payment Breakdown) 
+                                const method = (o.paymentMethod || 'cash').toLowerCase();
+                                if (method === 'split' && o.paymentSplits) {
+                                    cash += (o.paymentSplits.cash || 0);
+                                    online += (o.paymentSplits.card || 0);
+                                    ledger += (o.paymentSplits.ledger || 0);
+                                } else {
+                                    if (method === 'card' || method === 'online') online += orderAmt;
+                                    else if (method === 'ledger') ledger += orderAmt;
+                                    else cash += orderAmt;
+                                }
+                            }
+
+                            if (isAccounted) {
+                                if (payStatus === 'paid') paidRev += orderAmt;
+                                else unpaidRev += orderAmt;
+
+                                const partner = o.deliveryPartnerName || 'Direct';
+                                if (partner === 'Direct') pRev_Direct += orderAmt;
+                                else if (partner.toLowerCase().includes('foodpanda')) pRev_Foodpanda += orderAmt;
+                                else pRev_Others += orderAmt;
+                            }
+
+                            const source = (o.source || '').toLowerCase();
+                            if (source === 'web-ordering' || status === 'kiosk' || (o.deliveryMethod || '').toLowerCase().includes('kiosk')) {
+                                webOrdersCount++;
+                            } else {
+                                staffOrdersCount++;
+                            }
+
+                            const type = (o.deliveryMethod || 'dine-in').toLowerCase();
+
+                            if (status === 'completed') completedCount++;
+                            else if (['cancelled', 'rejected', 'returned'].includes(status)) {
+                                if (status === 'cancelled') cancelledCount++; else rejectedCount++;
+                            }
+
+                            if (type.includes('delivery')) { delivery++; if (isAccounted && isFinanciallyAccounted) deliveryRev += orderAmt; }
+                            else if (type.includes('takeaway') || type.includes('pickup')) { takeaway++; if (isAccounted && isFinanciallyAccounted) takeawayRev += orderAmt; }
+                            else if (type.includes('kiosk') || type.includes('web')) { kiosk++; if (isAccounted && isFinanciallyAccounted) kioskRev += orderAmt; }
+                            else { dineIn++; if (isAccounted && isFinanciallyAccounted) dineInRev += orderAmt; }
+
+                            const os = o._source || 'cloud';
+                            if (os === 'local') srcLocal++;
+                            else if (os === 'both') srcBoth++;
+                            else srcCloud++;
+                        });
+                    }
                 }
 
                 dataPoints.push({
@@ -1088,6 +1311,90 @@ export default function Analytics() {
                             if (p === 'Direct' || p.toLowerCase().includes('foodpanda')) return sum;
                             return sum + (Number(v) || 0);
                         }, 0);
+                    } else {
+                        // Fallback: Calculate from live orders for this specific date
+                        const dayOrders = (isWithinPulseRange ? storeOrders : orders).filter(o => {
+                            const rawDate = o.createdAt;
+                            if (!rawDate) return false;
+                            const d = rawDate.toDate ? rawDate.toDate() : (rawDate instanceof Date ? rawDate : new Date(rawDate));
+                            const orderDateId = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                            return o.businessDate === dateId || orderDateId === dateId;
+                        });
+
+                        dayOrders.forEach(o => {
+                            const type = (o.deliveryMethod || 'dine-in').toLowerCase();
+                            const orderAmt = o.total || 0;
+                            const isAccounted = o.status === 'completed' || (['paid', 'partial_ledger', 'ledger'].includes((o.paymentStatus || '').toLowerCase()) && !['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase()));
+                            const isWeb = type.includes('kiosk') || type.includes('web');
+
+                            if (isWeb) webOrdersCount++;
+                            else staffOrdersCount++;
+
+                            const status = (o.status || '').toLowerCase();
+                            if (status === 'completed') completedCount++;
+                            else if (['cancelled', 'rejected', 'returned'].includes(status)) {
+                                if (status === 'cancelled') cancelledCount++;
+                                else rejectedCount++;
+                            }
+
+                            if (!['cancelled', 'rejected', 'returned'].includes((o.status || '').toLowerCase())) {
+                                if (['paid', 'partial_ledger', 'ledger'].includes((o.paymentStatus || '').toLowerCase())) paidRev += orderAmt;
+                                else unpaidRev += orderAmt;
+                            }
+
+                            const partner = o.deliveryPartnerName || 'Direct';
+                            if (isAccounted) {
+                                if (partner === 'Direct') pRev_Direct += orderAmt;
+                                else if (partner.toLowerCase().includes('foodpanda')) pRev_Foodpanda += orderAmt;
+                                else pRev_Others += orderAmt;
+                            }
+
+                            if (isAccounted) {
+                                rev += orderAmt;
+                                disc += (o.discount || 0);
+                                count++;
+
+                                // Profit calculation
+                                const orderCost = o.items?.reduce((iSum: number, item: any) => {
+                                    const cp = item.selectedVariant?.costPrice || item.costPrice || 0;
+                                    return iSum + (cp * (item.quantity || 1));
+                                }, 0) || 0;
+                                const netAmount = (o.total || 0) - ((o.tax || 0) + (o.deliveryFee || 0) + (o.packagingCharges || 0));
+                                prof += (netAmount - orderCost);
+
+                                // Payments
+                                const method = (o.paymentMethod || 'cash').toLowerCase();
+                                if (method === 'split' && o.paymentSplits) {
+                                    cash += (o.paymentSplits.cash || 0);
+                                    online += (o.paymentSplits.card || 0);
+                                    ledger += (o.paymentSplits.ledger || 0);
+                                } else {
+                                    if (method === 'card' || method === 'online') online += orderAmt;
+                                    else if (method === 'ledger') ledger += orderAmt;
+                                    else cash += orderAmt;
+                                }
+                            }
+
+                            if (type.includes('delivery')) {
+                                delivery++;
+                                if (isAccounted) deliveryRev += orderAmt;
+                            } else if (type.includes('takeaway') || type.includes('pickup')) {
+                                takeaway++;
+                                if (isAccounted) takeawayRev += orderAmt;
+                            } else if (type.includes('kiosk') || type.includes('web')) {
+                                kiosk++;
+                                if (isAccounted) kioskRev += orderAmt;
+                            } else {
+                                dineIn++;
+                                if (isAccounted) dineInRev += orderAmt;
+                            }
+
+                            // Source Breakdown
+                            const os = o._source || 'cloud';
+                            if (os === 'local') srcLocal++;
+                            else if (os === 'both') srcBoth++;
+                            else srcCloud++;
+                        });
                     }
                 }
 
@@ -1127,7 +1434,7 @@ export default function Analytics() {
         }
 
         return dataPoints;
-    }, [effectiveOrders, snapshots, selectedTimeRange, loading]);
+    }, [effectiveOrders, snapshots, selectedTimeRange, loading, appliedCustomRange, branchBusinessDate, currentResetTimestamp, storeOrders, orders]);
 
     const chartTotals = useMemo(() => {
         const totals = {
@@ -1225,7 +1532,7 @@ export default function Analytics() {
                 { label: 'Order Count', value: t.orders.toLocaleString(), color: 'text-primary' }
             ];
         }
-    }, [chartTotals, chartView]);
+    }, [chartTotals, chartView, deliveryPartnerStats]);
 
 
     if (loading) {
@@ -1302,11 +1609,26 @@ export default function Analytics() {
                         </div>
                     )}
                     <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => setIsPrintModalOpen(true)}
+                            className="bg-primary hover:bg-primary-light text-black px-5 py-3 rounded-2xl text-[10px] md:text-xs font-black uppercase tracking-[0.1em] transition-all active:scale-95 flex items-center gap-2 shadow-xl cursor-pointer"
+                            title="Print Daily Sales Summary (Z-Report)"
+                        >
+                            <Printer size={16} />
+                            Print
+                        </button>
+
                         <div className="relative w-full sm:w-56">
                             <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 text-primary text-lg z-10" size={18} />
                             <select
                                 value={selectedTimeRange}
-                                onChange={(e) => setSelectedTimeRange(e.target.value)}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setSelectedTimeRange(val);
+                                    if (val === 'Business Date') setPulseHours(-1);
+                                    else if (val === 'Current Session') setPulseHours(0);
+                                    else if (val === 'Last 24 Hours') setPulseHours(24);
+                                }}
                                 className="appearance-none w-full bg-dark/40 border border-border-subtle text-text-main text-[10px] md:text-xs font-black uppercase tracking-[0.2em] rounded-2xl pl-12 pr-10 py-3 focus:ring-1 focus:ring-primary/50 outline-none cursor-pointer transition-all shadow-xl"
                             >
                                 {['Business Date', 'Current Session', 'Last 24 Hours', 'Last 7 Days', 'Last 30 Days', 'Single Date', 'Custom Range'].map(range => (
@@ -1547,8 +1869,8 @@ export default function Analytics() {
                                         <img src={bundle.img} className="size-full object-cover grayscale-[0.5] group-hover/bundle:grayscale-0 transition-all" alt="" />
                                     </div>
                                     <div className="flex-1">
-                                        <CategoryProgress 
-                                            label={bundle.name} 
+                                        <CategoryProgress
+                                            label={bundle.name}
                                             percent={(bundle.sold / itemsSummary.bundles[0].sold) * 100}
                                             color="secondary"
                                         />
@@ -1653,109 +1975,116 @@ export default function Analytics() {
                     </div>
                 </div>
 
-            {/* High-Velocity Assets (Items) */}
-            <div className="lg:col-span-3 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] flex flex-col overflow-hidden shadow-2xl">
-                <div className="p-6 md:p-8 border-b border-border-subtle flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-dark/20">
-                    <div className="flex items-center gap-3">
-                        <div className="size-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
-                            <Package2 className="text-primary text-sm font-black" size={16} />
-                        </div>
-                        <h3 className="text-lg font-black text-text-main uppercase tracking-tight">
-                            {showFullPortfolio ? `Full Asset Portfolio (${itemsSummary.regular.length})` : 'Top Performance Assets'}
-                        </h3>
-                    </div>
-                    <button
-                        onClick={() => setShowFullPortfolio(!showFullPortfolio)}
-                        className="flex items-center gap-2 text-[9px] font-black text-primary hover:text-white uppercase tracking-[0.2em] transition-all group cursor-pointer"
-                    >
-                        {showFullPortfolio ? 'Collapse Portfolio' : 'Full Portfolio Analysis'}
-                        <span className={`text-xs group-hover:translate-x-1 transition-transform ${showFullPortfolio ? 'rotate-90' : ''}`}>
-                            {showFullPortfolio ? <ChevronUp size={16} /> : <ArrowRight size={16} />}
-                        </span>
-                    </button>
-                </div>
-
-                {/* Desktop Items Table */}
-                <div className="hidden md:block overflow-x-auto no-scrollbar">
-                    <table className="w-full text-left border-collapse">
-                        <thead>
-                            <tr className="text-text-muted text-[9px] font-black uppercase tracking-[0.2em] border-b border-border-subtle bg-dark/10">
-                                <th className="p-6 pl-8">Asset Profile</th>
-                                <th className="p-6">Classification</th>
-                                <th className="p-6">Valuation</th>
-                                <th className="p-6">Velocity</th>
-                                <th className="p-6 text-right pr-8">Total Yield</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y border-border-subtle">
-                            {itemsSummary.regular.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
-                                <TopItemRow
-                                    key={item.id || item.name}
-                                    name={item.name}
-                                    variantLabel={item.variantLabel}
-                                    category={item.category}
-                                    price={item.price.toFixed(2)}
-                                    sold={item.sold.toString()}
-                                    revenue={item.revenue}
-                                    profit={item.profit}
-                                    img={item.img}
-                                />
-                            ))}
-                            {itemsSummary.regular.length === 0 && (
-                                <tr>
-                                    <td colSpan={5} className="p-20 text-center opacity-40">
-                                        <div className="flex flex-col items-center gap-4">
-                                            <Package className="text-4xl text-text-muted" size={48} />
-                                            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Zero Transaction Data</p>
-                                        </div>
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-
-                {/* Mobile Items Cards */}
-                <div className="md:hidden divide-y border-border-subtle">
-                    {itemsSummary.regular.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
-                        <div key={item.id || item.name} className="p-5 flex items-center gap-4 hover:bg-surface-light transition-colors">
-                            <div className="size-14 rounded-[1.2rem] bg-dark/40 border border-border-subtle shrink-0 overflow-hidden">
-                                <img src={item.img} alt={item.name} className="size-full object-cover grayscale-[0.2] hover:grayscale-0 transition-all" />
+                {/* High-Velocity Assets (Items) */}
+                <div className="lg:col-span-3 bg-surface border border-border-subtle rounded-[2rem] md:rounded-[2.5rem] flex flex-col overflow-hidden shadow-2xl">
+                    <div className="p-6 md:p-8 border-b border-border-subtle flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-dark/20">
+                        <div className="flex items-center gap-3">
+                            <div className="size-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center">
+                                <Package2 className="text-primary text-sm font-black" size={16} />
                             </div>
-                            <div className="flex-1 min-w-0 overflow-hidden">
-                                <p className="text-text-main font-black text-sm uppercase truncate tracking-tight flex items-center gap-2" title={`${item.name} ${item.variantLabel ? `[${item.variantLabel}]` : ''}`}>
-                                    {item.name}
-                                    {item.variantLabel && <span className="text-primary text-[10px] opacity-80 bg-primary/10 px-1.5 py-0.5 rounded border border-primary/10">[{item.variantLabel}]</span>}
-                                </p>
-                                <p className="text-text-muted text-[8px] font-black uppercase tracking-widest mt-0.5 truncate bg-dark/20 px-2 py-0.5 rounded w-fit border border-border-subtle">{item.category}</p>
-                                <div className="flex flex-col gap-2 mt-3">
-                                    <div className="flex items-center justify-between">
-                                        <div className="flex flex-col">
-                                            <span className="text-text-muted text-[7px] uppercase font-black tracking-widest leading-none">Yield (Revenue)</span>
-                                            <span className="text-primary font-black text-xs tracking-tight">{item.revenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                            <h3 className="text-lg font-black text-text-main uppercase tracking-tight">
+                                {showFullPortfolio ? `Full Asset Portfolio (${itemsSummary.regular.length})` : 'Top Performance Assets'}
+                            </h3>
+                        </div>
+                        <button
+                            onClick={() => setShowFullPortfolio(!showFullPortfolio)}
+                            className="flex items-center gap-2 text-[9px] font-black text-primary hover:text-white uppercase tracking-[0.2em] transition-all group cursor-pointer"
+                        >
+                            {showFullPortfolio ? 'Collapse Portfolio' : 'Full Portfolio Analysis'}
+                            <span className={`text-xs group-hover:translate-x-1 transition-transform ${showFullPortfolio ? 'rotate-90' : ''}`}>
+                                {showFullPortfolio ? <ChevronUp size={16} /> : <ArrowRight size={16} />}
+                            </span>
+                        </button>
+                    </div>
+
+                    {/* Desktop Items Table */}
+                    <div className="hidden md:block overflow-x-auto no-scrollbar">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="text-text-muted text-[9px] font-black uppercase tracking-[0.2em] border-b border-border-subtle bg-dark/10">
+                                    <th className="p-6 pl-8">Asset Profile</th>
+                                    <th className="p-6">Classification</th>
+                                    <th className="p-6">Valuation</th>
+                                    <th className="p-6">Velocity</th>
+                                    <th className="p-6 text-right pr-8">Total Yield</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y border-border-subtle">
+                                {itemsSummary.regular.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
+                                    <TopItemRow
+                                        key={item.id || item.name}
+                                        name={item.name}
+                                        variantLabel={item.variantLabel}
+                                        category={item.category}
+                                        price={item.price.toFixed(2)}
+                                        sold={item.sold.toString()}
+                                        revenue={item.revenue}
+                                        profit={item.profit}
+                                        img={item.img}
+                                    />
+                                ))}
+                                {itemsSummary.regular.length === 0 && (
+                                    <tr>
+                                        <td colSpan={5} className="p-20 text-center opacity-40">
+                                            <div className="flex flex-col items-center gap-4">
+                                                <Package className="text-4xl text-text-muted" size={48} />
+                                                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-text-muted">Zero Transaction Data</p>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {/* Mobile Items Cards */}
+                    <div className="md:hidden divide-y border-border-subtle">
+                        {itemsSummary.regular.slice(0, showFullPortfolio ? undefined : 8).map((item: any) => (
+                            <div key={item.id || item.name} className="p-5 flex items-center gap-4 hover:bg-surface-light transition-colors">
+                                <div className="size-14 rounded-[1.2rem] bg-dark/40 border border-border-subtle shrink-0 overflow-hidden">
+                                    <img src={item.img} alt={item.name} className="size-full object-cover grayscale-[0.2] hover:grayscale-0 transition-all" />
+                                </div>
+                                <div className="flex-1 min-w-0 overflow-hidden">
+                                    <p className="text-text-main font-black text-sm uppercase truncate tracking-tight flex items-center gap-2" title={`${item.name} ${item.variantLabel ? `[${item.variantLabel}]` : ''}`}>
+                                        {item.name}
+                                        {item.variantLabel && <span className="text-primary text-[10px] opacity-80 bg-primary/10 px-1.5 py-0.5 rounded border border-primary/10">[{item.variantLabel}]</span>}
+                                    </p>
+                                    <p className="text-text-muted text-[8px] font-black uppercase tracking-widest mt-0.5 truncate bg-dark/20 px-2 py-0.5 rounded w-fit border border-border-subtle">{item.category}</p>
+                                    <div className="flex flex-col gap-2 mt-3">
+                                        <div className="flex items-center justify-between">
+                                            <div className="flex flex-col">
+                                                <span className="text-text-muted text-[7px] uppercase font-black tracking-widest leading-none">Yield (Revenue)</span>
+                                                <span className="text-primary font-black text-xs tracking-tight">{item.revenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                            </div>
+                                            <div className="flex flex-col items-end">
+                                                <span className="text-text-muted text-[7px] uppercase font-black tracking-widest leading-none">Efficiency (Profit)</span>
+                                                <span className={`font-black text-xs tracking-tight ${item.profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+                                                    {item.profit >= 0 ? '+' : ''}{item.profit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                </span>
+                                            </div>
                                         </div>
-                                        <div className="flex flex-col items-end">
-                                            <span className="text-text-muted text-[7px] uppercase font-black tracking-widest leading-none">Efficiency (Profit)</span>
-                                            <span className={`font-black text-xs tracking-tight ${item.profit >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-                                                {item.profit >= 0 ? '+' : ''}{item.profit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                        <div className="flex items-center justify-between pt-2 border-t border-border-subtle/40">
+                                            <span className="text-text-muted font-bold text-[8px] uppercase tracking-widest px-2 py-1 bg-dark border border-border-subtle rounded-lg">
+                                                {item.sold} Units Moved
+                                            </span>
+                                            <span className={`text-[8px] font-black uppercase tracking-widest ${item.profit >= 0 ? 'text-green-500/80' : 'text-red-500/80'}`}>
+                                                {item.revenue > 0 ? ((item.profit / item.revenue) * 100).toFixed(1) : 0}% Margin
                                             </span>
                                         </div>
                                     </div>
-                                    <div className="flex items-center justify-between pt-2 border-t border-border-subtle/40">
-                                        <span className="text-text-muted font-bold text-[8px] uppercase tracking-widest px-2 py-1 bg-dark border border-border-subtle rounded-lg">
-                                            {item.sold} Units Moved
-                                        </span>
-                                        <span className={`text-[8px] font-black uppercase tracking-widest ${item.profit >= 0 ? 'text-green-500/80' : 'text-red-500/80'}`}>
-                                            {item.revenue > 0 ? ((item.profit / item.revenue) * 100).toFixed(1) : 0}% Margin
-                                        </span>
-                                    </div>
                                 </div>
                             </div>
-                        </div>
                         ))}
                     </div>
                 </div>
             </div>
+            {isPrintingSummary && lastSummary && <SalesSummaryReceipt summary={lastSummary} settings={settings} />}
+            <PrintSummaryModal
+                isOpen={isPrintModalOpen}
+                onClose={() => setIsPrintModalOpen(false)}
+                onPrint={handlePrint}
+                initialConfig={printConfig}
+            />
         </div>
     );
 }

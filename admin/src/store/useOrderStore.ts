@@ -18,6 +18,7 @@ import {
 import { useNotificationStore } from './useNotificationStore';
 import { BrowserDataService } from '../services/browserDb';
 
+const getNumeric = (val: any) => parseInt(String(val).replace(/\D/g, ''), 10) || 0;
 
 interface OrderState {
     orders: any[];
@@ -50,8 +51,11 @@ interface OrderState {
         deliveryMethodAccess: string[];
         activeBranchId?: string | null;
         businessDate?: string | null;
+        businessId?: string | null;
+        websiteOrdersOnly?: boolean;
     }) => void;
     unsync: (pageId: string) => void;
+    reset: () => void;
     updateLocalOrder: (orderId: string, data: any) => void;
     pulseHours: number;
     setPulseHours: (hours: number | string) => void;
@@ -108,7 +112,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
 
     sync: (pageId, params) => {
         const state = get();
-        const { user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId, businessDate } = params;
+        const { user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId, businessDate, businessId, websiteOrdersOnly } = params;
 
         // 0. If there's a pending kill, cancel it
         if (state._killTimeout) {
@@ -135,13 +139,13 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         const currentTsMillis = (currentState.pulseHours === 0) ? getTsMillis(currentState.currentResetTimestamp) : 0;
         const localTsMillis = (currentState.pulseHours === 0) ? getTsMillis(currentState.localResetTimestamp) : 0;
         const businessDateHeader = businessDate || 'none';
+        const businessIdHeader = businessId || 'none';
+        const websiteOnlyHeader = websiteOrdersOnly ? 'yes' : 'no';
 
-        const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${currentState.pulseHours}-${currentTsMillis}-${localTsMillis}-${activeBranchId}-${businessDateHeader}`;
+        const pulseKey = `${role}-${user?.uid}-${safeCats}-${safeMethods}-${safePermsKey}-${currentState.pulseHours}-${currentTsMillis}-${localTsMillis}-${activeBranchId}-${businessDateHeader}-${businessIdHeader}-${websiteOnlyHeader}`;
 
         // Save for potential automated re-sync (on counter reset)
         set({ _lastSyncParams: params });
-
-        const { isLocalFirst, isServerOnline } = useLocalServerStore.getState();
 
         const getOrderTime = (o: any) => {
             if (o.updatedAt) return getTsMillis(o.updatedAt);
@@ -184,8 +188,8 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 const { sortType, sortDirection } = get();
                 
                 if (sortType === 'number') {
-                    const numA = Number(a.orderNumber) || 0;
-                    const numB = Number(b.orderNumber) || 0;
+                    const numA = getNumeric(a.orderNumber);
+                    const numB = getNumeric(b.orderNumber);
                     if (numA !== numB) {
                         return sortDirection === 'asc' ? numA - numB : numB - numA;
                     }
@@ -208,13 +212,83 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         // We poll Local Server only if isLocalFirst is active.
         const pollLocalSources = async () => {
             const state = get();
-            const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp } = useLocalServerStore.getState();
+            const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp, isSqliteLocalEnabled } = useLocalServerStore.getState();
             
             let serverOrders: any[] = [];
             let browserOrders: any[] = [];
 
+            // A0. Fetch from local SQLite Database
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    
+                    // Track SQLite Counter for active session reset date
+                    const branchKey = activeBranchId && activeBranchId !== 'all' ? activeBranchId : 'default';
+                    const counterRows = await sqliteService.query('SELECT data FROM counters WHERE id = ?', [branchKey]);
+                    let sqliteResetTs: any = null;
+                    
+                    if (counterRows.length > 0) {
+                        const cData = JSON.parse(counterRows[0].data);
+                        const rawReset = cData.lastResetAt || cData.updatedAt;
+                        if (rawReset) {
+                            const cDate = new Date(getTsMillis(rawReset));
+                            
+                            sqliteResetTs = {
+                                seconds: Math.floor(cDate.getTime() / 1000),
+                                nanoseconds: 0,
+                                toDate: () => cDate,
+                                toMillis: () => cDate.getTime()
+                            };
+                            
+                            const existingTs = state.currentResetTimestamp;
+                            if (!existingTs || cDate.getTime() > getTsMillis(existingTs)) {
+                                set({ currentResetTimestamp: sqliteResetTs, localResetTimestamp: sqliteResetTs });
+                            }
+                        }
+                    }
+                    
+                    const rows = await sqliteService.query('SELECT data FROM orders');
+                    const rawOrders = rows.map((r: any) => {
+                        const o = JSON.parse(r.data);
+                        return {
+                            ...o,
+                            id: o.id || r.id,
+                            _source: 'sqlite_local'
+                        };
+                    });
+
+                    // Filter SQLite orders by time and branch locally
+                    const now = new Date().getTime();
+                    serverOrders = rawOrders.filter((o: any) => {
+                        // Time Filter
+                        if (state.pulseHours === -1) {
+                            return o.businessDate === (businessDate || new Date().toISOString().split('T')[0]);
+                        } else if (state.pulseHours === 0) {
+                            const globalTs = state.currentResetTimestamp;
+                            const localTs = state.localResetTimestamp;
+                            const globalResetTime = globalTs ? (globalTs.toMillis ? globalTs.toMillis() : new Date(globalTs).getTime()) : 0;
+                            const localResetTime = localTs ? (localTs.toMillis ? localTs.toMillis() : new Date(localTs).getTime()) : 0;
+                            const resetTime = Math.max(globalResetTime, localResetTime);
+                            
+                            const oTime = o.createdAt ? new Date(o.createdAt).getTime() : 0;
+                            if (resetTime > 0) {
+                                return oTime >= resetTime || o.isProvisional;
+                            }
+                            return oTime >= (now - 12 * 60 * 60 * 1000) || o.isProvisional;
+                        } else {
+                            const timeLimit = now - (state.pulseHours as number) * 60 * 60 * 1000;
+                            const oTime = o.createdAt ? new Date(o.createdAt).getTime() : 0;
+                            return oTime >= timeLimit || o.isProvisional;
+                        }
+                    });
+                } catch (err) {
+                    console.error("SQLite order polling failed:", err);
+                }
+            }
+
             // A. Fetch from Local Server (Hybrid Mode Only)
-            if (isLocalFirst && isServerOnline) {
+            if (isLocalFirst && isServerOnline && !isSqliteLocalEnabled) {
                 try {
                     const isCurrentSession = state.pulseHours === 0;
                     let sinceTs = '';
@@ -231,14 +305,12 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                                     const currentTs = state.currentResetTimestamp;
                                     const newNum = cData.orderNumber || 0;
                                     
-                                    const isRealReset = newNum === 0 || (!currentTs) || (currentTs && newNum < (state.orders[0]?.orderNumber || 999999));
+                                    const isRealReset = newNum === 0 || (currentTs && newNum < (state.orders[0]?.orderNumber || 999999));
 
-                                    if (isRealReset && (!currentTs || getTsMillis(localTs) > getTsMillis(currentTs) + 1000)) {
+                                    if (isRealReset && currentTs && getTsMillis(localTs) > getTsMillis(currentTs) + 1000) {
                                         set({ currentResetTimestamp: localTs });
-                                        if (state._activePages.size > 0) {
-                                            const pageId = Array.from(state._activePages)[0];
-                                            get().sync(pageId, state._lastSyncParams);
-                                        }
+                                    } else if (!currentTs && localTs) {
+                                        set({ currentResetTimestamp: localTs });
                                     }
                                 }
                             }
@@ -254,7 +326,7 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                         sinceTs = timeLimit.toISOString();
                     }
 
-                    const url = `http://${localServerIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}&since=${sinceTs}&limit=100`;
+                    const url = `http://${localServerIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}&since=${sinceTs}`;
                     const response = await Promise.race([
                         fetch(url),
                         new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
@@ -272,32 +344,36 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 }
             }
 
-            // A2. Fetch from Mongoose Server (Port 3001)
-            if (isMongoLocalEnabled && isMongoOnline) {
-                try {
-                    const mIp = mongoIp || localServerIp;
-                    const url = `http://${mIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}&limit=100`;
-                    console.log(`[Mongo Poll] Fetching from: ${url}`);
-                    const response = await Promise.race([
-                        fetch(url),
-                        new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
-                    ]);
-                    if (response.ok) {
-                        const result = await response.json();
-                        console.log(`[Mongo Poll] Success, count: ${result.data?.length || 0}`);
-                        const mOrders = (result.data || []).map((o: any) => ({
-                            ...o,
-                            id: o.id || o._id, // Normalize ID for merging
-                            _source: 'mongo_local'
-                        }));
-                        // Append to serverOrders if both are enabled, or replace if only mongo
-                        serverOrders = [...serverOrders, ...mOrders];
-                    } else {
-                        console.warn(`[Mongo Poll] Server responded with error: ${response.status}`);
+            // A2. Fetch from Mongoose Server (Mongo Mode — sole source of truth)
+            // When Mongo mode is active, Firebase listener is OFF.
+            // If Mongo is offline, serverOrders stays empty — NO Firebase fallback.
+            if (isMongoLocalEnabled) {
+                if (isMongoOnline) {
+                    try {
+                        const mIp = mongoIp || localServerIp;
+                        const url = `http://${mIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}`;
+                        const response = await Promise.race([
+                            fetch(url),
+                            new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
+                        ]);
+                        if (response.ok) {
+                            const result = await response.json();
+                            // In Mongo mode, Mongo orders ARE the server orders (replace, don't append)
+                            serverOrders = (result.data || []).map((o: any) => ({
+                                ...o,
+                                id: o.id || o._id,
+                                _source: 'mongo_local'
+                            }));
+                        } else {
+                            console.warn(`[Mongo Poll] Server responded with error: ${response.status}`);
+                        }
+                    } catch (err) {
+                        // Mongo offline: keep serverOrders empty. No Firebase rescue.
+                        console.warn('[Mongo Poll] Server unreachable. Orders go stale. No Firebase fallback.');
                     }
-                } catch (err) {
-                    console.warn("Mongoose server polling failed:", err);
                 }
+                // Mongo mode OFF but isMongoLocalEnabled true + isMongoOnline false:
+                // serverOrders remains [] — stale display, no crash.
             }
 
             // B. Fetch from Browser Fallback Storage (PouchDB) - Always active for unsynced orders
@@ -425,24 +501,71 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             next.add(pageId);
             return { 
                 _activePages: next,
-                loading: true, 
+                loading: v.orders.length === 0, 
                 _currentPulseKey: pulseKey, 
-                orders: [] 
+                orders: v.orders 
             };
-        });
+        });        const { deviceRole, isMongoLocalEnabled, isSqliteLocalEnabled, isLocalFirst, isServerOnline } = useLocalServerStore.getState();
 
-        const { deviceRole } = useLocalServerStore.getState();
-        const skipCloudListener = isLocalFirst && deviceRole === 'client' && isServerOnline;
+        const isMongoModeActive = isMongoLocalEnabled;
+        const isSqliteModeActive = isSqliteLocalEnabled;
+        const isHybridModeActive = isLocalFirst && deviceRole === 'client' && isServerOnline;
+        const isLocalModeActive = isMongoModeActive || isSqliteModeActive || isHybridModeActive;
+
+        // Skip the cloud listener in local modes UNLESS this is the order-taker page
+        const skipCloudListener = isLocalModeActive && pageId !== 'order-taker';
 
         if (skipCloudListener) {
-            useNotificationStore.getState().addNotification({
-                id: 'local-mode-active',
-                title: 'Hybrid Mode',
-                message: 'Connected to Local Server. Cloud listener suspended for performance.',
-                type: 'info'
-            });
-            set({ isSynced: true }); 
+            if (isMongoModeActive) {
+                useNotificationStore.getState().addNotification({
+                    id: 'mongo-mode-active',
+                    title: 'Mongo Mode',
+                    message: 'Mongoose server is the active database. Cloud listener is offline.',
+                    type: 'info'
+                });
+            } else if (isSqliteModeActive) {
+                useNotificationStore.getState().addNotification({
+                    id: 'sqlite-mode-active',
+                    title: 'SQLite Mode',
+                    message: 'SQLite database is the active database. Cloud listener is offline.',
+                    type: 'info'
+                });
+            } else {
+                useNotificationStore.getState().addNotification({
+                    id: 'local-mode-active',
+                    title: 'Hybrid Mode',
+                    message: 'Connected to Local Server. Cloud listener suspended for performance.',
+                    type: 'info'
+                });
+            }
+            set({ isSynced: true });
             return;
+        }
+
+        // Add notification for Order Taker page in local mode
+        if (isLocalModeActive && pageId === 'order-taker') {
+            if (isMongoModeActive) {
+                useNotificationStore.getState().addNotification({
+                    id: 'mongo-mode-active-ot',
+                    title: 'Mongo Mode',
+                    message: 'Mongoose server is active. Cloud listener is active ONLY for website orders.',
+                    type: 'info'
+                });
+            } else if (isSqliteModeActive) {
+                useNotificationStore.getState().addNotification({
+                    id: 'sqlite-mode-active-ot',
+                    title: 'SQLite Mode',
+                    message: 'SQLite database is active. Cloud listener is active ONLY for website orders.',
+                    type: 'info'
+                });
+            } else {
+                useNotificationStore.getState().addNotification({
+                    id: 'local-mode-active-ot',
+                    title: 'Hybrid Mode',
+                    message: 'Connected to Local Server. Cloud listener is active ONLY for website orders.',
+                    type: 'info'
+                });
+            }
         }
 
         // 4. Kill old listener if exists
@@ -455,109 +578,124 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             return;
         }
 
-        // Logic Part construction...
-        const isManagement = role === 'superadmin' ||
-            role === 'admin' ||
-            role === 'manager' ||
-            safePerms.includes('orders') ||
-            safePerms.includes('admin') ||
-            safePerms.includes('owner');
+        let allFilters: QueryFilterConstraint[] = [];
+        const fetchOnlyWebsite = isLocalModeActive || websiteOrdersOnly;
 
-        const isKitchen = safePerms.includes('kitchen') || role === 'chef' || role === 'kitchen';
-        const isDispatch = safePerms.includes('dispatch') || role === 'rider' || role === 'waiter' || role === 'staff';
-
-        let logicPart: any = null;
-
-        if (isManagement) {
-            // New Security: If restricted by delivery methods (and not full admin), apply filter
-            if (role !== 'superadmin' && role !== 'admin' && deliveryMethodAccess?.length > 0) {
-                logicPart = where('deliveryMethod', 'in', deliveryMethodAccess);
-            } else {
-                logicPart = null;
+        if (fetchOnlyWebsite) {
+            allFilters.push(where('source', '==', 'website'));
+            if (businessId) {
+                allFilters.push(where('businessId', '==', businessId));
+            }
+            if (businessDate) {
+                allFilters.push(where('businessDate', '==', businessDate));
+            }
+            if (activeBranchId && activeBranchId !== 'all') {
+                allFilters.push(where('branchId', '==', activeBranchId));
             }
         } else {
-            const applicableFilters: any[] = [];
-            if (isKitchen) {
-                const kitchenStatuses = where('status', 'in', ['pending', 'cooking', 'preparing']);
-                if (safeCatsList.length > 0 && safeCatsList.length <= 10) {
-                    applicableFilters.push(and(kitchenStatuses, where('categories', 'array-contains-any', safeCatsList)));
+            // Standard query construction (all filters)
+            const isManagement = role === 'superadmin' ||
+                role === 'admin' ||
+                role === 'manager' ||
+                safePerms.includes('orders') ||
+                safePerms.includes('admin') ||
+                safePerms.includes('owner');
+
+            const isKitchen = safePerms.includes('kitchen') || role === 'chef' || role === 'kitchen';
+            const isDispatch = safePerms.includes('dispatch') || role === 'rider' || role === 'waiter' || role === 'staff';
+
+            let logicPart: any = null;
+
+            if (isManagement) {
+                // New Security: If restricted by delivery methods (and not full admin), apply filter
+                if (role !== 'superadmin' && role !== 'admin' && deliveryMethodAccess?.length > 0) {
+                    logicPart = where('deliveryMethod', 'in', deliveryMethodAccess);
                 } else {
-                    applicableFilters.push(kitchenStatuses);
+                    logicPart = null;
                 }
-            }
-            if (isDispatch) {
-                const myUid = user?.uid || 'NONE';
-                const myEmail = user?.email?.toLowerCase() || 'NONE';
-                applicableFilters.push(or(
-                    where('riderId', '==', myUid),
-                    where('riderId', '==', myEmail),
-                    and(where('status', 'in', ['ready', 'out_for_delivery', 'cooking', 'pending']), where('riderId', '==', null))
-                ));
-            }
-            if (applicableFilters.length === 0) {
-                applicableFilters.push(or(
-                    where('processedBy.uid', '==', user?.uid),
-                    where('processedBy.uid', '==', user?.email?.toLowerCase())
-                ));
-            }
-            logicPart = applicableFilters.length > 1 ? or(...applicableFilters) : applicableFilters[0];
-        }
-
-        let timeFilter;
-        if (state.pulseHours === -1) {
-            // Strict Business Date Mode
-            timeFilter = where('businessDate', '==', businessDate || 'NONE');
-        } else if (get().pulseHours === 0) {
-            // Strict Current Session (Rolling since last reset)
-            const globalTs = get().currentResetTimestamp;
-            const localTs = get().localResetTimestamp;
-            
-            // 🔥 SESSION FILTERING (Multi-Session Safety)
-            // Match either the traditional global timestamp OR the exact local session ISO string
-            const conditions = [];
-
-            if (globalTs) {
-                const gTs = typeof globalTs === 'string' ? Timestamp.fromDate(new Date(globalTs)) : globalTs;
-                conditions.push(where('createdAt', '>=', gTs));
-            }
-
-            if (localTs) {
-                // Ensure we use the exact ISO string format for matching
-                const localSessionString = typeof localTs === 'string' 
-                    ? localTs 
-                    : (localTs.toDate ? localTs.toDate().toISOString() : new Date((localTs as any).seconds * 1000).toISOString());
-                
-                conditions.push(where('sessionStartDate', '==', localSessionString));
-            }
-
-            if (conditions.length > 1) {
-                timeFilter = or(...conditions);
-            } else if (conditions.length === 1) {
-                timeFilter = conditions[0];
             } else {
-                const ts = Timestamp.fromDate(new Date(Date.now() - 12 * 60 * 60 * 1000));
-                timeFilter = where('createdAt', '>=', ts);
+                const applicableFilters: any[] = [];
+                if (isKitchen) {
+                    const kitchenStatuses = where('status', 'in', ['pending', 'cooking', 'preparing']);
+                    if (safeCatsList.length > 0 && safeCatsList.length <= 10) {
+                        applicableFilters.push(and(kitchenStatuses, where('categories', 'array-contains-any', safeCatsList)));
+                    } else {
+                        applicableFilters.push(kitchenStatuses);
+                    }
+                }
+                if (isDispatch) {
+                    const myUid = user?.uid || 'NONE';
+                    const myEmail = user?.email?.toLowerCase() || 'NONE';
+                    applicableFilters.push(or(
+                        where('riderId', '==', myUid),
+                        where('riderId', '==', myEmail),
+                        and(where('status', 'in', ['ready', 'out_for_delivery', 'cooking', 'pending']), where('riderId', '==', null))
+                    ));
+                }
+                if (applicableFilters.length === 0) {
+                    applicableFilters.push(or(
+                        where('processedBy.uid', '==', user?.uid),
+                        where('processedBy.uid', '==', user?.email?.toLowerCase())
+                    ));
+                }
+                logicPart = applicableFilters.length > 1 ? or(...applicableFilters) : applicableFilters[0];
             }
-        } else {
-            const timeLimit = new Date();
-            timeLimit.setHours(timeLimit.getHours() - (get().pulseHours as number));
-            timeFilter = where('createdAt', '>=', Timestamp.fromDate(timeLimit));
-        }
 
-        // Include provisional (offline) orders regardless of time filter
-        const timeOrProvisional = or(timeFilter, where('isProvisional', '==', true));
-        const combinedFilter = logicPart ? and(timeOrProvisional, logicPart) : timeOrProvisional;
+            let timeFilter;
+            if (state.pulseHours === -1) {
+                // Strict Business Date Mode
+                timeFilter = where('businessDate', '==', businessDate || 'NONE');
+            } else if (get().pulseHours === 0) {
+                // Strict Current Session (Rolling since last reset)
+                const globalTs = get().currentResetTimestamp;
+                const localTs = get().localResetTimestamp;
+                
+                // 🔥 SESSION FILTERING (Multi-Session Safety)
+                // Match either the traditional global timestamp OR the exact local session ISO string
+                const conditions = [];
 
-        const allFilters: QueryFilterConstraint[] = [combinedFilter];
+                if (globalTs) {
+                    const gTs = typeof globalTs === 'string' ? Timestamp.fromDate(new Date(globalTs)) : globalTs;
+                    conditions.push(where('createdAt', '>=', gTs));
+                }
 
-        // 6. Add Branch Filter
-        if (activeBranchId && activeBranchId !== 'all') {
-            allFilters.push(where('branchId', '==', activeBranchId));
+                if (localTs) {
+                    // Ensure we use the exact ISO string format for matching
+                    const localSessionString = typeof localTs === 'string' 
+                        ? localTs 
+                        : (localTs.toDate ? localTs.toDate().toISOString() : new Date((localTs as any).seconds * 1000).toISOString());
+                    
+                    conditions.push(where('sessionStartDate', '==', localSessionString));
+                }
+
+                if (conditions.length > 1) {
+                    timeFilter = or(...conditions);
+                } else if (conditions.length === 1) {
+                    timeFilter = conditions[0];
+                } else {
+                    const ts = Timestamp.fromDate(new Date(Date.now() - 12 * 60 * 60 * 1000));
+                    timeFilter = where('createdAt', '>=', ts);
+                }
+            } else {
+                const timeLimit = new Date();
+                timeLimit.setHours(timeLimit.getHours() - (get().pulseHours as number));
+                timeFilter = where('createdAt', '>=', Timestamp.fromDate(timeLimit));
+            }
+
+            // Include provisional (offline) orders regardless of time filter
+            const timeOrProvisional = or(timeFilter, where('isProvisional', '==', true));
+            const combinedFilter = logicPart ? and(timeOrProvisional, logicPart) : timeOrProvisional;
+
+            allFilters.push(combinedFilter);
+
+            // Add Branch Filter
+            if (activeBranchId && activeBranchId !== 'all') {
+                allFilters.push(where('branchId', '==', activeBranchId));
+            }
         }
 
         const finalFilter = and(...allFilters);
         const q = query(collection(db, 'orders'), finalFilter, orderBy('createdAt', 'desc'));
-
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const ordersData = snapshot.docs.map(doc => ({
                 id: doc.id,
@@ -579,11 +717,23 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 };
             });
         }, (err) => {
+            console.error("Firestore sync error:", err);
+            
+            // Extract Firestore index URL
+            const match = err.message.match(/https:\/\/console\.firebase\.google\.com[^\s]*/);
+            const indexUrl = match ? match[0] : null;
+            const actions = indexUrl ? [{
+                type: 'link' as any,
+                label: 'Create Index',
+                payload: { url: indexUrl }
+            }] : undefined;
+
             useNotificationStore.getState().addNotification({
                 title: 'Database Error',
                 message: `Order sync lost: ${err.message}`,
                 type: 'error',
-                persistent: true
+                persistent: true,
+                actions: actions
             });
             set({ error: err.message, loading: false });
         });
@@ -623,6 +773,37 @@ export const useOrderStore = create<OrderState>((set, get) => ({
         set(state => ({
             orders: state.orders.map(o => o.id === orderId ? { ...o, ...data } : o)
         }));
+    },
+
+    reset: () => {
+        const state = get();
+        if (state._unsubscribe) {
+            try { state._unsubscribe(); } catch (e) {}
+        }
+        if (state._counterUnsubscribe) {
+            try { state._counterUnsubscribe(); } catch (e) {}
+        }
+        if (state._pollingInterval) {
+            clearInterval(state._pollingInterval);
+        }
+        if (state._killTimeout) {
+            clearTimeout(state._killTimeout);
+        }
+        set({
+            orders: [],
+            _localOrders: [],
+            _cloudOrders: [],
+            _browserOrders: [],
+            _unsubscribe: null,
+            _counterUnsubscribe: null,
+            _activePages: new Set(),
+            _currentPulseKey: null,
+            _killTimeout: null,
+            _pollingInterval: null,
+            isSynced: false,
+            loading: false,
+            error: null
+        });
     }
 }));
 
@@ -635,7 +816,8 @@ useLocalServerStore.subscribe(
                         state.localServerIp !== lastLocalState.localServerIp ||
                         state.isServerOnline !== lastLocalState.isServerOnline ||
                         state.isMongoLocalEnabled !== lastLocalState.isMongoLocalEnabled ||
-                        state.isMongoOnline !== lastLocalState.isMongoOnline;
+                        state.isMongoOnline !== lastLocalState.isMongoOnline ||
+                        state.isSqliteLocalEnabled !== lastLocalState.isSqliteLocalEnabled;
         
         if (changed) {
             lastLocalState = { ...state };

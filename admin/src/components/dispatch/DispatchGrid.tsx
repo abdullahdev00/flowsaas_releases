@@ -11,6 +11,7 @@ interface DispatchGridProps {
     currentRiderActiveCount?: number;
     selectedIndex?: number;
     searchQuery?: string;
+    onUpdateCustomerLocation?: (orderId: string, customerUid: string | undefined, customerPhone: string | undefined, coordinates: { lat: number; lng: number }) => Promise<void>;
 }
 
 export const DispatchGrid: React.FC<DispatchGridProps> = ({
@@ -22,7 +23,8 @@ export const DispatchGrid: React.FC<DispatchGridProps> = ({
     dispatchSettings,
     currentRiderActiveCount = 0,
     selectedIndex = -1,
-    searchQuery = ''
+    searchQuery = '',
+    onUpdateCustomerLocation
 }) => {
     if (orders.length === 0) {
         return (
@@ -56,6 +58,7 @@ export const DispatchGrid: React.FC<DispatchGridProps> = ({
                         dispatchSettings={dispatchSettings}
                         currentRiderActiveCount={currentRiderActiveCount}
                         isFocused={index === selectedIndex}
+                        onUpdateCustomerLocation={onUpdateCustomerLocation}
                     />
                 </div>
             ))}

@@ -12,7 +12,10 @@ import { useNavigate } from 'react-router-dom';
 import { useBranchStore } from '../../store/useBranchStore';
 import BranchModal from '../modules/branch/BranchModal';
 
+import { useConfig } from '../../context/ConfigContext';
+
 export default function Navbar() {
+    const { branding } = useConfig();
     const [isScrolled, setIsScrolled] = useState(false);
     const [isVisible, setIsVisible] = useState(true);
     const lastScrollY = useRef(0);
@@ -109,10 +112,10 @@ export default function Navbar() {
                         <Link to="/" className={`flex items-center shrink-0 ${showSolidNav ? 'text-main' : 'text-white'}`}>
                             {/* Optimized for 600x200 Horizontal WebP Logo */}
                             <img
-                                src="/logo.webp"
+                                src={branding?.logoUrl || "/logo.jpeg"}
                                 alt="Restaurant Logo"
                                 className="h-10 md:h-12 w-auto object-contain shrink-0 border-0 ring-0 shadow-none outline-none p-0 m-0"
-                                onError={(e) => (e.currentTarget.src = "/pwa-192x192.webp")}
+                                onError={(e) => (e.currentTarget.src = "/logo.jpeg")}
                             />
                         </Link>
 
@@ -177,7 +180,7 @@ export default function Navbar() {
                         {isInstallable && (
                             <button
                                 onClick={handleInstallClick}
-                                className={`flex items-center justify-center h-10 px-3 md:px-5 rounded-full border transition-all shadow-sm cursor-pointer group gap-2 ${isScrolled ? 'bg-primary/10 border-primary/20 text-primary hover:bg-primary hover:text-white' : 'bg-white/10 border-white/20 text-white hover:bg-white hover:text-black'}`}
+                                className={`flex items-center justify-center h-10 px-3 md:px-5 rounded-full border transition-all shadow-sm cursor-pointer group gap-2 ${showSolidNav ? 'bg-primary/10 border-primary/20 text-primary hover:bg-primary hover:text-white' : 'bg-white/10 border-white/20 text-white hover:bg-white hover:text-black'}`}
                             >
                                 <Download className="size-5 md:size-[18px]" />
                                 <span className="hidden md:inline text-[10px] font-black uppercase tracking-widest leading-none">Install App</span>
@@ -210,11 +213,11 @@ export default function Navbar() {
                         </Link>
 
                         {loading ? (
-                            <div className={`flex size-10 rounded-full items-center justify-center border transition-all ${isScrolled ? 'bg-dark/5 border-dark/10' : 'bg-white/5 border-white/10'}`}>
-                                <div className={`size-5 border-2 border-current/30 border-t-current rounded-full animate-spin ${isScrolled ? 'text-primary' : 'text-white'}`} />
+                            <div className={`flex size-10 rounded-full items-center justify-center border transition-all ${showSolidNav ? 'bg-dark/5 border-dark/10' : 'bg-white/5 border-white/10'}`}>
+                                <div className={`size-5 border-2 border-current/30 border-t-current rounded-full animate-spin ${showSolidNav ? 'text-primary' : 'text-white'}`} />
                             </div>
                         ) : user ? (
-                            <Link to="/profile" className={`flex items-center justify-center size-10 rounded-full border transition-all shadow-sm overflow-hidden cursor-pointer ${isScrolled ? 'bg-dark/5 border-dark/10 text-main hover:bg-primary hover:text-white' : 'bg-white/5 border-white/10 text-white hover:bg-white hover:text-black'}`}>
+                            <Link to="/profile" className={`flex items-center justify-center size-10 rounded-full border transition-all shadow-sm overflow-hidden cursor-pointer ${showSolidNav ? 'bg-dark/5 border-dark/10 text-main hover:bg-primary hover:text-white' : 'bg-white/5 border-white/10 text-white hover:bg-white hover:text-black'}`}>
                                 {user.photoURL ? (
                                     <img src={user.photoURL} alt={user.displayName || "User"} className="w-full h-full object-cover" />
                                 ) : (
@@ -224,7 +227,7 @@ export default function Navbar() {
                         ) : (
                             <button
                                 onClick={handleLogin}
-                                className={`flex items-center justify-center size-10 rounded-full border transition-all shadow-sm cursor-pointer ${isScrolled ? 'bg-dark/5 border-dark/10 text-main hover:bg-primary hover:text-white' : 'bg-white/5 border-white/10 text-white hover:bg-white hover:text-black'}`}
+                                className={`flex items-center justify-center size-10 rounded-full border transition-all shadow-sm cursor-pointer ${showSolidNav ? 'bg-dark/5 border-dark/10 text-main hover:bg-primary hover:text-white' : 'bg-white/5 border-white/10 text-white hover:bg-white hover:text-black'}`}
                             >
                                 <LogIn className="size-5" />
                             </button>

@@ -1,14 +1,20 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, User, Phone, Check, Copy, MessageSquare, MapPin } from 'lucide-react';
+import { useConfig } from '../../context/ConfigContext';
+import LocationPickerModal from './LocationPickerModal';
 
 interface DispatchOrderDetailsModalProps {
     order: any;
     onClose: () => void;
     onToggleItemServed?: (orderId: string, itemIdx: number) => Promise<void>;
+    onUpdateCustomerLocation?: (orderId: string, customerUid: string | undefined, customerPhone: string | undefined, coordinates: { lat: number; lng: number }) => Promise<void>;
 }
 
-export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps> = ({ order, onClose, onToggleItemServed }) => {
+export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps> = ({ order, onClose, onToggleItemServed, onUpdateCustomerLocation }) => {
+    const { features } = useConfig();
+    const [isMapOpen, setIsMapOpen] = useState(false);
+    
     const contactInfo = order.contactInfo;
     const [copiedId, setCopiedId] = useState<string | null>(null);
     const [loadingItems, setLoadingItems] = useState<Record<number, boolean>>({});
@@ -105,14 +111,40 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
 
                         {/* Address Card */}
                         {order.deliveryMethod === 'delivery' && (
-                            <div className="bg-blue-500/5 rounded-3xl p-6 border border-blue-500/10 space-y-3">
-                                <div className="flex items-center gap-2 border-b border-blue-500/10 pb-3 mb-2">
-                                    <MapPin className="size-4 text-blue-500" />
-                                    <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">Shipping Destination</span>
+                            <div className="bg-blue-500/5 rounded-3xl p-6 border border-blue-500/10 space-y-4">
+                                <div className="flex items-center justify-between border-b border-blue-500/10 pb-3 mb-2">
+                                    <div className="flex items-center gap-2">
+                                        <MapPin className="size-4 text-blue-500" />
+                                        <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">Shipping Destination</span>
+                                    </div>
+                                    {features.riderLocationPinning && (
+                                        <button
+                                            onClick={() => setIsMapOpen(true)}
+                                            className="px-2.5 py-1 bg-surface-lighter hover:bg-surface-light border border-border-subtle rounded-lg text-[9px] font-black uppercase tracking-wider text-primary cursor-pointer transition-all flex items-center gap-1"
+                                        >
+                                            <MapPin className="size-3" />
+                                            {order.coordinates ? 'Re-pin' : 'Pin GPS'}
+                                        </button>
+                                    )}
                                 </div>
                                 <p className="text-sm text-text-main font-bold leading-relaxed italic uppercase tracking-tight">
                                     {order.shippingAddress || contactInfo?.address || 'No address provided'}
                                 </p>
+                                {order.coordinates && (
+                                    <div className="flex items-center justify-between gap-2 p-3 bg-surface/50 border border-border-subtle rounded-2xl">
+                                        <span className="text-[9px] text-text-muted font-bold tracking-widest font-mono uppercase truncate">
+                                            Coords: {order.coordinates.lat.toFixed(6)}, {order.coordinates.lng.toFixed(6)}
+                                        </span>
+                                        <button
+                                            onClick={() => {
+                                                window.open(`https://www.google.com/maps/dir/?api=1&destination=${order.coordinates.lat},${order.coordinates.lng}`, '_blank');
+                                            }}
+                                            className="px-3 py-1.5 bg-blue-500 hover:bg-blue-600 text-white rounded-lg text-[9px] font-black uppercase tracking-widest cursor-pointer transition-all flex items-center gap-1 shadow-md shadow-blue-500/10"
+                                        >
+                                            Map
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         )}
 
@@ -223,6 +255,19 @@ export const DispatchOrderDetailsModal: React.FC<DispatchOrderDetailsModalProps>
                     </button>
                 </div>
             </div>
+
+            {isMapOpen && (
+                <LocationPickerModal
+                    isOpen={isMapOpen}
+                    onClose={() => setIsMapOpen(false)}
+                    initialCoords={order.coordinates}
+                    onConfirm={async (coords) => {
+                        if (onUpdateCustomerLocation) {
+                            await onUpdateCustomerLocation(order.id, order.uid, phone, coords);
+                        }
+                    }}
+                />
+            )}
         </div>,
         document.body
     );

@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
-    X, ChevronDown, ShoppingBag, Truck, Utensils, Smartphone, Tag,
+    X, ChevronDown, ShoppingBag, Truck, Utensils, Smartphone, Tag, PhoneCall,
     LayoutDashboard, Receipt, ChefHat, CreditCard, UserPlus, BarChart3, Settings,
-    Eye, EyeOff, Lock, Users, Ticket, Printer, Monitor, Activity, Tv, Boxes, Check, Landmark, Store
+    Eye, EyeOff, Lock, Users, Ticket, Printer, Monitor, Activity, Tv, Boxes, Check, Landmark, Store, ShieldCheck, Radio
 } from 'lucide-react';
 import type { Staff, Shift } from './types';
+import { usePlan } from '../../context/PlanContext';
 
 const ALL_PAGES = [
     { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="size-4" />, path: '/' },
@@ -24,11 +25,14 @@ const ALL_PAGES = [
     { id: 'analytics', label: 'Analytics', icon: <BarChart3 className="size-4" />, path: '/analytics' },
     { id: 'finance', label: 'Finance Center', icon: <Landmark className="size-4" />, path: '/finance' },
     { id: 'settings', label: 'Settings', icon: <Settings className="size-4" />, path: '/settings' },
+    { id: 'delivery-partners', label: 'Delivery Partners', icon: <Truck className="size-4" />, path: '/delivery-partners' },
+    { id: 'tax-management', label: 'Tax Compliance', icon: <ShieldCheck className="size-4" />, path: '/tax-management' },
     { id: 'receipt-settings', label: 'Receipts', icon: <Printer className="size-4" />, path: '/receipt-settings' },
     { id: 'display-settings', label: 'Display', icon: <Monitor className="size-4" />, path: '/display-settings' },
     { id: 'pickup-status', label: 'KDS Display', icon: <Tv className="size-4" />, path: '/pickup-status' },
     { id: 'branches', label: 'Branches', icon: <Store className="size-4" />, path: '/branches' },
-    { id: 'health', label: 'System Health', icon: <Activity className="size-4" />, path: '/health' },
+    { id: 'caller-id', label: 'Caller ID Access', icon: <PhoneCall className="size-4" />, path: '#' },
+    { id: 'live_location', label: 'Live Rider Location', icon: <Radio className="size-4" />, path: '#' }
 ];
 
 interface StaffModalProps {
@@ -45,6 +49,13 @@ interface StaffModalProps {
 }
 
 export default function StaffModal({ isOpen, onClose, editingStaff, categories, financeAccounts, branches, shifts, onSave, isSubmitting, currentUserRole }: StaffModalProps) {
+    const { plan } = usePlan();
+
+    const allowedPages = useMemo(() => {
+        if (!plan?.allowedPermissions) return ALL_PAGES;
+        return ALL_PAGES.filter(p => p.id === 'caller-id' || p.id === 'live_location' || plan.allowedPermissions?.includes(p.id));
+    }, [plan?.allowedPermissions]);
+
     const [formData, setFormData] = useState({
         email: '',
         password: '',
@@ -72,7 +83,11 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
         websiteOrdersOnly: false,
         stationId: '',
         allowedStatusUpdates: [] as string[],
-        allowedQuantityReductionStatuses: [] as string[]
+        allowedQuantityReductionStatuses: [] as string[],
+        address: '',
+        cnic: '',
+        mobileNumber: '',
+        joiningDate: ''
     });
     const [showPassword, setShowPassword] = useState(false);
     const [isCustomRole, setIsCustomRole] = useState(false);
@@ -111,7 +126,11 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 websiteOrdersOnly: editingStaff.websiteOrdersOnly || false,
                 stationId: editingStaff.stationId || '',
                 allowedStatusUpdates: editingStaff.allowedStatusUpdates || [],
-                allowedQuantityReductionStatuses: editingStaff.allowedQuantityReductionStatuses || []
+                allowedQuantityReductionStatuses: editingStaff.allowedQuantityReductionStatuses || [],
+                address: editingStaff.address || '',
+                cnic: editingStaff.cnic || '',
+                mobileNumber: editingStaff.mobileNumber || '',
+                joiningDate: editingStaff.joiningDate || ''
             });
 
             if (isCustom) {
@@ -149,7 +168,11 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 websiteOrdersOnly: false,
                 stationId: '',
                 allowedStatusUpdates: [],
-                allowedQuantityReductionStatuses: []
+                allowedQuantityReductionStatuses: [],
+                address: '',
+                cnic: '',
+                mobileNumber: '',
+                joiningDate: ''
             });
             setIsCustomRole(false);
             setCustomRoleValue('');
@@ -160,7 +183,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
     // Superadmin Auto-Override & Security Reset
     useEffect(() => {
         if (formData.role === 'superadmin') {
-            const allPerms = [...ALL_PAGES.map(p => p.id), 'online_payment', 'order-taker'];
+            const allPerms = [...allowedPages.map(p => p.id), 'online_payment', 'order-taker'];
 
             // Only update if current data doesn't include everything important
             if (!formData.permissions.includes('online_payment') || !formData.canAssignStaff) {
@@ -194,7 +217,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                 }));
             }
         }
-    }, [formData.role, categories, financeAccounts, editingStaff, ALL_PAGES]);
+    }, [formData.role, categories, financeAccounts, editingStaff, allowedPages]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -335,36 +358,36 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                 </div>
                                 <div className="space-y-1.5">
                                     <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Account Role</label>
-                                        <div className="relative">
-                                            <select
-                                                value={formData.role}
-                                                onChange={(e) => {
-                                                    const val = e.target.value;
-                                                    setFormData({ ...formData, role: val as any });
-                                                    setIsCustomRole(val === 'other');
-                                                }}
-                                                className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm appearance-none cursor-pointer [&>option]:bg-surface [&>option]:text-text-main"
-                                            >
-                                                <optgroup label="Standard Roles">
-                                                    <option value="cashier">Cashier</option>
-                                                    <option value="waiter">Waiter</option>
-                                                    <option value="chef">Kitchen Staff</option>
-                                                    <option value="rider">Rider</option>
-                                                    <option value="accountant">Accountant</option>
-                                                </optgroup>
-                                                <optgroup label="Management">
-                                                    <option value="admin">Admin</option>
-                                                    <option value="manager">Manager</option>
-                                                    <option value="general_manager">General Manager</option>
-                                                    <option value="partner">Business Partner</option>
-                                                    <option value="superadmin">Superadmin</option>
-                                                </optgroup>
-                                                <optgroup label="Other">
-                                                    <option value="other">Custom Role</option>
-                                                </optgroup>
-                                            </select>
-                                            <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
-                                        </div>
+                                    <div className="relative">
+                                        <select
+                                            value={formData.role}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                setFormData({ ...formData, role: val as any });
+                                                setIsCustomRole(val === 'other');
+                                            }}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm appearance-none cursor-pointer [&>option]:bg-surface [&>option]:text-text-main"
+                                        >
+                                            <optgroup label="Standard Roles">
+                                                <option value="cashier">Cashier</option>
+                                                <option value="waiter">Waiter</option>
+                                                <option value="chef">Kitchen Staff</option>
+                                                <option value="rider">Rider</option>
+                                                <option value="accountant">Accountant</option>
+                                            </optgroup>
+                                            <optgroup label="Management">
+                                                <option value="admin">Admin</option>
+                                                <option value="manager">Manager</option>
+                                                <option value="general_manager">General Manager</option>
+                                                <option value="partner">Business Partner</option>
+                                                <option value="superadmin">Superadmin</option>
+                                            </optgroup>
+                                            <optgroup label="Other">
+                                                <option value="other">Custom Role</option>
+                                            </optgroup>
+                                        </select>
+                                        <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 size-4 text-text-muted pointer-events-none" />
+                                    </div>
                                 </div>
 
                                 {(formData.permissions.includes('order-taker') || currentUserRole === 'superadmin') && (
@@ -452,6 +475,51 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                     <p className="text-[9px] text-text-muted italic px-1 opacity-70">
                                         Staff will only see data (orders, items, etc.) for selected branches.
                                     </p>
+                                </div>
+                            </div>
+
+                            {/* Personal Information */}
+                            <div className="space-y-4 border-t border-border-subtle pt-4">
+                                <h3 className="text-[10px] font-black text-primary uppercase tracking-widest">Personal Information</h3>
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div className="space-y-1.5 col-span-2">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Address</label>
+                                        <textarea
+                                            value={formData.address}
+                                            onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm resize-none h-20"
+                                            placeholder="Complete physical address"
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">CNIC Number</label>
+                                        <input
+                                            type="text"
+                                            value={formData.cnic}
+                                            onChange={(e) => setFormData({ ...formData, cnic: e.target.value })}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                            placeholder="e.g. 35202-XXXXXXX-X"
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Mobile Number</label>
+                                        <input
+                                            type="text"
+                                            value={formData.mobileNumber}
+                                            onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value })}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm"
+                                            placeholder="e.g. 03XXXXXXXXX"
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5 col-span-2">
+                                        <label className="text-[10px] font-black text-text-muted uppercase tracking-widest ml-1">Joining Date</label>
+                                        <input
+                                            type="date"
+                                            value={formData.joiningDate}
+                                            onChange={(e) => setFormData({ ...formData, joiningDate: e.target.value })}
+                                            className="w-full bg-surface-light border border-border-subtle rounded-xl p-4 text-text-main focus:border-primary outline-none transition-all font-bold text-sm [color-scheme:dark]"
+                                        />
+                                    </div>
                                 </div>
                             </div>
 
@@ -593,7 +661,7 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                 <div className="flex gap-2">
                                     <button
                                         type="button"
-                                        onClick={() => setFormData({ ...formData, permissions: ALL_PAGES.map(p => p.id) })}
+                                        onClick={() => setFormData({ ...formData, permissions: allowedPages.map(p => p.id) })}
                                         className="text-[8px] font-black text-primary hover:text-primary-dark uppercase tracking-tighter cursor-pointer"
                                     >
                                         Select All
@@ -609,11 +677,15 @@ export default function StaffModal({ isOpen, onClose, editingStaff, categories, 
                                 </div>
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                {ALL_PAGES.map(perm => (
+                                {allowedPages.map(perm => (
                                     <button
                                         key={perm.id}
                                         type="button"
                                         onClick={() => {
+                                            if (perm.id === 'caller-id' && !plan?.features?.callerIdDetection) {
+                                                alert("Caller ID feature is locked. Please upgrade your subscription plan to enable this permission!");
+                                                return;
+                                            }
                                             const current = formData.permissions;
                                             const updated = current.includes(perm.id)
                                                 ? current.filter(p => p !== perm.id)

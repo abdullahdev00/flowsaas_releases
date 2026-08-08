@@ -1,24 +1,40 @@
 {
   "name": "admin",
   "private": true,
-  "version": "5.5.0",
+  "version": "6.3.0",
   "description": "Tech Dine - Powered by FlowSaas",
   "author": "FlowSaas",
   "type": "module",
-  "main": "electron-main.cjs",
   "scripts": {
+    "predev": "node copy-wasm.js",
+    "predev:android": "node copy-wasm.js",
+    "prebuild": "node copy-wasm.js",
     "dev": "vite",
-    "dev:electron": "concurrently \"vite --port 5173 --strictPort\" \"wait-on http://localhost:5173 && electron . --dev\"",
+    "dev:android": "concurrently \"vite --port 5173 --strictPort\" \"wait-on http://localhost:5173 && pnpm exec cap run android --live-reload --port 5173 --forwardPorts 5173:5173 --target mzjflj8xgekzkzqc --host localhost\"",
     "build": "tsc -b && vite build",
+    "build:android": "build-apk.bat",
     "lint": "eslint .",
     "preview": "vite preview",
-    "package:win": "pnpm build && electron-builder --win"
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
   },
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^8.1.3",
+    "@capacitor-community/sqlite": "^8.1.0",
     "@capacitor/android": "^8.3.3",
+    "@capacitor/app": "^8.1.1",
     "@capacitor/cli": "^8.3.3",
     "@capacitor/core": "^8.3.3",
+    "@capacitor/filesystem": "^8.1.2",
+    "@capacitor/geolocation": "^8.2.0",
+    "@capacitor/local-notifications": "^8.2.1",
+    "@capacitor/network": "^8.0.1",
+    "@capacitor/share": "^8.0.1",
+    "@capawesome/capacitor-background-task": "^8.0.2",
+    "@tauri-apps/api": "^2.11.1",
+    "@tauri-apps/plugin-process": "^2.3.1",
+    "@tauri-apps/plugin-updater": "^2.10.1",
     "axios": "^1.16.0",
     "buffer": "^6.0.3",
     "capacitor-thermal-printer": "^0.2.5",
@@ -33,9 +49,15 @@
     "express": "^5.2.1",
     "firebase": "^12.7.0",
     "html5-qrcode": "^2.3.8",
+    "jeep-sqlite": "^2.8.0",
+    "jsbarcode": "^3.12.3",
     "jspdf": "^4.0.0",
     "jspdf-autotable": "^5.0.7",
+    "leaflet": "^1.9.4",
+    "localforage": "^1.10.0",
     "lucide-react": "^0.575.0",
+    "papaparse": "^5.5.4",
+    "pdfjs-dist": "^6.1.200",
     "pouchdb": "^9.0.0",
     "pouchdb-find": "^9.0.0",
     "qrcode.react": "^4.2.0",
@@ -44,15 +66,21 @@
     "react-router-dom": "^7.11.0",
     "react-thermal-printer": "^0.22.0",
     "recharts": "^3.7.0",
+    "sql.js": "1.11.0",
     "vite-plugin-node-polyfills": "^0.26.0",
+    "xlsx": "^0.18.5",
     "zustand": "^5.0.9"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
     "@tailwindcss/forms": "^0.5.11",
     "@tailwindcss/postcss": "^4.1.18",
+    "@tauri-apps/cli": "^2.11.4",
     "@types/crypto-js": "^4.2.2",
+    "@types/jsbarcode": "^3.11.4",
+    "@types/leaflet": "^1.9.21",
     "@types/node": "^24.10.1",
+    "@types/papaparse": "^5.5.2",
     "@types/pouchdb": "^6.4.2",
     "@types/pouchdb-find": "^7.3.3",
     "@types/react": "^19.2.5",
@@ -61,8 +89,6 @@
     "@vitejs/plugin-react": "^6.0.1",
     "autoprefixer": "^10.4.23",
     "concurrently": "^9.2.1",
-    "electron": "^40.8.0",
-    "electron-builder": "^26.8.1",
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
@@ -76,25 +102,9 @@
     "wait-on": "^9.0.4",
     "workbox-window": "^7.4.0"
   },
-  "build": {
-    "appId": "com.techdine.pos",
-    "productName": "Tech Dine",
-    "directories": {
-      "output": "dist-electron"
-    },
-    "files": [
-      "dist/**/*",
-      "electron-main.cjs",
-      "preload.cjs",
-      ".env",
-      ".env2",
-      "package.json",
-      "local-server/**/*",
-      "node_modules/**/*"
-    ],
-    "win": {
-      "target": "nsis",
-      "icon": "public/logo.png"
+  "pnpm": {
+    "overrides": {
+      "sql.js": "1.11.0"
     }
   }
 }

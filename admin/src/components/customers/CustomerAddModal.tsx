@@ -24,7 +24,7 @@ export default function CustomerAddModal({ onClose, onSuccess }: CustomerAddModa
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [activeSpeechField, setActiveSpeechField] = useState<string | null>(null);
-    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
 
     // Smart IP resolution
     const getTargetIp = () => {
@@ -68,6 +68,56 @@ export default function CustomerAddModal({ onClose, onSuccess }: CustomerAddModa
         try {
             const searchKeywords = generateSearchKeywords(formData.displayName, formData.phoneNumber, formData.whatsappNumber);
             const newDocRef = doc(collection(db, 'users'));
+
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+
+                const now = new Date().toISOString();
+                const generatedId = newDocRef.id;
+
+                const customerData = {
+                    id: generatedId,
+                    displayName: formData.displayName,
+                    email: formData.email,
+                    phoneNumber: formData.phoneNumber,
+                    whatsappNumber: formData.whatsappNumber || formData.phoneNumber,
+                    isVipManual: formData.isVipManual,
+                    isLedgerEnabled: formData.isLedgerEnabled,
+                    ledgerBalance: 0,
+                    searchKeywords,
+                    createdAt: now,
+                    updatedAt: now,
+                    role: 'customer',
+                    source: 'admin-panel'
+                };
+
+                let syncStatus = 'pending';
+                if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                    try {
+                        const { setDoc, serverTimestamp } = await import('firebase/firestore');
+                        await setDoc(newDocRef, {
+                            ...formData,
+                            searchKeywords,
+                            createdAt: serverTimestamp(),
+                            updatedAt: serverTimestamp()
+                        });
+                        syncStatus = 'synced';
+                    } catch (fbErr) {
+                        console.error('[CustomerAdd SQLite Cloud Sync failed]', fbErr);
+                    }
+                }
+
+                await sqliteService.run(
+                    'INSERT INTO customers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?)',
+                    [generatedId, JSON.stringify(customerData), now, syncStatus]
+                );
+
+                if (onSuccess) onSuccess(customerData);
+                onClose();
+                return;
+            }
 
             // --- MONGO MODE ---
             if (isMongoLocalEnabled) {

@@ -1,8 +1,13 @@
 export interface Variant {
     id: string;
     label: string;
+    labelUrdu?: string;
+    nameUrdu?: string;
     price: number;
+    wholesalePrice?: number;
+    companyPrice?: number;
     isAvailable: boolean;
+    isOpenPrice?: boolean;
     costPrice?: number;
     inventoryConfig?: {
         mode: 'none' | 'stock' | 'recipe' | 'ready';
@@ -25,14 +30,26 @@ export interface Flavor {
 export interface MenuItem {
     id: string;
     title: string;
+    titleUrdu?: string;
+    nameUrdu?: string;
     description: string;
     price: number;
+    wholesalePrice?: number;
+    companyPrice?: number;
     imageUrl: string;
     category: string;
     isAvailable: boolean;
+    isOpenPrice?: boolean;
     isCustomizable?: boolean;
     maxItems?: number;
     costPrice?: number;
+    barcode?: string;
+    barcodes?: string[];
+    qrcode?: string;
+    qrcodes?: string[];
+    models?: string[];
+    formulas?: string[];
+    batches?: string[];
     items?: {
         productId?: string;
         productTitle?: string;
@@ -49,6 +66,7 @@ export interface MenuItem {
         categoryId?: string;
         categoryName?: string;
         isFlavorDynamic?: boolean;
+        isEditable?: boolean;
     }[];
     variants?: Variant[];
     flavors?: Flavor[];
@@ -63,6 +81,8 @@ export interface MenuItem {
     }>;
     platformPrices?: Record<string, number | string>;
     order?: number;
+    discountType?: 'percentage' | 'fixed';
+    discountValue?: number;
 }
 
 export interface Category {
@@ -108,8 +128,14 @@ export interface SubItem {
 export interface CartItem extends MenuItem {
     quantity: number;
     notes?: string;
+    instructions?: string;
     selectedVariant?: Variant;
     selectedFlavor?: Flavor;
+    originalPrice?: number;
+    menuPrice?: number;
+    priceMode?: 'retail' | 'wholesale' | 'cost' | 'company';
+    cartDiscountType?: 'percentage' | 'fixed' | null;
+    cartDiscountValue?: number;
     isReady?: boolean;
     readyQuantity?: number; // Internal counter for partial readiness
     readyAt?: any;
@@ -123,7 +149,6 @@ export interface CartItem extends MenuItem {
     servedBy?: any;
     subItems?: SubItem[];
     basePrice?: number;
-    // Dynamic Deal Selections
     selectedSelections?: {
         itemIndex: number;
         productId: string;
@@ -134,6 +159,7 @@ export interface CartItem extends MenuItem {
         variantId?: string;
         flavorLabel?: string;
         flavorId?: string;
+        isSwapped?: boolean;
     }[];
 }
 

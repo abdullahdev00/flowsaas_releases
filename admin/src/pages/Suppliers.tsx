@@ -53,7 +53,57 @@ export default function Suppliers() {
         supplier: null
     });
 
-    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
+    const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
+
+    const fetchSqliteSuppliers = async () => {
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+
+            const rows = await sqliteService.query('SELECT data FROM suppliers');
+            const allData = rows.map(r => JSON.parse(r.data)) as Supplier[];
+
+            // Sort by updatedAt in JS
+            allData.sort((a, b) => {
+                const dateA = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+                const dateB = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+                return dateB - dateA;
+            });
+
+            // Filter by businessId in JS for consistency and to avoid complex indexes
+            const businessFiltered = allData.filter(s => {
+                if (isFirebaseLegacy) return true;
+                if (!businessId) return true;
+                return !s.businessId || s.businessId === businessId;
+            });
+
+            const filtered = activeBranchId && activeBranchId !== 'all'
+                ? businessFiltered.filter((s: any) =>
+                    s.branchId === activeBranchId || 
+                    s.branchId === 'all' ||
+                    (s.branchIds && Array.isArray(s.branchIds) && (s.branchIds.includes(activeBranchId) || s.branchIds.includes('all')))
+                )
+                : businessFiltered;
+
+            setSuppliers(filtered);
+        } catch (err) {
+            console.error("Local SQLite suppliers fetch error:", err);
+        } finally {
+            setLoading(false);
+        }
+    };
 
     const fetchLocalSuppliers = async () => {
         if (!isMongoLocalEnabled) return;
@@ -72,7 +122,21 @@ export default function Suppliers() {
         }
     };
 
+    const handleRefresh = () => {
+        if (isSqliteLocalEnabled) {
+            fetchSqliteSuppliers();
+        } else if (isMongoLocalEnabled) {
+            fetchLocalSuppliers();
+        }
+    };
+
     useEffect(() => {
+        if (isSqliteLocalEnabled) {
+            fetchSqliteSuppliers();
+            const interval = setInterval(fetchSqliteSuppliers, 5000);
+            return () => clearInterval(interval);
+        }
+
         if (isMongoLocalEnabled) {
             fetchLocalSuppliers();
             const interval = setInterval(fetchLocalSuppliers, 5000);
@@ -117,7 +181,7 @@ export default function Suppliers() {
             setLoading(false);
         });
         return () => unsubscribe();
-    }, [activeBranchId, isMongoLocalEnabled, localServerUrl, businessId, isFirebaseLegacy]);
+    }, [activeBranchId, isMongoLocalEnabled, localServerUrl, businessId, isFirebaseLegacy, isSqliteLocalEnabled]);
 
     const handleEditSupplier = (supplier: Supplier) => {
         setEditingSupplier(supplier);
@@ -132,6 +196,81 @@ export default function Suppliers() {
     const confirmDeleteSupplier = async () => {
         if (!confirmDelete.id) return;
         setIsDeleting(true);
+
+        if (isSqliteLocalEnabled) {
+            const previousSuppliers = [...suppliers];
+            setSuppliers(prev => prev.filter(s => s.id !== confirmDelete.id));
+            setConfirmDelete({ isOpen: false, id: '' });
+
+            try {
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                // 1. Delete supplier
+                await sqliteService.run('DELETE FROM suppliers WHERE id = ?', [confirmDelete.id]);
+
+                // 2. Fetch and delete related transactions from suppliertransactions
+                const rows = await sqliteService.query('SELECT id, data FROM suppliertransactions');
+                const txsToDelete = rows.filter(r => {
+                    try {
+                        return JSON.parse(r.data).supplierId === confirmDelete.id;
+                    } catch {
+                        return false;
+                    }
+                });
+
+                for (const tx of txsToDelete) {
+                    await sqliteService.run('DELETE FROM suppliertransactions WHERE id = ?', [tx.id]);
+                }
+
+                // 3. Firestore sync if online and enabled
+                if (isSqliteCloudSyncEnabled && isOnline) {
+                    const { doc, writeBatch, collection, query, where, getDocs } = await import('firebase/firestore');
+                    const batch = writeBatch(db);
+
+                    batch.delete(doc(db, 'suppliers', confirmDelete.id));
+
+                    let txQuery = query(collection(db, 'supplier_transactions'), where('supplierId', '==', confirmDelete.id));
+                    if (!isFirebaseLegacy && businessId) {
+                        txQuery = query(collection(db, 'supplier_transactions'), where('supplierId', '==', confirmDelete.id), where('businessId', '==', businessId));
+                    }
+                    const txDocs = await getDocs(txQuery);
+
+                    const storagePromises: Promise<any>[] = [];
+                    txDocs.forEach((docSnap: any) => {
+                        const data = docSnap.data();
+                        if (data.attachmentUrl) {
+                            const deleteFn = async () => {
+                                try {
+                                    const attachmentRef = ref(storage, data.attachmentUrl);
+                                    await deleteObject(attachmentRef);
+                                } catch (e) {
+                                    try {
+                                        const path = decodeURIComponent(data.attachmentUrl).split('/o/')[1]?.split('?')[0];
+                                        if (path) await deleteObject(ref(storage, path));
+                                    } catch (e2) {}
+                                }
+                            };
+                            storagePromises.push(deleteFn());
+                        }
+                        batch.delete(docSnap.ref);
+                    });
+
+                    if (storagePromises.length > 0) {
+                        await Promise.all(storagePromises);
+                    }
+
+                    await batch.commit();
+                }
+            } catch (err) {
+                console.error("Local delete error:", err);
+                setSuppliers(previousSuppliers); // Rollback
+                alert("Failed to delete from SQLite database. Rolling back...");
+            } finally {
+                setIsDeleting(false);
+            }
+            return;
+        }
 
         if (isMongoLocalEnabled) {
             const previousSuppliers = [...suppliers];
@@ -249,7 +388,7 @@ export default function Suppliers() {
             {isFormOpen && (
                 <SupplierFormModal
                     onClose={handleFormClose}
-                    onSuccess={() => {/* Toast? */ }}
+                    onSuccess={handleRefresh}
                     editingSupplier={editingSupplier}
                 />
             )}
@@ -259,7 +398,7 @@ export default function Suppliers() {
                 <SupplierLedgerModal
                     supplier={selectedSupplier}
                     onClose={() => setSelectedSupplier(null)}
-                    onRefresh={fetchLocalSuppliers}
+                    onRefresh={handleRefresh}
                 />
             )}
 
@@ -268,7 +407,7 @@ export default function Suppliers() {
                 <SupplierTransactionModal
                     isOpen={transactionModal.isOpen}
                     onClose={() => setTransactionModal((prev: any) => ({ ...prev, isOpen: false }))}
-                    onSuccess={fetchLocalSuppliers}
+                    onSuccess={handleRefresh}
                     type={transactionModal.type}
                     supplier={transactionModal.supplier}
                 />

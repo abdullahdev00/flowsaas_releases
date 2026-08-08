@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { sqliteService } from '../../services/sqliteService';
 import { db, auth } from '../../firebase';
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 import { createPortal } from 'react-dom';
@@ -7,7 +8,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import ConfirmationModal from '../ui/ConfirmationModal';
-import { doc, setDoc, serverTimestamp, onSnapshot, getDoc, runTransaction } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp, onSnapshot, getDoc } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { useConfig } from '../../context/ConfigContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -16,9 +17,9 @@ import PlanModal from './PlanModal';
 import QRScannerModal from '../common/QRScannerModal';
 import BranchSelectorModal from './BranchSelectorModal';
 import BackgroundScanner from '../common/BackgroundScanner';
-import DataModeSyncModal from './DataModeSyncModal';
 import LocalServerConfigModal from './LocalServerConfigModal';
 import { PrinterConfigModal } from './PrinterConfigModal';
+import { QRCodeCanvas } from 'qrcode.react';
 import {
     ChevronDown,
     Camera,
@@ -51,15 +52,16 @@ import {
     Building2,
     Database,
     Cloud,
-    Printer
+    Printer,
+    PhoneCall,
+    Lock,
+    Wifi
 } from 'lucide-react';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { useMenuStore } from '../../store/useMenuStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 
 
-
-const isElectron = !!(window as any).isElectron;
 
 interface HeaderProps {
     onMenuClick: () => void;
@@ -68,7 +70,7 @@ interface HeaderProps {
 
 export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const { searchQuery, setSearchQuery } = useSearch();
-    const { name, role, user, permissions, walletBalance, shiftStart, shiftEnd, activeBranchId, setActiveBranchId, branchAccess } = useAuth();
+    const { name: authName, role: authRole, user, permissions: authPermissions, walletBalance, shiftStart: authShiftStart, shiftEnd: authShiftEnd, activeBranchId, setActiveBranchId, branchAccess, businessId, isFirebaseLegacy } = useAuth();
     const { branches, sync: syncMenu } = useMenuStore();
     const {
         isLocalFirst, setLocalFirst,
@@ -82,8 +84,87 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         setAutoDiscover,
         setBroadcastedIp,
         setLastBroadcastTime,
-        detectedIps: storeDetectedIps
+        detectedIps: storeDetectedIps,
+        isSqliteLocalEnabled,
+        databaseType
     } = useLocalServerStore();
+
+    const [sqliteWalletBalance, setSqliteWalletBalance] = useState<number | null>(null);
+    const [sqliteStaffProfile, setSqliteStaffProfile] = useState<any>(null);
+
+    const role = (isSqliteLocalEnabled && sqliteStaffProfile?.role) ? sqliteStaffProfile.role : authRole;
+    const isSuperAdmin = role?.toLowerCase() === 'superadmin';
+    const permissions = (isSqliteLocalEnabled && sqliteStaffProfile?.permissions) ? sqliteStaffProfile.permissions : authPermissions;
+    const shiftStart = (isSqliteLocalEnabled && sqliteStaffProfile?.shiftStart) ? sqliteStaffProfile.shiftStart : authShiftStart;
+    const shiftEnd = (isSqliteLocalEnabled && sqliteStaffProfile?.shiftEnd) ? sqliteStaffProfile.shiftEnd : authShiftEnd;
+    const name = (isSqliteLocalEnabled && sqliteStaffProfile?.name) ? sqliteStaffProfile.name : authName;
+    
+    const [isPairingModalOpen, setIsPairingModalOpen] = useState(false);
+    const [pairingMode, setPairingMode] = useState<'local' | 'tunnel'>('local');
+    const [localServerInfo, setLocalServerInfo] = useState<{ ips: Array<{ name: string, address: string }> }>({ ips: [] });
+    const [selectedLocalIp, setSelectedLocalIp] = useState<string>('');
+    const [activeTunnelUrl, setActiveTunnelUrl] = useState<string | null>(null);
+
+    // Fetch local server info (IPs) & cloud tunnel URL when pairing modal is open
+    useEffect(() => {
+        if (isPairingModalOpen) {
+            const targetIp = mongoIp || localServerIp || 'localhost';
+            
+            // 1. Fetch IPs from local-server
+            fetch(`http://${targetIp}:3001/api/system/info`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success && data.ips) {
+                        setLocalServerInfo({ ips: data.ips });
+                        // Default to the first detected IP if none selected
+                        const defaultIp = data.ips[0]?.address || '';
+                        setSelectedLocalIp(prev => prev || defaultIp);
+                    }
+                })
+                .catch(err => console.warn("Failed to fetch host IP in Header:", err));
+
+            // 2. Fetch active tunnel URL (from local server /status, or Firestore branch doc)
+            const fetchActiveTunnel = async () => {
+                try {
+                    const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId}&databaseType=${databaseType}`, { signal: AbortSignal.timeout(1500) });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.tunnelUrl) {
+                            setActiveTunnelUrl(data.tunnelUrl);
+                            return;
+                        }
+                    }
+                } catch (_) {
+                    // Ignore and fallback to Firestore
+                }
+
+                if (activeBranchId && activeBranchId !== 'all') {
+                    try {
+                        const docSnap = await getDoc(doc(db, 'branches', activeBranchId));
+                        if (docSnap.exists()) {
+                            const data = docSnap.data();
+                            if (data.tunnelUrl) {
+                                setActiveTunnelUrl(data.tunnelUrl);
+                            }
+                        }
+                    } catch (e) {
+                        console.error('Failed to fetch active tunnel url in Header:', e);
+                    }
+                }
+            };
+            fetchActiveTunnel();
+        }
+    }, [isPairingModalOpen, activeBranchId, mongoIp, localServerIp]);
+
+    const hasCallerIdAccess = isSuperAdmin || permissions?.includes('caller-id');
+    const terminalToken = useMemo(() => {
+        let tok = localStorage.getItem('caller_id_terminal_token');
+        if (!tok) {
+            tok = 'term_' + Math.random().toString(36).substring(2, 11) + '_' + Date.now().toString(36);
+            localStorage.setItem('caller_id_terminal_token', tok);
+        }
+        return tok;
+    }, []);
 
     const [isIpConfigOpen, setIsIpConfigOpen] = useState(false);
     const [tempIp, setTempIp] = useState(localServerIp);
@@ -94,12 +175,12 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
 
         const isDev = import.meta.env.MODE === 'development';
         // Safety: If we are on web and somehow set to localhost, force Remote Node (unless in Dev mode)
-        if (!isElectron && !isDev && localServerIp === 'localhost') {
+        if (!isDev && localServerIp === 'localhost') {
             setAutoDiscover(true);
             setTempIp('');
             setLocalServerIp('');
         }
-    }, [localServerIp, isElectron]);
+    }, [localServerIp]);
 
     const [isBranchSwitcherOpen, setIsBranchSwitcherOpen] = useState(false);
     const { theme, toggleTheme } = useTheme();
@@ -115,13 +196,6 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const [isNotificationOpen, setIsNotificationOpen] = useState(false);
     const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
     const [showNotificationSettings, setShowNotificationSettings] = useState(false);
-    const [isModeSyncModalOpen, setIsModeSyncModalOpen] = useState(false);
-    const [pendingLocalFirst, setPendingLocalFirst] = useState(false);
-    const [isSyncInProgress, setIsSyncInProgress] = useState(false);
-    const [shouldSyncOnSwitch, setShouldSyncOnSwitch] = useState(true);
-    const [cloudCounter, setCloudCounter] = useState<number | null>(null);
-    const [localCounter, setLocalCounter] = useState<number | null>(null);
-    const [isLoadingCounters, setIsLoadingCounters] = useState(false);
     const [isPrinterConfigOpen, setIsPrinterConfigOpen] = useState(false);
     const {
         notifications,
@@ -134,8 +208,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         isMuted,
         toggleMute,
         settings: notificationSettings,
-        updateSettings,
-        addNotification
+        updateSettings
     } = useNotificationStore();
     const count = unreadCount();
 
@@ -147,7 +220,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         return diff > 0 && diff <= 1000 * 60 * 60 * 24; // 24 hours
     }, [plan, isExpired]);
 
-    const isSuperAdmin = role?.toLowerCase() === 'superadmin';
+
 
     const [localWalletBalance, setLocalWalletBalance] = useState<number | null>(null);
 
@@ -179,9 +252,40 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         return () => clearInterval(interval);
     }, [isMongoLocalEnabled, mongoIp, user?.email]);
 
-    const displayWalletBalance = (isMongoLocalEnabled && localWalletBalance !== null) 
-        ? localWalletBalance 
-        : walletBalance;
+    // Sync Wallet Balance & Staff Profile from SQLite if enabled
+    useEffect(() => {
+        if (!isSqliteLocalEnabled || !user?.email) {
+            setSqliteWalletBalance(null);
+            setSqliteStaffProfile(null);
+            return;
+        }
+
+        const fetchSqliteProfile = async () => {
+            try {
+                const rows = await sqliteService.query(
+                    `SELECT data FROM admins WHERE id = ?`,
+                    [user!.email!.toLowerCase()]
+                );
+                if (rows.length > 0 && rows[0].data) {
+                    const parsed = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
+                    setSqliteWalletBalance(parsed.walletBalance ?? 0);
+                    setSqliteStaffProfile(parsed);
+                }
+            } catch (err) {
+                // Silently handle - SQLite may not be initialized yet
+            }
+        };
+
+        fetchSqliteProfile();
+        const interval = setInterval(fetchSqliteProfile, 3000); // Poll every 3 seconds
+        return () => clearInterval(interval);
+    }, [isSqliteLocalEnabled, user?.email]);
+
+    const displayWalletBalance = (isSqliteLocalEnabled && sqliteWalletBalance !== null)
+        ? sqliteWalletBalance
+        : (isMongoLocalEnabled && localWalletBalance !== null) 
+            ? localWalletBalance 
+            : walletBalance;
 
     // Plan Expiry Monitoring & Critical Popups
     useEffect(() => {
@@ -348,24 +452,90 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         if (!user?.email) return;
         const dateStr = new Date().toISOString().slice(0, 10); // format(new Date(), 'yyyy-MM-dd');
         const docId = `${user.email.toLowerCase()}_${dateStr}`;
+
+        // SQLite mode: poll attendance from local DB
+        if (isSqliteLocalEnabled) {
+            const fetchSqliteAttendance = async () => {
+                try {
+                    const rows = await sqliteService.query(
+                        `SELECT data FROM staffattendances WHERE id = ?`,
+                        [docId]
+                    );
+                    if (rows.length > 0 && rows[0].data) {
+                        const parsed = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
+                        setTodayAttendance(parsed);
+                    } else {
+                        setTodayAttendance(null);
+                    }
+                } catch (err) {
+                    // Silently handle
+                }
+            };
+
+            fetchSqliteAttendance();
+            const interval = setInterval(fetchSqliteAttendance, 5000);
+            return () => clearInterval(interval);
+        }
+
+        // Default: Firestore real-time listener
         const unsub = onSnapshot(doc(db, 'staff_attendance', docId), (snap) => {
             setTodayAttendance(snap.exists() ? snap.data() : null);
         });
         return () => unsub();
-    }, [user?.email]);
+    }, [user?.email, isSqliteLocalEnabled]);
 
 
-    const activeBranch = branches.find(b => b.id === activeBranchId);
-    const accessibleBranches = role === 'superadmin'
-        ? branches
-        : branches.filter(b => branchAccess.includes(b.id));
-
-    // Auto-select first branch if none selected and data loaded
-    useEffect(() => {
-        if (!activeBranchId && accessibleBranches.length > 0) {
-            setActiveBranchId(accessibleBranches[0].id);
+    // Filter branches by businessId if not in legacy mode
+    const tenantBranches = useMemo(() => {
+        if (!isFirebaseLegacy && businessId) {
+            return branches.filter(b => !b.businessId || b.businessId === businessId);
         }
-    }, [accessibleBranches, activeBranchId, setActiveBranchId]);
+        return branches;
+    }, [branches, businessId, isFirebaseLegacy]);
+
+    const activeBranch = tenantBranches.find(b => b.id === activeBranchId);
+    const accessibleBranches = useMemo(() => {
+        return role === 'superadmin'
+            ? tenantBranches
+            : tenantBranches.filter(b => branchAccess.includes(b.id));
+    }, [tenantBranches, role, branchAccess]);
+
+    // Auto-select branch on startup/refresh:
+    // - If only 1 branch exists, auto-select it.
+    // - If 2 or more branches exist:
+    //   - If the last selected branch in localStorage is valid, select it.
+    //   - Otherwise, default to 'all' (if superadmin) or first accessible branch.
+    useEffect(() => {
+        if (branches.length === 0) return; // Wait until branches are loaded
+
+        const savedBranchId = localStorage.getItem('pos_active_branch_id');
+        
+        if (accessibleBranches.length === 1) {
+            const singleBranchId = accessibleBranches[0].id;
+            if (activeBranchId !== singleBranchId) {
+                setActiveBranchId(singleBranchId);
+            }
+        } else if (accessibleBranches.length >= 2) {
+            // Check if saved branch is in the accessible list
+            const isSavedValid = savedBranchId && (
+                savedBranchId === 'all' 
+                    ? (role === 'superadmin') 
+                    : accessibleBranches.some(b => b.id === savedBranchId)
+            );
+            
+            if (isSavedValid) {
+                if (activeBranchId !== savedBranchId) {
+                    setActiveBranchId(savedBranchId!);
+                }
+            } else {
+                // Default to 'all' (for superadmin) or first accessible branch (for staff)
+                const defaultId = (role === 'superadmin') ? 'all' : (accessibleBranches[0]?.id || null);
+                if (defaultId && activeBranchId !== defaultId) {
+                    setActiveBranchId(defaultId);
+                }
+            }
+        }
+    }, [accessibleBranches, activeBranchId, role, setActiveBranchId, branches.length]);
 
     // Update local server IP when branch changes
     const lastBranchId = useRef<string | null>(null);
@@ -395,9 +565,9 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     const clearTimerRef = useRef<any>(null);
 
     useEffect(() => {
-        syncMenu('header-global', activeBranchId);
+        syncMenu('header-global', activeBranchId, businessId, isFirebaseLegacy);
         // We don't unsync header to keep branches/settings alive
-    }, [activeBranchId, syncMenu]);
+    }, [activeBranchId, syncMenu, businessId, isFirebaseLegacy, isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline, isSqliteLocalEnabled]);
 
     // Clear search query on page change
     useEffect(() => {
@@ -510,133 +680,53 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         setIsProfileOpen(false);
     };
 
-    // Mode Sync Logic Handlers
+    // Mode Toggle Handler (Direct toggle without sync numbers modal)
     const handleModeToggle = async (val: boolean) => {
-        // Reset states
-        setCloudCounter(null);
-        setLocalCounter(null);
-        setIsLoadingCounters(false);
-
-        setPendingLocalFirst(val);
-        setShouldSyncOnSwitch(true); // Default to sync
-        setIsModeSyncModalOpen(true);
-
-        // Fetch counters for display
-        if (activeBranchId && localServerIp) {
-            setIsLoadingCounters(true);
-            try {
-                // Fetch Cloud Counter
-                const counterRef = doc(db, 'branch_counters', activeBranchId);
-                const snap = await getDoc(counterRef);
-                const cloudVal = snap.exists() ? (snap.data().lastOrderNumber || 0) : 0;
-                setCloudCounter(cloudVal);
-
-                // Fetch Local Counter
-                const res = await fetch(`http://${localServerIp}:3001/api/orders/counter/current?branchId=${activeBranchId}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data.success) {
-                        setLocalCounter(data.orderNumber);
-                    }
-                }
-            } catch (err) {
-                console.error("Failed to fetch counter preview:", err);
-            } finally {
-                setIsLoadingCounters(false);
-            }
-        }
-    };
-
-    const executeModeSwitch = async () => {
-        if (shouldSyncOnSwitch && activeBranchId && localServerIp) {
-            setIsSyncInProgress(true);
-            try {
-                if (pendingLocalFirst) {
-                    // Pull from Firebase to Local: "ka local mode sync krna ha?"
-                    const counterRef = doc(db, 'branch_counters', activeBranchId);
-                    const snap = await getDoc(counterRef);
-                    if (snap.exists()) {
-                        const cloudVal = snap.data().lastOrderNumber || 0;
-                        await fetch(`http://${localServerIp}:3001/api/orders/counter/sync`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ branchId: activeBranchId, lastOrderNumber: cloudVal })
-                        });
-                    }
-                } else {
-                    // Push from Local to Firebase: "local counter ko firebase sy sync"
-                    const res = await fetch(`http://${localServerIp}:3001/api/orders/counter/current?branchId=${activeBranchId}`);
-                    if (res.ok) {
-                        const data = await res.json();
-                        if (data.success) {
-                            const localVal = data.orderNumber;
-                            const counterRef = doc(db, 'branch_counters', activeBranchId);
-                            await runTransaction(db, async (transaction) => {
-                                const snap = await transaction.get(counterRef);
-                                const currentCloud = snap.exists() ? (snap.data().lastOrderNumber || 0) : 0;
-                                if (localVal > currentCloud) {
-                                    transaction.set(counterRef, {
-                                        lastOrderNumber: localVal,
-                                        updatedAt: serverTimestamp()
-                                    }, { merge: true });
-                                }
-                            });
-                        }
-                    }
-                }
-
-                addNotification({
-                    title: "Sync Completed",
-                    message: `Mode switched and counters aligned successfully.`,
-                    type: 'success'
-                });
-            } catch (err) {
-                console.error("Mode switch sync fail:", err);
-                addNotification({
-                    title: "Sync Failed",
-                    message: "Switched mode, but could not align counters.",
-                    type: 'warning'
-                });
-            } finally {
-                setIsSyncInProgress(false);
-            }
-        }
-
-        setLocalFirst(pendingLocalFirst);
-        setIsModeSyncModalOpen(false);
+        setLocalFirst(val);
     };
 
     // Determine placeholder based on current page
     const getPlaceholder = () => {
         const path = location.pathname;
-        if (path.includes('menu')) return "Search menu...";
+        if (path.includes('menu') || path.includes('order-taker')) return "Search menu...";
         if (path.includes('orders')) return "Search orders...";
         if (path.includes('customers')) return "Search users...";
-        if (path.includes('health')) return "Search Date (YYYY-MM-DD)...";
         return "Search...";
+    };
+
+    const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'ArrowDown' && location.pathname.includes('order-taker')) {
+            e.preventDefault();
+            const firstCard = document.querySelector('.pos-item-card') as HTMLElement;
+            if (firstCard) {
+                firstCard.focus();
+            }
+        }
     };
 
     return (
         <header className="sticky top-0 z-40 bg-dark/80 backdrop-blur-xl border-b border-border-subtle">
             <div className="h-16 md:h-20 px-4 md:px-6 flex items-center justify-between gap-4 md:gap-8">
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-4 flex-1 min-w-0">
                 <button
                     onClick={onMenuClick}
                     className="lg:hidden p-2 -ml-2 text-text-muted hover:text-text-main transition-colors cursor-pointer"
                 >
                     <Menu className="text-2xl font-bold" size={24} />
                 </button>
-
+ 
                 {/* Search Bar - Optimized for all screens */}
-                <div className="flex flex-1 min-w-0 sm:min-w-[200px] md:min-w-[400px] max-w-2xl relative group">
+                <div className="flex flex-1 min-w-0 sm:min-w-[150px] md:min-w-[260px] max-w-md relative group">
                     <Search className="absolute left-3 md:left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-primary transition-colors text-lg md:text-xl" size={20} />
                     <input
                         ref={searchInputRef}
+                        id="product-search-input"
                         className={`w-full bg-surface-light border border-border-subtle rounded-xl md:rounded-2xl py-2 md:py-2.5 pl-10 md:pl-12 text-[10px] md:text-sm text-text-main placeholder-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all group-hover:bg-surface-lighter ${searchQuery ? 'pr-32 md:pr-36' : 'pr-24 md:pr-28'}`}
                         placeholder={`${getPlaceholder()} (Alt + K)`}
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
+                        onKeyDown={handleSearchKeyDown}
                     />
                     <div className="absolute right-2 md:right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
                         {searchQuery && (
@@ -756,24 +846,24 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 </div>
             </div>
             {/* Branch Switcher & Right Side Actions */}
-            <div className="flex items-center gap-2 md:gap-4 relative">
+            <div className="flex items-center gap-2 lg:gap-4 relative">
 
                 {/* Branch Switcher */}
                 {accessibleBranches.length >= 1 && (
                     <div className="relative">
                         <button
                             onClick={() => setIsBranchSwitcherOpen(true)}
-                            className="flex items-center gap-0 md:gap-2 p-1.5 md:px-3 md:py-2 bg-primary/10 border border-primary/20 rounded-xl hover:bg-primary/20 transition-all cursor-pointer group"
+                            className="flex items-center gap-1 lg:gap-1.5 p-1.5 lg:px-2.5 lg:py-1 bg-primary/10 border border-primary/20 rounded-xl hover:bg-primary/20 transition-all cursor-pointer group"
                             title="Switch Branch"
                         >
-                            <Building2 size={18} className="text-primary md:w-4 md:h-4 pointer-events-none" />
-                            <div className="hidden md:flex flex-col items-start md:min-w-[120px] pointer-events-none">
-                                <span className="hidden md:block text-[8px] font-black text-primary uppercase tracking-widest opacity-70 pointer-events-none">Current Branch</span>
-                                <span className="text-[10px] font-bold text-text-main truncate max-w-[100px] md:max-w-[150px] pointer-events-none">
+                            <Building2 size={16} className="text-primary pointer-events-none" />
+                            <div className="hidden lg:flex flex-col items-start pointer-events-none">
+                                <span className="hidden lg:block text-[8px] font-black text-primary uppercase tracking-widest opacity-70 leading-none mb-0.5 pointer-events-none">Branch</span>
+                                <span className="text-[10px] font-bold text-text-main truncate max-w-[80px] lg:max-w-[100px] pointer-events-none">
                                     {activeBranchId === 'all' ? 'All Branches' : (activeBranch?.name || 'Select Branch')}
                                 </span>
                             </div>
-                            <ChevronDown size={14} className={`hidden md:block text-text-muted transition-transform duration-300 ${isBranchSwitcherOpen ? 'rotate-180' : ''} pointer-events-none`} />
+                            <ChevronDown size={12} className={`hidden lg:block text-text-muted transition-transform duration-300 ${isBranchSwitcherOpen ? 'rotate-180' : ''} pointer-events-none`} />
                         </button>
 
                         <BranchSelectorModal
@@ -795,12 +885,12 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     {isSuperAdmin && (
                         <button
                             onClick={() => setIsPlanModalOpen(true)}
-                            className={`p-2.5 rounded-xl border ${isExpired || isExpiringSoon ? 'text-red-500 bg-red-500/10 border-red-500/20 shadow-red-500/5' : 'text-primary bg-primary/10 border-primary/20'} hover:bg-surface-lighter transition-all cursor-pointer shadow-sm flex items-center gap-2 group`}
+                            className={`hidden xl:flex p-2.5 rounded-xl border ${isExpired || isExpiringSoon ? 'text-red-500 bg-red-500/10 border-red-500/20 shadow-red-500/5' : 'text-primary bg-primary/10 border-primary/20'} hover:bg-surface-lighter transition-all cursor-pointer shadow-sm items-center gap-2 group`}
                             title="View System Plan"
                         >
                             <ShieldCheck size={20} className={`${isExpired || isExpiringSoon ? 'text-red-500 animate-pulse' : 'text-primary'} group-hover:scale-110 transition-transform`} />
                             <span className="hidden md:inline text-[9px] font-black uppercase tracking-widest">
-                                {isExpired ? 'Expired' : (isExpiringSoon ? 'Renew Soon' : plan?.name || 'Plan')}
+                                {isExpired ? 'Expired' : (isExpiringSoon ? 'Renew Soon' : 'Plan')}
                             </span>
                         </button>
                     )}
@@ -808,7 +898,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     {/* Printer Configuration Button */}
                     <button
                         onClick={() => setIsPrinterConfigOpen(true)}
-                        className="p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
+                        className="hidden xl:inline-flex p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
                         title="Printer Settings"
                     >
                         <Printer size={20} className="group-hover:scale-110 transition-transform" />
@@ -816,7 +906,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
 
                     <button
                         onClick={onOpenShortcuts}
-                        className="p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
+                        className="hidden xl:inline-flex p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
                         title="Keyboard Shortcuts (?)"
                     >
                         <Keyboard size={20} className="group-hover:scale-110 transition-transform" />
@@ -824,7 +914,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
 
                     <button
                         onClick={toggleTheme}
-                        className="p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm"
+                        className="hidden xl:inline-flex p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm"
                         title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
                     >
                         {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
@@ -833,7 +923,7 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
 
                     <button
                         onClick={() => setIsIpConfigOpen(true)}
-                        className={`p-1.5 md:p-2.5 rounded-xl border transition-all cursor-pointer shadow-sm flex items-center gap-2 group ${
+                        className={`hidden xl:flex p-1.5 md:p-2.5 rounded-xl border transition-all cursor-pointer shadow-sm items-center gap-2 group ${
                             isMongoLocalEnabled 
                                 ? isMongoOnline ? 'bg-green-500/10 border-green-500 text-green-500' : 'bg-orange-500/10 border-orange-500 text-orange-500'
                                 : isLocalFirst ? 'bg-primary/20 border-primary text-primary' : 'bg-surface-light border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter'
@@ -857,10 +947,21 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     </button>
 
 
+                    {/* Caller ID Pairing (Desktop) */}
+                    {hasCallerIdAccess && (
+                        <button
+                            onClick={() => setIsPairingModalOpen(true)}
+                            className="hidden xl:inline-flex p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm group"
+                            title="Pair Caller ID App"
+                        >
+                            <PhoneCall size={20} className="group-hover:scale-110 transition-transform" />
+                        </button>
+                    )}
+
                     {/* Notifications Bell (Desktop) */}
                     <button
                         onClick={() => setIsNotificationOpen(!isNotificationOpen)}
-                        className={`p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm relative group`}
+                        className={`hidden xl:inline-flex p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm relative group`}
                         title="Notifications"
                     >
                         < Bell size={20} className={`${count > 0 ? 'animate-bounce' : ''} group-hover:scale-110 transition-transform`} />
@@ -873,8 +974,8 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 </div>
 
 
-                {/* Mobile "More" Menu - 3 Dot Action */}
-                <div className="md:hidden relative">
+                {/* Mobile & Medium Screen "More" Menu - 3 Dot Action */}
+                <div className="xl:hidden relative">
                     <button
                         onClick={() => setIsMoreMenuOpen(!isMoreMenuOpen)}
                         className={`p-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-muted hover:text-primary hover:bg-surface-lighter transition-all cursor-pointer shadow-sm relative`}
@@ -950,6 +1051,16 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                         <Keyboard size={18} />
                                         <span>Shortcuts</span>
                                     </button>
+
+                                    {hasCallerIdAccess && (
+                                        <button
+                                            onClick={() => { setIsPairingModalOpen(true); setIsMoreMenuOpen(false); }}
+                                            className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-primary/10 text-text-muted hover:text-primary transition-all text-xs font-black uppercase tracking-widest"
+                                        >
+                                            <PhoneCall size={18} />
+                                            <span>Pair Phone</span>
+                                        </button>
+                                    )}
 
                                     <button
                                         onClick={() => { setIsPrinterConfigOpen(true); setIsMoreMenuOpen(false); }}
@@ -1118,9 +1229,9 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                 <div className="relative group">
                     <button
                         onClick={() => setIsProfileOpen(!isProfileOpen)}
-                        className="flex items-center gap-2 md:gap-3 pl-0 md:pl-2 group/avatar cursor-pointer outline-none"
+                        className="flex items-center gap-2 lg:gap-3 pl-0 lg:pl-2 group/avatar cursor-pointer outline-none"
                     >
-                        <div className="hidden md:flex flex-col items-end mr-1">
+                        <div className="hidden lg:flex flex-col items-end mr-1">
                             <p className="text-[10px] font-black text-text-main tracking-widest uppercase truncate max-w-[150px]">
                                 {staffName}
                             </p>
@@ -1237,9 +1348,29 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                                                                     try {
                                                                         const dateStr = format(new Date(), 'yyyy-MM-dd');
                                                                         const docId = `${user?.email?.toLowerCase()}_${dateStr}`;
-                                                                        await setDoc(doc(db, 'staff_attendance', docId), {
-                                                                            checkOutTime: serverTimestamp()
-                                                                        }, { merge: true });
+                                                                        
+                                                                        if (isSqliteLocalEnabled) {
+                                                                            const rows = await sqliteService.query('SELECT data FROM staffattendances WHERE id = ?', [docId]);
+                                                                            if (rows.length > 0) {
+                                                                                const record = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
+                                                                                const updatedRecord = {
+                                                                                    ...record,
+                                                                                    checkOutTime: new Date().toISOString(),
+                                                                                    updatedAt: new Date().toISOString()
+                                                                                };
+                                                                                await sqliteService.run(
+                                                                                    'INSERT INTO staffattendances (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                                                                    [docId, JSON.stringify(updatedRecord), new Date().toISOString(), 'pending']
+                                                                                );
+                                                                            } else {
+                                                                                throw new Error("Attendance record not found in local SQLite");
+                                                                            }
+                                                                        } else {
+                                                                            await setDoc(doc(db, 'staff_attendance', docId), {
+                                                                                checkOutTime: serverTimestamp()
+                                                                            }, { merge: true });
+                                                                        }
+                                                                        
                                                                         alert("Check-out successful! Alhumdullilah.");
                                                                         setIsProfileOpen(false);
                                                                     } catch (err) {
@@ -1348,7 +1479,6 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                             setLocalServerEnabled={setLocalServerEnabled}
                             isLocalFirst={isLocalFirst}
                             handleModeToggle={handleModeToggle}
-                            isElectron={isElectron}
                             tempIp={tempIp}
                             setTempIp={setTempIp}
                             setLocalServerIp={setLocalServerIp}
@@ -1386,19 +1516,135 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                             }}
                         />
 
-                        {/* Mode Sync Confirmation Modal */}
-                        <DataModeSyncModal
-                            isOpen={isModeSyncModalOpen}
-                            onClose={() => !isSyncInProgress && setIsModeSyncModalOpen(false)}
-                            onConfirm={executeModeSwitch}
-                            pendingLocalFirst={pendingLocalFirst}
-                            isSyncInProgress={isSyncInProgress}
-                            cloudCounter={cloudCounter}
-                            localCounter={localCounter}
-                            isLoadingCounters={isLoadingCounters}
-                            shouldSyncOnSwitch={shouldSyncOnSwitch}
-                            setShouldSyncOnSwitch={setShouldSyncOnSwitch}
-                        />
+
+                        {/* Caller ID Pairing Modal */}
+                        {isPairingModalOpen && (
+                            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+                                <div className="absolute inset-0 bg-dark/95 backdrop-blur-md" onClick={() => setIsPairingModalOpen(false)}></div>
+                                <div className="relative bg-surface border border-border-subtle w-full max-w-md rounded-[2rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-300 flex flex-col p-6 space-y-6">
+                                    <div className="flex justify-between items-center">
+                                        <div className="flex items-center gap-2">
+                                            <PhoneCall size={18} className="text-primary" />
+                                            <h2 className="text-sm font-black text-text-main uppercase tracking-widest">Caller ID Mobile Pairing</h2>
+                                        </div>
+                                        <button type="button" onClick={() => setIsPairingModalOpen(false)} className="text-text-muted hover:text-text-main cursor-pointer">
+                                            <X className="size-5" />
+                                        </button>
+                                    </div>
+
+                                    {!plan?.features?.callerIdDetection ? (
+                                        // Locked State - Show upgrade prompt
+                                        <div className="flex flex-col items-center text-center space-y-6 py-4">
+                                            <div className="size-16 rounded-full bg-red-500/10 flex items-center justify-center border border-red-500/20 text-red-500 animate-pulse">
+                                                <Lock size={32} />
+                                            </div>
+                                            <div className="space-y-2">
+                                                <h3 className="text-sm font-black text-text-main uppercase tracking-widest">Plan Upgrade Required</h3>
+                                                <p className="text-xs text-text-muted leading-relaxed">
+                                                    Caller ID pairing is only available on premium plans. Upgrade your subscription plan in Plan Activation to connect and pair mobile devices.
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setIsPairingModalOpen(false);
+                                                    setIsPlanModalOpen(true);
+                                                }}
+                                                className="w-full bg-primary text-black rounded-xl p-3.5 text-xs font-black uppercase tracking-widest hover:scale-105 active:scale-95 transition-all cursor-pointer shadow-lg shadow-primary/20"
+                                            >
+                                                Activate / Upgrade Plan
+                                            </button>
+                                        </div>
+                                    ) : (() => {
+                                        const activeLocalIp = selectedLocalIp || localServerInfo.ips[0]?.address || (isMongoLocalEnabled ? (mongoIp || 'localhost') : (localServerIp || 'localhost'));
+                                        const localPairingUrl = `http://${activeLocalIp}:3001?token=${terminalToken}`;
+                                        const tunnelPairingUrl = activeTunnelUrl ? (activeTunnelUrl.includes('?') ? `${activeTunnelUrl}&token=${terminalToken}` : `${activeTunnelUrl}?token=${terminalToken}`) : '';
+                                        const activePairingUrl = pairingMode === 'local' ? localPairingUrl : tunnelPairingUrl;
+
+                                        return (
+                                            // Active State - Show QR code
+                                            <div className="flex flex-col items-center space-y-4 w-full">
+                                                {/* Mode Toggle Tabs */}
+                                                <div className="flex bg-surface-light p-1 rounded-2xl border border-border-subtle w-full">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPairingMode('local')}
+                                                        className={`flex-1 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer flex items-center justify-center gap-1.5 ${pairingMode === 'local' ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main'}`}
+                                                    >
+                                                        <Wifi size={12} />
+                                                        Local Wi-Fi IP
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPairingMode('tunnel')}
+                                                        className={`flex-1 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer flex items-center justify-center gap-1.5 ${pairingMode === 'tunnel' ? 'bg-primary text-black' : 'text-text-muted hover:text-text-main'}`}
+                                                    >
+                                                        <Cloud size={12} />
+                                                        Online Tunnel
+                                                    </button>
+                                                </div>
+
+                                                {/* Network Interface Dropdown (only for local mode when multiple IPs exist) */}
+                                                {pairingMode === 'local' && localServerInfo.ips.length > 1 && (
+                                                    <div className="w-full space-y-1 text-left">
+                                                        <label className="text-[8px] font-black text-text-muted uppercase tracking-widest">Select Network Wi-Fi/LAN IP</label>
+                                                        <select
+                                                            value={selectedLocalIp}
+                                                            onChange={(e) => setSelectedLocalIp(e.target.value)}
+                                                            className="w-full bg-surface-light border border-border-subtle rounded-xl px-4 py-2 text-[10px] font-bold text-text-main focus:outline-none focus:border-primary cursor-pointer"
+                                                        >
+                                                            {localServerInfo.ips.map(ip => (
+                                                                <option key={ip.address} value={ip.address}>{ip.name}: {ip.address}</option>
+                                                            ))}
+                                                        </select>
+                                                    </div>
+                                                )}
+
+                                                {/* QR Canvas / Warning Display */}
+                                                {pairingMode === 'tunnel' && !activeTunnelUrl ? (
+                                                    <div className="w-full flex flex-col items-center justify-center p-8 bg-amber-500/5 border border-amber-500/20 rounded-3xl text-center space-y-3 min-h-[200px]">
+                                                        <Cloud size={32} className="text-amber-500 animate-pulse" />
+                                                        <div className="space-y-1">
+                                                            <p className="text-[10px] font-black text-text-main uppercase tracking-wider">No Active Tunnel Found</p>
+                                                            <p className="text-[9px] text-text-muted leading-relaxed">
+                                                                Make sure Tunnelmole or Ngrok is running on your local server. Once active, the cloud tunnel URL will sync automatically.
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="p-4 bg-white rounded-3xl border-4 border-primary/20 shadow-inner flex items-center justify-center">
+                                                        <QRCodeCanvas
+                                                            value={activePairingUrl}
+                                                            size={180}
+                                                            level="H"
+                                                            fgColor="#000000"
+                                                            includeMargin={true}
+                                                        />
+                                                    </div>
+                                                )}
+
+                                                <div className="w-full bg-surface-light border border-border-subtle rounded-2xl p-4 flex flex-col space-y-2 text-left">
+                                                    <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-widest text-text-muted">
+                                                        <span>Terminal Token</span>
+                                                        <span className="text-primary font-mono text-[9px] lowercase bg-primary/10 px-2 py-0.5 rounded-md">{terminalToken.substring(0, 12)}...</span>
+                                                    </div>
+                                                    <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-widest text-text-muted">
+                                                        <span>Detected Server URL</span>
+                                                        <span className="text-text-main font-mono text-[9px] lowercase max-w-[75%] truncate text-right">
+                                                            {pairingMode === 'local' ? `http://${activeLocalIp}:3001` : (activeTunnelUrl || 'no active tunnel')}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                <div className="w-full flex items-center justify-center text-[10px] font-black text-green-500 uppercase tracking-widest bg-green-500/10 p-3.5 rounded-xl border border-green-500/20 text-center">
+                                                    Only calls sent with this token will ring on this terminal!
+                                                </div>
+                                            </div>
+                                        );
+                                    })()}
+                                </div>
+                            </div>
+                        )}
 
                         {/* Floating Action Button (FAB) */}
                         {showFAB && (

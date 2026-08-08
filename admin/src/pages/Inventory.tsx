@@ -24,7 +24,7 @@ import InventoryHistoryModal from '../components/inventory/InventoryHistoryModal
 import StockAdjustModal from '../components/inventory/StockAdjustModal';
 import { useConfig } from '../context/ConfigContext';
 import { useLocalServerStore } from '../store/useLocalServerStore';
-import { HardDrive, Cloud, RefreshCcw } from 'lucide-react';
+import { HardDrive, Cloud, RefreshCcw, Server } from 'lucide-react';
 
 interface InventoryItem {
     id: string;
@@ -116,58 +116,86 @@ export default function Inventory() {
         branchOverrides: {} as Record<string, any>, // Store per-branch full config
     });
 
-    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline } = useLocalServerStore();
+    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, mongoIp, isMongoOnline, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
     const [pendingSyncCount, setPendingSyncCount] = useState(0);
 
+    const isAnyLocalMode = isLocalFirst || isMongoLocalEnabled;
+    const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
+    const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
+
+    const fetchLocalInventory = async () => {
+        if (!isAnyOnline) return;
+        try {
+            const res = await fetch(`http://${activeIp}:3001/api/inventory`);
+            const data = await res.json();
+            if (data.success) {
+                const allData = data.data as InventoryItem[];
+                const filtered = activeBranchId && activeBranchId !== 'all'
+                    ? allData.filter((item: any) =>
+                        item.branchId === activeBranchId || 
+                        item.branchId === 'all' || 
+                        item.branchId === 'global' ||
+                        (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(activeBranchId) || item.branchIds.includes('all')))
+                    )
+                    : allData;
+                
+                setItems(filtered);
+                localStorage.setItem('inventory_cache', JSON.stringify(filtered));
+                setLoading(false);
+            }
+        } catch (err) {
+            console.error("Local fetch error:", err);
+        }
+    };
+
+    // --- SQLITE FETCH ---
+    const fetchSqliteInventory = async () => {
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+            const rows = await sqliteService.query('SELECT id, data FROM inventories');
+            const allData = rows.map((r: any) => ({ id: r.id, ...JSON.parse(r.data) })) as InventoryItem[];
+            const filtered = activeBranchId && activeBranchId !== 'all'
+                ? allData.filter((item: any) =>
+                    item.branchId === activeBranchId ||
+                    item.branchId === 'all' ||
+                    item.branchId === 'global' ||
+                    (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(activeBranchId) || item.branchIds.includes('all')))
+                )
+                : allData;
+            setItems(filtered);
+            localStorage.setItem('inventory_cache', JSON.stringify(filtered));
+            setLoading(false);
+        } catch (err) {
+            console.error('SQLite inventory fetch error:', err);
+            setLoading(false);
+        }
+    };
+
+    const fetchSyncQueue = async () => {
+        if (!isAnyOnline) return;
+        try {
+            const res = await fetch(`http://${activeIp}:3001/api/sync/queue`);
+            const result = await res.json();
+            if (result.success && result.queue) {
+                const count = result.queue.filter((q: any) => 
+                    q.entityType === 'inventory_history' || 
+                    q.entityType === 'inventory'
+                ).length;
+                setPendingSyncCount(count);
+            }
+        } catch(e) {}
+    };
+
     useEffect(() => {
-        // Prevent clearing items immediately to avoid flickers
-        
-        const isAnyLocalMode = isLocalFirst || isMongoLocalEnabled;
-        const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
-        const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
+        // --- SQLITE MODE ---
+        if (isSqliteLocalEnabled) {
+            fetchSqliteInventory();
+            const interval = setInterval(fetchSqliteInventory, 4000);
+            return () => clearInterval(interval);
+        }
 
         if (isAnyLocalMode) {
-            const fetchLocalInventory = async () => {
-                if (!isAnyOnline) return; 
-                
-                try {
-                    const res = await fetch(`http://${activeIp}:3001/api/inventory`);
-                    const data = await res.json();
-                    if (data.success) {
-                        const allData = data.data as InventoryItem[];
-                        const filtered = activeBranchId && activeBranchId !== 'all'
-                            ? allData.filter((item: any) =>
-                                item.branchId === activeBranchId || 
-                                item.branchId === 'all' || 
-                                item.branchId === 'global' ||
-                                (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(activeBranchId) || item.branchIds.includes('all')))
-                            )
-                            : allData;
-                        
-                        setItems(filtered);
-                        localStorage.setItem('inventory_cache', JSON.stringify(filtered));
-                        setLoading(false);
-                    }
-                } catch (err) {
-                    console.error("Local fetch error:", err);
-                }
-            };
-
-            const fetchSyncQueue = async () => {
-                if (!isAnyOnline) return;
-                try {
-                    const res = await fetch(`http://${activeIp}:3001/api/sync/queue`);
-                    const result = await res.json();
-                    if (result.success && result.queue) {
-                        const count = result.queue.filter((q: any) => 
-                            q.entityType === 'inventory_history' || 
-                            q.entityType === 'inventory'
-                        ).length;
-                        setPendingSyncCount(count);
-                    }
-                } catch(e) {}
-            };
-
             fetchLocalInventory();
             fetchSyncQueue();
             
@@ -181,7 +209,6 @@ export default function Inventory() {
         }
 
         // CLOUD MODE - Only if NOT in any local mode
-        if (isAnyLocalMode) return; 
         setLoading(true);
         syncMenu('inventory-page', activeBranchId, businessId, isFirebaseLegacy);
 
@@ -213,7 +240,7 @@ export default function Inventory() {
             unsubscribe();
             unsyncMenu('inventory-page');
         };
-    }, [activeBranchId, isLocalFirst, isMongoLocalEnabled, isServerOnline, isMongoOnline, localServerIp, mongoIp]);
+    }, [activeBranchId, isLocalFirst, isMongoLocalEnabled, isServerOnline, isMongoOnline, localServerIp, mongoIp, isSqliteLocalEnabled]);
 
     const filteredItems = useMemo(() => {
         return items.filter(item => {
@@ -253,53 +280,142 @@ export default function Inventory() {
                 minStock: Number(formData.minStock),
                 alertDays: Number(formData.alertDays),
                 unitCost: Number(formData.unitCost),
-                expiryDate: (isAnyLocalMode && isAnyOnline) ? (formData.expiryDate ? new Date(formData.expiryDate).toISOString() : null) : safeDate(formData.expiryDate),
-                updatedAt: (isAnyLocalMode && isAnyOnline) ? new Date().toISOString() : Timestamp.now(),
+                expiryDate: isAnyLocalMode ? (formData.expiryDate ? new Date(formData.expiryDate).toISOString() : null) : safeDate(formData.expiryDate),
+                updatedAt: isAnyLocalMode ? new Date().toISOString() : Timestamp.now(),
                 branchIds: formData.showOnAllBranches ? ['all'] : formData.branchIds,
                 branchId: formData.showOnAllBranches ? 'all' : (formData.branchIds[0] || (editingItem ? editingItem.branchId : activeBranchId)),
                 businessId: isFirebaseLegacy ? null : (editingItem?.businessId || businessId),
             };
 
-            if (isAnyLocalMode && isAnyOnline) {
-                const LOCAL_API = `http://${activeIp}:3001/api/inventory`;
-                const method = editingItem ? 'PUT' : 'POST';
-                const url = editingItem ? `${LOCAL_API}/${editingItem.id}` : LOCAL_API;
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const now = new Date().toISOString();
+                    const itemId = editingItem?.id || `inv_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
-                const res = await fetch(url, {
-                    method,
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
+                    const saveData: any = {
                         ...primaryData,
-                        createdAt: editingItem ? editingItem.createdAt : new Date().toISOString(),
+                        id: itemId,
+                        quantity: Number(formData.quantity),
+                        createdAt: editingItem ? editingItem.createdAt : now,
                         stockIn: editingItem ? editingItem.stockIn : Number(formData.quantity),
                         stockOut: editingItem ? editingItem.stockOut : 0,
-                        quantity: Number(formData.quantity),
-                        id: editingItem ? editingItem.id : undefined 
-                    })
-                });
+                        expiryDate: formData.expiryDate ? new Date(formData.expiryDate).toISOString() : null,
+                        updatedAt: now,
+                    };
 
-                if (!res.ok) throw new Error('Local save failed');
-                
-                // Create history log for the new/updated item
-                const savedData = await res.json();
-                const savedItemId = savedData?.data?.id || editingItem?.id || `inv_${Date.now()}`;
-                
-                if (!editingItem) {
-                    // New item → log initial stock registration
-                    await logInventoryTransaction({
-                        itemId: savedItemId,
-                        itemName: formData.name,
-                        type: 'add',
-                        quantity: Number(formData.quantity),
-                        previousQuantity: 0,
-                        newQuantity: Number(formData.quantity),
-                        branchId: primaryData.branchId,
-                        userId: user?.uid,
-                        userName: userName || user?.displayName || user?.email?.split('@')[0],
-                        notes: 'Initial stock registration',
-                        businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
-                    });
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                        try {
+                            if (editingItem) {
+                                const batch = writeBatch(db);
+                                const cloudData = { ...saveData, updatedAt: Timestamp.now(), expiryDate: formData.expiryDate ? Timestamp.fromDate(new Date(formData.expiryDate)) : null };
+                                delete cloudData.id;
+                                batch.update(doc(db, 'inventory', editingItem.id), cloudData);
+                                await batch.commit();
+                            } else {
+                                const cloudData = { ...saveData, createdAt: Timestamp.now(), updatedAt: Timestamp.now(), expiryDate: formData.expiryDate ? Timestamp.fromDate(new Date(formData.expiryDate)) : null };
+                                delete cloudData.id;
+                                await addDoc(collection(db, 'inventory'), cloudData);
+                            }
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[Inventory] Firestore cloud sync failed:', fbErr);
+                        }
+                    }
+
+                    await sqliteService.run(
+                        'INSERT INTO inventories (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [itemId, JSON.stringify(saveData), now, syncStatus]
+                    );
+
+                    if (!editingItem) {
+                        await logInventoryTransaction({
+                            itemId,
+                            itemName: formData.name,
+                            type: 'add',
+                            quantity: Number(formData.quantity),
+                            previousQuantity: 0,
+                            newQuantity: Number(formData.quantity),
+                            branchId: primaryData.branchId,
+                            userId: user?.uid,
+                            userName: userName || user?.displayName || user?.email?.split('@')[0],
+                            notes: 'Initial stock registration',
+                            businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
+                        });
+                    }
+
+                    await fetchSqliteInventory();
+                    setIsModalOpen(false);
+                    resetForm();
+                } catch (sqlErr: any) {
+                    console.error('SQLite save error:', sqlErr);
+                    alert(`Failed to save locally: ${sqlErr.message || sqlErr}`);
+                } finally {
+                    setIsSaving(false);
                 }
+                return;
+            }
+
+            if (isAnyLocalMode) {
+                if (!isAnyOnline) {
+                    alert('Local server is offline. Cannot save changes.');
+                    setIsSaving(false);
+                    return;
+                }
+                try {
+                    const LOCAL_API = `http://${activeIp}:3001/api/inventory`;
+                    const method = editingItem ? 'PUT' : 'POST';
+                    const url = editingItem ? `${LOCAL_API}/${editingItem.id}` : LOCAL_API;
+
+                    const res = await fetch(url, {
+                        method,
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            ...primaryData,
+                            createdAt: editingItem ? editingItem.createdAt : new Date().toISOString(),
+                            stockIn: editingItem ? editingItem.stockIn : Number(formData.quantity),
+                            stockOut: editingItem ? editingItem.stockOut : 0,
+                            quantity: Number(formData.quantity),
+                            id: editingItem ? editingItem.id : undefined 
+                        })
+                    });
+
+                    if (!res.ok) throw new Error('Local save failed');
+                    
+                    // Create history log for the new/updated item
+                    const savedData = await res.json();
+                    const savedItemId = savedData?.data?.id || editingItem?.id || `inv_${Date.now()}`;
+                    
+                    if (!editingItem) {
+                        // New item → log initial stock registration
+                        await logInventoryTransaction({
+                            itemId: savedItemId,
+                            itemName: formData.name,
+                            type: 'add',
+                            quantity: Number(formData.quantity),
+                            previousQuantity: 0,
+                            newQuantity: Number(formData.quantity),
+                            branchId: primaryData.branchId,
+                            userId: user?.uid,
+                            userName: userName || user?.displayName || user?.email?.split('@')[0],
+                            notes: 'Initial stock registration',
+                            businessDate: settings?.businessDate || new Date().toISOString().split('T')[0]
+                        });
+                    }
+
+                    await fetchLocalInventory();
+                    setIsModalOpen(false);
+                    resetForm();
+                } catch (mongoErr: any) {
+                    console.error("Local save error:", mongoErr);
+                    alert(`Failed to save to local server: ${mongoErr.message || mongoErr}`);
+                } finally {
+                    setIsSaving(false);
+                }
+                return;
             } else {
                 // CLOUD MODE
                 if (editingItem) {
@@ -444,11 +560,44 @@ export default function Inventory() {
             const activeIp = isMongoLocalEnabled ? mongoIp : localServerIp;
             const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
 
-            if (isAnyLocalMode && isAnyOnline) {
+            // --- SQLITE MODE ---
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    if (isSqliteCloudSyncEnabled && navigator.onLine) {
+                        try {
+                            await deleteDoc(doc(db, 'inventory', confirmAction.itemId));
+                        } catch (fbErr) {
+                            console.error('[Inventory] Cloud delete failed, continuing locally:', fbErr);
+                        }
+                    }
+
+                    await sqliteService.run('DELETE FROM inventories WHERE id = ?', [confirmAction.itemId]);
+                    await fetchSqliteInventory();
+                } catch (sqlErr) {
+                    console.error('SQLite delete error:', sqlErr);
+                    alert('Failed to delete item locally');
+                }
+                setConfirmAction({ isOpen: false, itemId: '' });
+                setIsDeleting(false);
+                return;
+            }
+
+            if (isAnyLocalMode) {
+                if (!isAnyOnline) {
+                    alert('Local server is offline. Cannot delete item.');
+                    setIsDeleting(false);
+                    return;
+                }
                 const res = await fetch(`http://${activeIp}:3001/api/inventory/${confirmAction.itemId}`, {
                     method: 'DELETE'
                 });
                 if (!res.ok) throw new Error('Local delete failed');
+                await fetchLocalInventory();
+                setConfirmAction({ isOpen: false, itemId: '' });
+                return;
             } else {
                 await deleteDoc(doc(db, 'inventory', confirmAction.itemId));
             }
@@ -670,7 +819,17 @@ export default function Inventory() {
                                                     </div>
                                                     <div className="flex flex-col">
                                                         <div className="flex items-center gap-2">
-                                                            <span className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors">{item.name}</span>
+                                                            <span className="font-black text-text-main text-sm uppercase tracking-tight group-hover:text-primary transition-colors flex items-center gap-1.5">
+                                                                <span>{item.name}</span>
+                                                                {isAnyLocalMode && (
+                                                                    <span
+                                                                        title={((item as any).isSynced !== false && (item as any).sync !== false && (item as any).synced !== false) ? 'Synced to Cloud' : 'Sync Pending'}
+                                                                        className={`shrink-0 ${((item as any).isSynced !== false && (item as any).sync !== false && (item as any).synced !== false) ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                                                    >
+                                                                        <Server size={12} />
+                                                                    </span>
+                                                                )}
+                                                            </span>
                                                             <div className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[7px] font-black uppercase tracking-widest border ${item.branchId === 'all'
                                                                 ? 'bg-primary/10 text-primary border-primary/20'
                                                                 : 'bg-surface-lighter text-text-muted border-border-subtle'}`}>
@@ -811,7 +970,17 @@ export default function Inventory() {
                                             </div>
                                             <div className="flex flex-col min-w-0">
                                                 <div className="flex items-center gap-2 truncate">
-                                                    <span className="font-black text-text-main text-sm uppercase tracking-tight truncate">{item.name}</span>
+                                                    <span className="font-black text-text-main text-sm uppercase tracking-tight truncate flex items-center gap-1.5">
+                                                        <span>{item.name}</span>
+                                                        {isAnyLocalMode && (
+                                                            <span
+                                                                title={((item as any).isSynced !== false && (item as any).sync !== false && (item as any).synced !== false) ? 'Synced to Cloud' : 'Sync Pending'}
+                                                                className={`shrink-0 ${((item as any).isSynced !== false && (item as any).sync !== false && (item as any).synced !== false) ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                                            >
+                                                                <Server size={10} />
+                                                            </span>
+                                                        )}
+                                                    </span>
                                                     <span className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[6px] font-black uppercase tracking-tighter border shrink-0 ${item.branchId === 'all'
                                                         ? 'bg-primary/10 text-primary border-primary/20'
                                                         : 'bg-surface-lighter text-text-muted border-border-subtle'}`}>
@@ -1252,6 +1421,7 @@ export default function Inventory() {
                 onClose={() => setStockAdjustItem(null)}
                 item={stockAdjustItem}
                 activeBranchId={activeBranchId || 'all'}
+                onSuccess={fetchLocalInventory}
             />
         </div>
     );

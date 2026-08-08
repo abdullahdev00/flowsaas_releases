@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { db, storage } from '../../firebase';
 import { collection, query, where, onSnapshot, runTransaction, doc, Timestamp } from 'firebase/firestore';
 import { ref, deleteObject } from 'firebase/storage';
-import { X, TrendingUp, ArrowDownLeft, ArrowUpRight, Edit2, Trash2, Paperclip } from 'lucide-react';
+import { X, TrendingUp, ArrowDownLeft, ArrowUpRight, Edit2, Trash2, Paperclip, Server } from 'lucide-react';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import SupplierTransactionModal from './SupplierTransactionModal';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
@@ -55,7 +55,19 @@ export default function SupplierLedgerModal({ supplier, onClose, onRefresh }: Su
     const [activeTxnType, setActiveTxnType] = useState<'BILL' | 'PAYMENT' | 'PAID' | 'PARTIAL' | null>(null);
     const [editingTxn, setEditingTxn] = useState<Transaction | null>(null);
 
-    const { isMongoLocalEnabled, localServerUrl } = useLocalServerStore();
+    const { isMongoLocalEnabled, localServerUrl, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
 
     const fetchLocalData = async (isInitial = false) => {
         if (!isMongoLocalEnabled) return;
@@ -87,7 +99,55 @@ export default function SupplierLedgerModal({ supplier, onClose, onRefresh }: Su
         }
     };
 
+    const fetchSqliteData = async (isInitial = false) => {
+        try {
+            const { sqliteService } = await import('../../services/sqliteService');
+            await sqliteService.initialize();
+            
+            if (isInitial) setLoading(true);
+            
+            const [txRows, supplierRows] = await Promise.all([
+                sqliteService.query('SELECT data, syncStatus FROM suppliertransactions'),
+                sqliteService.query('SELECT data FROM suppliers WHERE id = ?', [supplier.id])
+            ]);
+            
+            let txData = txRows.map(r => {
+                const parsed = JSON.parse(r.data);
+                return {
+                    ...parsed,
+                    isSynced: r.syncStatus === 'synced',
+                    date: parsed.date ? {
+                        toDate: () => new Date(parsed.date),
+                        seconds: Math.floor(new Date(parsed.date).getTime() / 1000)
+                    } : Timestamp.now()
+                };
+            }) as any[];
+            
+            // Filter transactions for this supplier
+            txData = txData.filter(tx => tx.supplierId === supplier.id);
+            // Sort by date descending
+            txData.sort((a, b) => b.date.seconds - a.date.seconds);
+            setTransactions(txData);
+            
+            if (supplierRows.length > 0) {
+                const sData = JSON.parse(supplierRows[0].data);
+                setCurrentBalance(sData.currentBalance || 0);
+            }
+        } catch (err) {
+            console.error("Local SQLite Ledger Fetch Error:", err);
+        } finally {
+            if (isInitial) setLoading(false);
+            if (onRefresh) onRefresh();
+        }
+    };
+
     useEffect(() => {
+        if (isSqliteLocalEnabled) {
+            fetchSqliteData(true);
+            const interval = setInterval(() => fetchSqliteData(false), 5000);
+            return () => clearInterval(interval);
+        }
+
         if (isMongoLocalEnabled) {
             fetchLocalData(true);
             const interval = setInterval(() => fetchLocalData(false), 10000); // Poll every 10s as safety
@@ -130,7 +190,7 @@ export default function SupplierLedgerModal({ supplier, onClose, onRefresh }: Su
             unsubscribe();
             unsubSupplier();
         };
-    }, [supplier.id, businessId, isFirebaseLegacy]);
+    }, [supplier.id, businessId, isFirebaseLegacy, isSqliteLocalEnabled]);
 
     const handleEditClick = (tx: Transaction) => {
         setEditingTxn(tx);
@@ -146,12 +206,116 @@ export default function SupplierLedgerModal({ supplier, onClose, onRefresh }: Su
         if (!tx) return;
 
         setIsDeletingTx(true);
+
+        if (isSqliteLocalEnabled) {
+            try {
+                const { sqliteService } = await import('../../services/sqliteService');
+                await sqliteService.initialize();
+                
+                await sqliteService.transaction(async (dbInstance) => {
+                    const res = await dbInstance.query('SELECT data FROM suppliers WHERE id = ?', [supplier.id]);
+                    const rows = res.values || [];
+                    if (rows.length === 0) throw new Error("Supplier not found");
+                    const supplierDoc = JSON.parse(rows[0].data);
+                    const currentBal = supplierDoc.currentBalance || 0;
+                    let newBalance = currentBal;
+                    
+                    if (adjustBalanceOnDelete) {
+                        if (tx.type === 'BILL' || tx.type === 'PARTIAL') newBalance -= tx.amount;
+                        else if (tx.type === 'PAYMENT') newBalance += tx.amount;
+                    }
+                    
+                    supplierDoc.currentBalance = newBalance;
+                    supplierDoc.updatedAt = new Date().toISOString();
+                    
+                    let syncStatus = 'pending';
+                    if (isSqliteCloudSyncEnabled && isOnline) {
+                        try {
+                            const { doc, runTransaction, Timestamp } = await import('firebase/firestore');
+                            await runTransaction(db, async (fbTx) => {
+                                const supRef = doc(db, 'suppliers', supplier.id);
+                                fbTx.update(supRef, {
+                                    currentBalance: newBalance,
+                                    updatedAt: Timestamp.now()
+                                });
+                                fbTx.delete(doc(db, 'supplier_transactions', tx.id));
+                            });
+                            syncStatus = 'synced';
+                        } catch (fbErr) {
+                            console.error('[SupplierLedger SQLite Delete Sync] Firestore delete transaction failed:', fbErr);
+                        }
+                    }
+                    
+                    // Update supplier
+                    await dbInstance.run(
+                        'INSERT INTO suppliers (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                        [supplier.id, JSON.stringify(supplierDoc), new Date().toISOString(), syncStatus]
+                    );
+                    
+                    // Delete transaction
+                    await dbInstance.run('DELETE FROM suppliertransactions WHERE id = ?', [tx.id]);
+                });
+                
+                // 🗑️ Delete attachment from storage
+                if (tx.attachmentUrl && tx.attachmentUrl.trim().length > 10 && isOnline) {
+                    try {
+                        const attachmentRef = ref(storage, tx.attachmentUrl);
+                        await deleteObject(attachmentRef);
+                    } catch (storageError) {
+                        try {
+                            const decodedUrl = decodeURIComponent(tx.attachmentUrl);
+                            const pathPart = decodedUrl.split('/o/')[1]?.split('?')[0];
+                            if (pathPart) {
+                                await deleteObject(ref(storage, pathPart));
+                            }
+                        } catch (fallbackError) {}
+                    }
+                }
+                
+                await fetchSqliteData(false);
+                if (onRefresh) onRefresh();
+                setConfirmDeleteTx({ isOpen: false, transaction: null });
+            } catch (err: any) {
+                console.error("Local SQLite transaction delete error:", err);
+                alert(`Failed to delete transaction: ${err.message || err}`);
+            } finally {
+                setIsDeletingTx(false);
+            }
+            return;
+        }
+
         try {
             if (isMongoLocalEnabled) {
-                await axios.delete(`${localServerUrl}/api/supplier_transactions/${tx.id}?adjustBalance=${adjustBalanceOnDelete}`);
-                // Refresh data manually for local server
-                await fetchLocalData(false);
-                if (onRefresh) onRefresh();
+                try {
+                    await axios.delete(`${localServerUrl}/api/supplier_transactions/${tx.id}?adjustBalance=${adjustBalanceOnDelete}`);
+                    
+                    // 🗑️ Delete attachment from storage BEFORE closing modal
+                    if (tx.attachmentUrl && tx.attachmentUrl.trim().length > 10) {
+                        try {
+                            const attachmentRef = ref(storage, tx.attachmentUrl);
+                            await deleteObject(attachmentRef);
+                        } catch (storageError) {
+                            try {
+                                const decodedUrl = decodeURIComponent(tx.attachmentUrl);
+                                const pathPart = decodedUrl.split('/o/')[1]?.split('?')[0];
+                                if (pathPart) {
+                                    await deleteObject(ref(storage, pathPart));
+                                }
+                            } catch (fallbackError) {}
+                        }
+                    }
+
+                    // Refresh data manually for local server
+                    await fetchLocalData(false);
+                    if (onRefresh) onRefresh();
+                    setConfirmDeleteTx({ isOpen: false, transaction: null });
+                } catch (err: any) {
+                    console.error("Local transaction delete error:", err);
+                    alert(`Failed to delete transaction: ${err.response?.data?.error || err.message || err}`);
+                } finally {
+                    setIsDeletingTx(false);
+                }
+                return;
             } else {
                 await runTransaction(db, async (transaction) => {
                     const supplierRef = doc(db, 'suppliers', supplier.id);
@@ -309,6 +473,17 @@ export default function SupplierLedgerModal({ supplier, onClose, onRefresh }: Su
                                                                     {tx.date?.toDate().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} • {tx.date?.toDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                                 </p>
                                                                 {tx.attachmentUrl && <Paperclip size={10} className="text-primary animate-pulse" />}
+                                                                {(() => {
+                                                                    const txSynced = (tx as any).isSynced !== false && (tx as any).sync !== false && (tx as any).synced !== false;
+                                                                    return isMongoLocalEnabled && (
+                                                                        <span
+                                                                            title={txSynced ? 'Synced to Cloud' : 'Sync Pending'}
+                                                                            className={`shrink-0 ${txSynced ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                                                        >
+                                                                            <Server size={10} />
+                                                                        </span>
+                                                                    );
+                                                                })()}
                                                             </div>
                                                         </div>
                                                     </div>

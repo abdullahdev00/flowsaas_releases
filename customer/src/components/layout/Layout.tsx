@@ -4,6 +4,7 @@ import Navbar from './Navbar';
 import Footer from './Footer';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
+import { useConfig } from '../../context/ConfigContext';
 import QRFloatingButton from '../modules/qr/QRFloatingButton';
 import { useCartStore } from '../../store/useCartStore';
 import { useEffect } from 'react';
@@ -13,6 +14,7 @@ import BottomNav from './BottomNav';
 export default function Layout({ children }: { children: React.ReactNode }) {
     const isBlocked = useAuthStore(state => state.isBlocked);
     const settings = useSettingsStore(state => state.settings);
+    const { branding } = useConfig();
     const tableNumber = useCartStore(state => state.tableNumber);
     const tableTimestamp = useCartStore(state => state.tableTimestamp);
     const setTableNumber = useCartStore(state => state.setTableNumber);
@@ -38,6 +40,19 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         const interval = setInterval(checkExpiration, 60000);
         return () => clearInterval(interval);
     }, [tableNumber, tableTimestamp, setTableNumber]);
+
+    // Dynamically manage canonical link for SEO optimization
+    useEffect(() => {
+        let canonicalLink = document.querySelector('link[rel="canonical"]') as HTMLLinkElement;
+        if (!canonicalLink) {
+            canonicalLink = document.createElement('link');
+            canonicalLink.rel = 'canonical';
+            document.head.appendChild(canonicalLink);
+        }
+        // Normalize canonical link to use current origin and path without trailing slashes or query parameters
+        const cleanPath = window.location.pathname.replace(/\/$/, "");
+        canonicalLink.href = window.location.origin + (cleanPath || "/");
+    }, [window.location.pathname]);
 
     return (
         <div className="relative flex min-h-screen w-full flex-col overflow-x-hidden bg-dark font-display text-body antialiased selection:bg-primary selection:text-white">
@@ -84,6 +99,36 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {/* Structured Data (JSON-LD) for Local Business SEO */}
+            {settings && (
+                <script type="application/ld+json">
+                    {JSON.stringify({
+                        "@context": "https://schema.org",
+                        "@type": "Restaurant",
+                        "name": settings.restaurantName || branding?.restaurantName || "Pizza Route 88",
+                        "image": branding?.logoUrl || "/logo.jpeg",
+                        "@id": window.location.origin,
+                        "url": window.location.origin,
+                        "telephone": settings.phone || "",
+                        "address": {
+                            "@type": "PostalAddress",
+                            "streetAddress": settings.address || "",
+                            "addressCountry": "PK"
+                        },
+                        "priceRange": "$$",
+                        "servesCuisine": "Pizza, Fast Food",
+                        "openingHoursSpecification": settings.operatingDays 
+                            ? Object.entries(settings.operatingDays).map(([day, hours]) => ({
+                                "@type": "OpeningHoursSpecification",
+                                "dayOfWeek": day.charAt(0).toUpperCase() + day.slice(1),
+                                "opens": (hours as any).openingTime || settings.openingTime || "12:00",
+                                "closes": (hours as any).closingTime || settings.closingTime || "23:00"
+                            }))
+                            : []
+                    })}
+                </script>
             )}
         </div>
     );

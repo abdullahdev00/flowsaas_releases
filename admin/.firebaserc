@@ -1,6 +1,6 @@
 {
   "projects": {
-    "default": "resturant-project-de4ec"
+    "default": "shop-flow-87219"
   },
   "targets": {
     "resturant-project-de4ec": {
@@ -56,6 +56,20 @@
       "hosting": {
         "admin-app": [
           "wow-icecream-parlour-admin"
+        ]
+      }
+    },
+    "pizza-venue": {
+      "hosting": {
+        "admin-app": [
+          "pizzavenueadmin"
+        ]
+      }
+    },
+    "shop-flow-87219": {
+      "hosting": {
+        "admin-app": [
+          "flowsaas"
         ]
       }
     }

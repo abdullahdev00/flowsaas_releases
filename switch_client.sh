@@ -81,8 +81,7 @@ fi
 # Public Assets Sync (Logos, PWA, Favicon)
 if [ -d "$clientDir/public" ]; then
     cp -r "$clientDir/public/." "customer/public/"
-    cp -r "$clientDir/public/." "admin/public/"
-    echo -e "\033[0;32m✅ Public assets synced to both apps (Logos/PWA Icons)\033[0m"
+    echo -e "\033[0;32m✅ Public assets synced to Customer App (Logos/PWA Icons)\033[0m"
 else
     echo -e "\033[0;33m⚠️ Warning: public folder not found in $clientDir\033[0m"
 fi

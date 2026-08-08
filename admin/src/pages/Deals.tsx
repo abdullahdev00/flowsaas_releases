@@ -6,6 +6,9 @@ import {
     updateDoc
 } from 'firebase/firestore';
 import { useSearch } from '../context/SearchContext';
+import { usePlan } from '../context/PlanContext';
+import { useConfig } from '../context/ConfigContext';
+import { getPageOverrides } from '../config/sidebarConfig';
 import { Plus, Tag } from 'lucide-react';
 
 import DealCard from '../components/deals/DealCard';
@@ -45,6 +48,9 @@ interface DealItem {
 }
 
 export default function Deals() {
+    const { plan } = usePlan();
+    const { features } = useConfig();
+    const pageOverrides = getPageOverrides(plan?.businessType, features?.scanCentricMode);
     const { searchQuery } = useSearch();
     const {
         deals,
@@ -54,7 +60,20 @@ export default function Deals() {
     } = useMenuStore();
 
     const { activeBranchId, businessId, isFirebaseLegacy } = useAuth();
-    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
+
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
     const loading = storeLoading;
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingDeal, setEditingDeal] = useState<DealItem | null>(null);
@@ -128,6 +147,72 @@ export default function Deals() {
             const dealId = confirmModal.dealId;
             let success = false;
 
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+
+                    if (confirmModal.type === 'delete') {
+                        if (isSqliteCloudSyncEnabled && isOnline) {
+                            try {
+                                await deleteDoc(doc(db, 'deals', dealId));
+                            } catch (fbErr) {
+                                console.error('[Deals SQLite Delete Sync] Firestore delete failed:', fbErr);
+                            }
+                        }
+
+                        await sqliteService.run('DELETE FROM deals WHERE id = ?', [dealId]);
+                        
+                        // Optimistic UI Update
+                        useMenuStore.setState(state => ({
+                            deals: state.deals.filter(d => d.id !== dealId)
+                        }));
+                    } else {
+                        // Toggle active status
+                        const rows = await sqliteService.query('SELECT data FROM deals WHERE id = ?', [dealId]);
+                        if (rows.length > 0) {
+                            const dealData = JSON.parse(rows[0].data);
+                            dealData.isActive = !confirmModal.currentStatus;
+                            dealData.updatedAt = new Date().toISOString();
+
+                            let syncStatus = 'pending';
+                            if (isSqliteCloudSyncEnabled && isOnline) {
+                                try {
+                                    await updateDoc(doc(db, 'deals', dealId), {
+                                        isActive: !confirmModal.currentStatus,
+                                        businessId: isFirebaseLegacy ? null : businessId,
+                                        firebaseLegacy: isFirebaseLegacy,
+                                    });
+                                    syncStatus = 'synced';
+                                } catch (fbErr) {
+                                    console.error('[Deals SQLite Toggle Sync] Firestore update failed:', fbErr);
+                                }
+                            }
+
+                            await sqliteService.run(
+                                'INSERT INTO deals (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                                [dealId, JSON.stringify(dealData), new Date().toISOString(), syncStatus]
+                            );
+
+                            // Optimistic UI Update
+                            useMenuStore.setState(state => ({
+                                deals: state.deals.map(d => d.id === dealId ? { ...d, isActive: !confirmModal.currentStatus } : d)
+                            }));
+                        }
+                    }
+
+                    // Force immediate sync
+                    syncMenu('deals-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                    setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                    return;
+                } catch (err: any) {
+                    console.error("Local SQLite action failed:", err);
+                    alert(`Failed to perform local action: ${err.message}`);
+                    setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                    return;
+                }
+            }
+
             if (isMongoLocalEnabled && mongoIp) {
                 try {
                     const method = confirmModal.type === 'delete' ? 'DELETE' : 'PUT';
@@ -169,13 +254,25 @@ export default function Deals() {
                             }));
                         }
                         success = true;
+
+                        // Force immediate sync
+                        syncMenu('deals-page', activeBranchId, businessId, isFirebaseLegacy, true);
                     }
-                } catch (e) {
-                    console.warn("Mongo Mode failed, falling back to Firebase:", e);
+                } catch (e: any) {
+                    console.error("Local deal action failed:", e);
+                    alert(`Failed to perform local action: ${e.message || 'Local server offline'}`);
+                    setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                    return;
+                }
+
+                if (!success) {
+                    alert("Local server returned failure.");
+                    setConfirmModal(prev => ({ ...prev, isOpen: false }));
+                    return;
                 }
             }
 
-            if (!success) {
+            if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
                 if (confirmModal.type === 'delete') {
                     await deleteDoc(doc(db, 'deals', dealId));
                 } else {
@@ -205,8 +302,8 @@ export default function Deals() {
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-2">
                 <div>
-                    <h1 className="text-3xl md:text-4xl font-bold text-text-main mb-2 tracking-tight">Deals & Offers</h1>
-                    <p className="text-text-muted">Create bundle offers and discounted deals for your customers.</p>
+                    <h1 className="text-3xl md:text-4xl font-bold text-text-main mb-2 tracking-tight">{pageOverrides.deals.title}</h1>
+                    <p className="text-text-muted">{pageOverrides.deals.description}</p>
                 </div>
                 <button
                     onClick={() => {
@@ -216,7 +313,7 @@ export default function Deals() {
                     className="flex items-center gap-2 bg-primary text-black px-6 py-3 rounded-xl font-black text-sm uppercase tracking-widest shadow-lg shadow-primary/20 hover:scale-105 transition-all cursor-pointer"
                 >
                     <Plus className="mr-2" size={18} strokeWidth={3} />
-                    Create New Deal
+                    {pageOverrides.deals.buttonText || 'Create New Deal'}
                 </button>
             </div>
 
@@ -232,8 +329,8 @@ export default function Deals() {
                         <Tag className="w-10 h-10 text-text-muted" />
                     </div>
                     <div className="text-center">
-                        <h3 className="text-xl font-bold text-text-main">No deals found</h3>
-                        <p className="text-text-muted max-w-xs mx-auto">Start by creating your first promotional bundle.</p>
+                        <h3 className="text-xl font-bold text-text-main">{pageOverrides.deals.emptyTitle || 'No deals found'}</h3>
+                        <p className="text-text-muted max-w-xs mx-auto">{pageOverrides.deals.emptyDesc || 'Start by creating your first promotional bundle.'}</p>
                     </div>
                 </div>
             ) : (

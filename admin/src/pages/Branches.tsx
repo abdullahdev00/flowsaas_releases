@@ -20,7 +20,8 @@ import {
     CheckCircle2,
     XCircle,
     Loader2,
-    Store
+    Store,
+    Server
 } from 'lucide-react';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
 import { usePlan } from '../context/PlanContext';
@@ -46,11 +47,24 @@ interface Branch {
 
 export default function Branches() {
     const { branches, loading, sync, unsync, refresh } = useBranchStore();
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore();
     const { plan } = usePlan();
     const { businessId, isFirebaseLegacy } = useAuth();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
+    const [isOnline, setIsOnline] = useState(navigator.onLine);
+
+    useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, []);
 
     const maxBranches = plan?.maxBranches || 1;
     const isLimitReached = branches.length >= maxBranches;
@@ -90,7 +104,7 @@ export default function Branches() {
     useEffect(() => {
         sync('branches_page', businessId, isFirebaseLegacy);
         return () => unsync('branches_page');
-    }, [businessId, isFirebaseLegacy]);
+    }, [businessId, isFirebaseLegacy, isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled]);
 
     const handleOpenModal = (branch?: Branch) => {
         if (branch) {
@@ -134,9 +148,47 @@ export default function Branches() {
         }
 
         setIsSubmitting(true);
-        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
         try {
-            if (isMongoLocalEnabled && mongoIp) {
+            if (isSqliteLocalEnabled) {
+                // --- SQLITE MODE ---
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                const branchId = editingBranch ? editingBranch.id : `branch_${Date.now()}`;
+                const branchData = {
+                    ...formData,
+                    id: branchId,
+                    businessId: isFirebaseLegacy ? null : (editingBranch?.businessId || businessId),
+                    firebaseLegacy: isFirebaseLegacy,
+                    updatedAt: new Date().toISOString(),
+                    ...(editingBranch ? {} : { createdAt: new Date().toISOString() })
+                };
+
+                let syncStatus = 'pending';
+                if (isSqliteCloudSyncEnabled && isOnline) {
+                    try {
+                        const cloudData = {
+                            ...formData,
+                            businessId: isFirebaseLegacy ? null : (editingBranch?.businessId || businessId),
+                            firebaseLegacy: isFirebaseLegacy,
+                            updatedAt: serverTimestamp(),
+                            ...(editingBranch ? {} : { createdAt: serverTimestamp() })
+                        };
+                        await setDoc(doc(db, 'branches', branchId), cloudData, { merge: true });
+                        syncStatus = 'synced';
+                    } catch (fbErr) {
+                        console.error('[Branches SQLite Sync] Firestore save failed, leaving pending:', fbErr);
+                    }
+                }
+
+                await sqliteService.run(
+                    'INSERT INTO branches (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [branchId, JSON.stringify(branchData), new Date().toISOString(), syncStatus]
+                );
+
+                await refresh(businessId, isFirebaseLegacy);
+            } else if (isMongoLocalEnabled && mongoIp) {
                 // --- MONGO MODE ---
                 const branchId = editingBranch ? editingBranch.id : `branch_${Date.now()}`;
                 const localData = {
@@ -177,9 +229,25 @@ export default function Branches() {
     const handleDelete = async () => {
         if (isSubmitting) return;
         setIsSubmitting(true);
-        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
         try {
-            if (isMongoLocalEnabled && mongoIp) {
+            if (isSqliteLocalEnabled) {
+                // --- SQLITE MODE ---
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                await sqliteService.run('DELETE FROM branches WHERE id = ?', [confirmModal.branchId]);
+
+                if (isSqliteCloudSyncEnabled && isOnline) {
+                    try {
+                        await deleteDoc(doc(db, 'branches', confirmModal.branchId));
+                    } catch (fbErr) {
+                        console.error('[Branches SQLite Delete Sync] Firestore delete failed:', fbErr);
+                    }
+                }
+
+                await refresh(businessId, isFirebaseLegacy);
+            } else if (isMongoLocalEnabled && mongoIp) {
                 await axios.delete(`http://${mongoIp}:3001/api/branches/${confirmModal.branchId}`, { timeout: 5000 });
                 await refresh(businessId, isFirebaseLegacy);
             } else {
@@ -197,19 +265,58 @@ export default function Branches() {
     const confirmToggleStatus = async () => {
         if (isSubmitting) return;
         setIsSubmitting(true);
-        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
         try {
             const branch = branches.find(b => b.id === activeConfirmModal.branchId);
+            if (!branch) throw new Error('Branch not found');
             const payload = {
+                ...branch,
                 isActive: activeConfirmModal.newState,
-                businessId: isFirebaseLegacy ? null : (branch?.businessId || businessId),
-                firebaseLegacy: isFirebaseLegacy,
+                updatedAt: new Date().toISOString()
             };
-            if (isMongoLocalEnabled && mongoIp) {
-                await axios.put(`http://${mongoIp}:3001/api/branches/${activeConfirmModal.branchId}`, { ...payload, updatedAt: new Date().toISOString() }, { timeout: 5000 });
+
+            if (isSqliteLocalEnabled) {
+                // --- SQLITE MODE ---
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                let syncStatus = 'pending';
+                if (isSqliteCloudSyncEnabled && isOnline) {
+                    try {
+                        const cloudPayload = {
+                            isActive: activeConfirmModal.newState,
+                            businessId: isFirebaseLegacy ? null : (branch.businessId || businessId),
+                            firebaseLegacy: isFirebaseLegacy,
+                            updatedAt: serverTimestamp()
+                        };
+                        await updateDoc(doc(db, 'branches', activeConfirmModal.branchId), cloudPayload);
+                        syncStatus = 'synced';
+                    } catch (fbErr) {
+                        console.error('[Branches SQLite Active Sync] Firestore update failed:', fbErr);
+                    }
+                }
+
+                await sqliteService.run(
+                    'INSERT INTO branches (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [activeConfirmModal.branchId, JSON.stringify(payload), new Date().toISOString(), syncStatus]
+                );
+
+                await refresh(businessId, isFirebaseLegacy);
+            } else if (isMongoLocalEnabled && mongoIp) {
+                const mongoPayload = {
+                    isActive: activeConfirmModal.newState,
+                    businessId: isFirebaseLegacy ? null : (branch?.businessId || businessId),
+                    firebaseLegacy: isFirebaseLegacy,
+                };
+                await axios.put(`http://${mongoIp}:3001/api/branches/${activeConfirmModal.branchId}`, { ...mongoPayload, updatedAt: new Date().toISOString() }, { timeout: 5000 });
                 await refresh(businessId, isFirebaseLegacy);
             } else {
-                await updateDoc(doc(db, 'branches', activeConfirmModal.branchId), { ...payload, updatedAt: serverTimestamp() });
+                const cloudPayload = {
+                    isActive: activeConfirmModal.newState,
+                    businessId: isFirebaseLegacy ? null : (branch?.businessId || businessId),
+                    firebaseLegacy: isFirebaseLegacy,
+                };
+                await updateDoc(doc(db, 'branches', activeConfirmModal.branchId), { ...cloudPayload, updatedAt: serverTimestamp() });
             }
             setActiveConfirmModal({ ...activeConfirmModal, isOpen: false });
         } catch (error) {
@@ -223,19 +330,58 @@ export default function Branches() {
     const confirmToggleOpenStatus = async () => {
         if (isSubmitting) return;
         setIsSubmitting(true);
-        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
+        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
         try {
             const branch = branches.find(b => b.id === openConfirmModal.branchId);
+            if (!branch) throw new Error('Branch not found');
             const payload = {
+                ...branch,
                 isOpen: openConfirmModal.newState,
-                businessId: isFirebaseLegacy ? null : (branch?.businessId || businessId),
-                firebaseLegacy: isFirebaseLegacy,
+                updatedAt: new Date().toISOString()
             };
-            if (isMongoLocalEnabled && mongoIp) {
-                await axios.put(`http://${mongoIp}:3001/api/branches/${openConfirmModal.branchId}`, { ...payload, updatedAt: new Date().toISOString() }, { timeout: 5000 });
+
+            if (isSqliteLocalEnabled) {
+                // --- SQLITE MODE ---
+                const { sqliteService } = await import('../services/sqliteService');
+                await sqliteService.initialize();
+
+                let syncStatus = 'pending';
+                if (isSqliteCloudSyncEnabled && isOnline) {
+                    try {
+                        const cloudPayload = {
+                            isOpen: openConfirmModal.newState,
+                            businessId: isFirebaseLegacy ? null : (branch.businessId || businessId),
+                            firebaseLegacy: isFirebaseLegacy,
+                            updatedAt: serverTimestamp()
+                        };
+                        await updateDoc(doc(db, 'branches', openConfirmModal.branchId), cloudPayload);
+                        syncStatus = 'synced';
+                    } catch (fbErr) {
+                        console.error('[Branches SQLite Open Sync] Firestore update failed:', fbErr);
+                    }
+                }
+
+                await sqliteService.run(
+                    'INSERT INTO branches (id, data, updatedAt, syncStatus) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt, syncStatus=excluded.syncStatus',
+                    [openConfirmModal.branchId, JSON.stringify(payload), new Date().toISOString(), syncStatus]
+                );
+
+                await refresh(businessId, isFirebaseLegacy);
+            } else if (isMongoLocalEnabled && mongoIp) {
+                const mongoPayload = {
+                    isOpen: openConfirmModal.newState,
+                    businessId: isFirebaseLegacy ? null : (branch?.businessId || businessId),
+                    firebaseLegacy: isFirebaseLegacy,
+                };
+                await axios.put(`http://${mongoIp}:3001/api/branches/${openConfirmModal.branchId}`, { ...mongoPayload, updatedAt: new Date().toISOString() }, { timeout: 5000 });
                 await refresh(businessId, isFirebaseLegacy);
             } else {
-                await updateDoc(doc(db, 'branches', openConfirmModal.branchId), { ...payload, updatedAt: serverTimestamp() });
+                const cloudPayload = {
+                    isOpen: openConfirmModal.newState,
+                    businessId: isFirebaseLegacy ? null : (branch?.businessId || businessId),
+                    firebaseLegacy: isFirebaseLegacy,
+                };
+                await updateDoc(doc(db, 'branches', openConfirmModal.branchId), { ...cloudPayload, updatedAt: serverTimestamp() });
             }
             setOpenConfirmModal({ ...openConfirmModal, isOpen: false });
         } catch (error) {
@@ -344,9 +490,19 @@ export default function Branches() {
                                 </div>
 
                                 <div className="space-y-2">
-                                    <h3 className="text-xl font-black text-text-main uppercase tracking-tight truncate">
-                                        {branch.name}
-                                    </h3>
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <h3 className="text-xl font-black text-text-main uppercase tracking-tight truncate">
+                                            {branch.name}
+                                        </h3>
+                                        {isMongoLocalEnabled && (
+                                            <span
+                                                title={(branch as any).isSynced !== false && (branch as any).sync !== false && (branch as any).synced !== false ? 'Synced to Cloud' : 'Sync Pending'}
+                                                className={`shrink-0 ${(branch as any).isSynced !== false && (branch as any).sync !== false && (branch as any).synced !== false ? 'text-green-500' : 'text-red-500 animate-pulse'}`}
+                                            >
+                                                <Server size={12} className="ml-1" />
+                                            </span>
+                                        )}
+                                    </div>
                                     <div className="space-y-2">
                                         <div className="flex items-center gap-2 text-text-muted text-xs font-bold leading-relaxed">
                                             <MapPin size={14} className="shrink-0 text-primary" />
@@ -356,6 +512,20 @@ export default function Branches() {
                                             <Phone size={14} className="shrink-0 text-primary" />
                                             <span>{branch.phone}{branch.phone2 ? ` / ${branch.phone2}` : ''}</span>
                                         </div>
+                                        {branch.tunnelUrl && (
+                                            <div className="flex items-center gap-2 text-text-muted text-xs font-bold pt-1 border-t border-border-subtle/30 mt-1">
+                                                <Server size={14} className="shrink-0 text-primary animate-pulse" />
+                                                <a 
+                                                    href={branch.tunnelUrl} 
+                                                    target="_blank" 
+                                                    rel="noopener noreferrer" 
+                                                    className="font-mono text-primary hover:underline truncate"
+                                                    title="Open remote tunnel URL in new tab"
+                                                >
+                                                    {branch.tunnelUrl}
+                                                </a>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                             </div>

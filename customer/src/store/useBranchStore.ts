@@ -12,6 +12,7 @@ export interface Branch {
     isActive: boolean;
     showInCustomerApp?: boolean;
     requireLocationGPS?: boolean;
+    tunnelUrl?: string;
 }
 
 interface BranchStore {
