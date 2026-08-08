@@ -1,4 +1,5 @@
 mod printer;
+mod caller_server;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -13,12 +14,14 @@ pub fn run() {
             .build(),
         )?;
       }
+      caller_server::start_caller_id_server(app.handle().clone());
       Ok(())
     })
     .invoke_handler(tauri::generate_handler![
       printer::get_printers,
       printer::print_raw,
       printer::print_network,
+      caller_server::get_local_ips,
     ])
     .run(tauri::generate_context!())
     .expect("error while running tauri application");

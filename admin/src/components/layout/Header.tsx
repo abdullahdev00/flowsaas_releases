@@ -20,6 +20,7 @@ import BackgroundScanner from '../common/BackgroundScanner';
 import LocalServerConfigModal from './LocalServerConfigModal';
 import { PrinterConfigModal } from './PrinterConfigModal';
 import { QRCodeCanvas } from 'qrcode.react';
+import { isTauriEnvironment } from '../../utils/tauriUtils';
 import {
     ChevronDown,
     Camera,
@@ -110,18 +111,36 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         if (isPairingModalOpen) {
             const targetIp = mongoIp || localServerIp || 'localhost';
             
-            // 1. Fetch IPs from local-server
-            fetch(`http://${targetIp}:3001/api/system/info`)
-                .then(res => res.json())
-                .then(data => {
-                    if (data.success && data.ips) {
-                        setLocalServerInfo({ ips: data.ips });
-                        // Default to the first detected IP if none selected
-                        const defaultIp = data.ips[0]?.address || '';
-                        setSelectedLocalIp(prev => prev || defaultIp);
+            const fetchIps = async () => {
+                if (isTauriEnvironment()) {
+                    try {
+                        const { invoke } = await import('@tauri-apps/api/core');
+                        const ips = await invoke<Array<{ name: string; address: string }>>('get_local_ips');
+                        if (ips && ips.length > 0) {
+                            setLocalServerInfo({ ips });
+                            const defaultIp = ips[0]?.address || '';
+                            setSelectedLocalIp(prev => prev || defaultIp);
+                            return;
+                        }
+                    } catch (e) {
+                        console.warn("[Header] Tauri get_local_ips failed, falling back to HTTP fetch", e);
                     }
-                })
-                .catch(err => console.warn("Failed to fetch host IP in Header:", err));
+                }
+
+                // Fallback: Fetch IPs from local-server
+                fetch(`http://${targetIp}:3001/api/system/info`)
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success && data.ips) {
+                            setLocalServerInfo({ ips: data.ips });
+                            const defaultIp = data.ips[0]?.address || '';
+                            setSelectedLocalIp(prev => prev || defaultIp);
+                        }
+                    })
+                    .catch(err => console.warn("Failed to fetch host IP in Header:", err));
+            };
+
+            fetchIps();
 
             // 2. Fetch active tunnel URL (from local server /status, or Firestore branch doc)
             const fetchActiveTunnel = async () => {
