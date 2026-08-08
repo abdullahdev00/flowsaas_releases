@@ -9,6 +9,7 @@ import { useMenuStore } from '../../store/useMenuStore';
 import { ReceiptGenerator } from '../../services/printing/ReceiptGenerator';
 import { VideoIconButton } from '../common/VideoIconButton';
 import { usePlan } from '../../context/PlanContext';
+import { isTauriEnvironment } from '../../utils/tauriUtils';
 
 
 interface PrinterConfigModalProps {
@@ -28,7 +29,8 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
   const { sync, unsync } = useMenuStore();
   const { addNotification } = useNotificationStore();
   const { isServerOnline, localServerUrl, isPrintBridgeEnabled, isPrintBridgeOnline } = useLocalServerStore();
-  const canScanLocalPrinters = isServerOnline || (isPrintBridgeEnabled && isPrintBridgeOnline);
+  const isTauri = isTauriEnvironment();
+  const canScanLocalPrinters = isTauri || isServerOnline || (isPrintBridgeEnabled && isPrintBridgeOnline);
   const printingService = PrintingService.getInstance();
 
   const [isScanningLocal, setIsScanningLocal] = useState(false);
@@ -89,21 +91,33 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
   };
 
   const handleScanLocalPrinters = async () => {
-    if (!canScanLocalPrinters || !localServerUrl) {
-      addNotification({ title: 'Error', message: 'No print server connected. Enable Print Bridge or Electron Bridge first.', type: 'error' });
+    if (!canScanLocalPrinters) {
+      addNotification({ title: 'Error', message: 'No print server connected. Enable Print Bridge or run in Desktop App.', type: 'error' });
       return;
     }
 
     setIsScanningLocal(true);
     try {
-      const response = await fetch(`${localServerUrl}/api/system/printers`);
-      if (!response.ok) throw new Error('Failed to fetch printers');
-      const data = await response.json();
-      setLocalPrinters(data.printers || []);
-      if (data.printers?.length === 0) {
-        addNotification({ title: 'No Printers', message: 'No system printers found', type: 'info' });
-      } else {
-        addNotification({ title: 'Success', message: `Found ${data.printers?.length} system printers`, type: 'success' });
+      if (isTauri) {
+        const { TauriPrinterService } = await import('../../services/printing/tauriPrinterService');
+        const printers = await TauriPrinterService.getPrinters();
+        const printerNames = printers.map(p => p.name);
+        setLocalPrinters(printerNames);
+        if (printerNames.length === 0) {
+          addNotification({ title: 'No Printers', message: 'No printers found', type: 'info' });
+        } else {
+          addNotification({ title: 'Success', message: `Found ${printerNames.length} printers`, type: 'success' });
+        }
+      } else if (localServerUrl) {
+        const response = await fetch(`${localServerUrl}/api/system/printers`);
+        if (!response.ok) throw new Error('Failed to fetch printers');
+        const data = await response.json();
+        setLocalPrinters(data.printers || []);
+        if (data.printers?.length === 0) {
+          addNotification({ title: 'No Printers', message: 'No system printers found', type: 'info' });
+        } else {
+          addNotification({ title: 'Success', message: `Found ${data.printers?.length} system printers`, type: 'success' });
+        }
       }
     } catch (error) {
       console.error('Scan error:', error);
@@ -353,7 +367,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
                   className={`w-full py-4 rounded-2xl font-bold uppercase text-[10px] tracking-wider transition-all active:scale-[0.98] border border-border-subtle flex items-center justify-center gap-3 group ${canScanLocalPrinters ? 'bg-surface-light hover:bg-primary hover:text-black hover:border-primary' : 'bg-surface-light opacity-50 cursor-not-allowed'}`}
                 >
                   {isScanningLocal ? <RefreshCcw className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4 text-primary" />}
-                  {!canScanLocalPrinters ? 'No Print Server Connected' : isScanningLocal ? 'Scanning System...' : 'Scan Local Server Printers'}
+                  {!canScanLocalPrinters ? 'No Print Server Connected' : isScanningLocal ? 'Scanning Printers...' : 'Scan System Printers'}
                 </button>
 
                 {localPrinters.length > 0 && (
@@ -367,7 +381,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
                         <div key={name} className="px-4 py-2.5 border-b border-border-subtle last:border-0 flex items-center justify-between hover:bg-primary/5 group">
                           <div className="flex flex-col">
                             <span className="text-xs font-bold text-text-main truncate max-w-[200px]">{name}</span>
-                            <span className="text-[8px] text-text-muted uppercase">Windows System Printer</span>
+                            <span className="text-[8px] text-text-muted uppercase">System Printer</span>
                           </div>
                           <button 
                             onClick={() => handleAddLocalPrinter(name)}
