@@ -88,7 +88,7 @@ export default function DeliveryPartners() {
 
     // The scope is directly from the header's active branch
     const scopeKey = activeBranchId || 'global';
-    const { isMongoLocalEnabled, mongoIp } = useLocalServerStore();
+    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isLocalFirst } = useLocalServerStore();
 
     // Smart IP resolution for Mongo mode
     const getTargetIp = () => {
@@ -132,64 +132,98 @@ export default function DeliveryPartners() {
         }
     };
 
+    const fetchSqlitePartners = async () => {
+        try {
+            const { sqliteService } = await import('../services/sqliteService');
+            await sqliteService.initialize();
+            const rows = await sqliteService.query('SELECT id, data FROM deliverypartners');
+            let data = rows.map((r: any) => ({ id: r.id, ...JSON.parse(r.data) }));
+            if (scopeKey && scopeKey !== 'global') {
+                data = data.filter((p: any) => p.scope === scopeKey);
+            }
+            let normalized = data.map((p: any) => ({
+                ...p,
+                isActive: p.isActive !== false,
+                createdAt: p.createdAt ? Timestamp.fromDate(new Date(p.createdAt)) : null,
+                updatedAt: p.updatedAt ? Timestamp.fromDate(new Date(p.updatedAt)) : null
+            }));
+            if (!isFirebaseLegacy && businessId) {
+                normalized = normalized.filter((p: any) => !p.businessId || p.businessId === businessId);
+            }
+            setPartners(normalized);
+        } catch (err) {
+            console.error("Local SQLite delivery partners fetch error:", err);
+        }
+    };
+
     // ─── Load cache → then Firestore query for this branch only ──
     useEffect(() => {
         setLoading(true);
 
-        if (isMongoLocalEnabled) {
-            refreshDeliveryPartners().finally(() => setLoading(false));
-            const interval = setInterval(refreshDeliveryPartners, 5000);
+        const isLocal = isLocalFirst || isMongoLocalEnabled || isSqliteLocalEnabled;
+
+        if (isLocal) {
+            const fetchLocal = async () => {
+                if (isSqliteLocalEnabled) {
+                    await fetchSqlitePartners();
+                } else {
+                    await refreshDeliveryPartners();
+                }
+                setLoading(false);
+            };
+            fetchLocal();
+            const interval = setInterval(fetchLocal, 5000);
             return () => clearInterval(interval);
-        }
-
-        // Load from cache immediately
-        const cached = localStorage.getItem(getCacheKey(scopeKey));
-        if (cached) {
-            const parsed = deserializePartners(cached);
-            if (parsed.length > 0) {
-                setPartners(parsed);
-                setLoading(false);
+        } else {
+            // Load from cache immediately
+            const cached = localStorage.getItem(getCacheKey(scopeKey));
+            if (cached) {
+                const parsed = deserializePartners(cached);
+                if (parsed.length > 0) {
+                    setPartners(parsed);
+                    setLoading(false);
+                }
             }
+
+            // Query only partners matching the active branch scope
+            const q = query(
+                collection(db, 'delivery_partners'),
+                where('scope', '==', scopeKey)
+            );
+
+            const unsub = onSnapshot(
+                q,
+                (snap) => {
+                    const data = snap.docs.map(d => {
+                        const docData = d.data();
+                        return {
+                            id: d.id,
+                            ...docData,
+                            isActive: docData.isActive !== false // Default to true if missing
+                        };
+                    }) as DeliveryPartner[];
+                    setPartners(data);
+                    setLoading(false);
+
+                    // Update cache for this branch
+                    try {
+                        localStorage.setItem(getCacheKey(scopeKey), serializePartners(data));
+                    } catch { /* quota exceeded */ }
+                },
+                (err) => {
+                    useNotificationStore.getState().addNotification({
+                        type: 'error',
+                        title: 'Sync Error',
+                        message: 'Failed to load delivery partners: ' + err.message,
+                        persistent: true
+                    });
+                    setLoading(false);
+                }
+            );
+
+            return () => unsub();
         }
-
-        // Query only partners matching the active branch scope
-        const q = query(
-            collection(db, 'delivery_partners'),
-            where('scope', '==', scopeKey)
-        );
-
-        const unsub = onSnapshot(
-            q,
-            (snap) => {
-                const data = snap.docs.map(d => {
-                    const docData = d.data();
-                    return {
-                        id: d.id,
-                        ...docData,
-                        isActive: docData.isActive !== false // Default to true if missing
-                    };
-                }) as DeliveryPartner[];
-                setPartners(data);
-                setLoading(false);
-
-                // Update cache for this branch
-                try {
-                    localStorage.setItem(getCacheKey(scopeKey), serializePartners(data));
-                } catch { /* quota exceeded */ }
-            },
-            (err) => {
-                useNotificationStore.getState().addNotification({
-                    type: 'error',
-                    title: 'Sync Error',
-                    message: 'Failed to load delivery partners: ' + err.message,
-                    persistent: true
-                });
-                setLoading(false);
-            }
-        );
-
-        return () => unsub();
-    }, [scopeKey, isMongoLocalEnabled, mongoIp, businessId, isFirebaseLegacy]);
+    }, [scopeKey, isMongoLocalEnabled, isSqliteLocalEnabled, isLocalFirst, mongoIp, businessId, isFirebaseLegacy]);
 
     // Auto-focus edit input removed, handled by modal
 

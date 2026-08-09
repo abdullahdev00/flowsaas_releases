@@ -28,6 +28,7 @@ import { useConfig } from '../../context/ConfigContext';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { useMenuStore } from '../../store/useMenuStore';
 import { logInventoryTransaction } from '../../utils/inventory_control';
+import { isTauriEnvironment } from '../../utils/tauriUtils';
 
 if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
     pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
@@ -83,6 +84,8 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
     const [isExecuting, setIsExecuting] = useState<boolean>(false);
     const [executionProgress, setExecutionProgress] = useState<number>(0);
     const [executionResult, setExecutionResult] = useState<{ updated: number; skipped: number; failed: number } | null>(null);
+
+    const cancelRef = useRef<boolean>(false);
 
     // --- RESET STATE ---
     const handleReset = () => {
@@ -390,7 +393,9 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
         setStep(4);
         setIsExecuting(true);
         setExecutionProgress(0);
+        cancelRef.current = false;
 
+        const isTauri = isTauriEnvironment();
         const itemsToAdd = parsedMatchedItems.filter(i => i.isMatched && i.isValidAddition && !i.isExcluded);
         const { isSqliteLocalEnabled, isMongoLocalEnabled, mongoIp, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
 
@@ -444,7 +449,13 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                 }
 
                 // 2. Perform Product Update in DB
-                if (isSqliteLocalEnabled) {
+                if (isTauri) {
+                    const { mongoService } = await import('../../services/mongoService');
+                    const rows = await mongoService.find('products', { id: targetId }).catch(() => []);
+                    const existingData = rows.length > 0 ? rows[0] : (item.matchedDbItem || {});
+                    const mergedData = { ...existingData, ...updatesPayload };
+                    await mongoService.updateOne('products', { id: targetId }, mergedData, true);
+                } else if (isSqliteLocalEnabled) {
                     const { sqliteService } = await import('../../services/sqliteService');
                     await sqliteService.initialize();
 
@@ -513,6 +524,11 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
             } catch (err) {
                 console.error(`Inventory addition failed for ${targetId}:`, err);
                 failedCount++;
+            }
+
+            if (cancelRef.current) {
+                console.log('[InventoryAdd] Addition stopped by user cancellation.');
+                break;
             }
 
             setExecutionProgress(Math.round(((i + 1) / itemsToAdd.length) * 100));
@@ -1007,13 +1023,23 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
                                     <h3 className="text-lg font-bold text-text-main">
                                         Adding Stock & Recording Transactions...
                                     </h3>
-                                    <div className="w-full bg-surface-lighter rounded-full h-3 overflow-hidden border border-border-subtle">
+                                    <div className="w-full bg-surface-lighter rounded-full h-3 border border-border-subtle overflow-hidden">
                                         <div
-                                            className="bg-emerald-500 h-full transition-all duration-300 rounded-full"
+                                            className="bg-emerald-500 h-full rounded-full transition-all duration-300"
                                             style={{ width: `${executionProgress}%` }}
                                         />
                                     </div>
                                     <p className="text-xs text-text-muted font-mono">{executionProgress}% Complete</p>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            cancelRef.current = true;
+                                            setIsExecuting(false);
+                                        }}
+                                        className="mt-2 px-6 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-bold hover:bg-red-500/20 transition-all cursor-pointer shadow-sm"
+                                    >
+                                        Cancel Inventory Add
+                                    </button>
                                 </div>
                             ) : executionResult ? (
                                 <div className="space-y-4 animate-in zoom-in-95 duration-300">
@@ -1041,17 +1067,24 @@ export default function InventoryAddModal({ isOpen, onClose, onAddSuccess }: Inv
 
                 {/* Footer Controls */}
                 <div className="px-6 py-4 bg-surface-light border-t border-border-subtle flex items-center justify-between">
-                    {step > 1 && step < 4 ? (
+                    <div className="flex items-center gap-2">
+                        {step > 1 && step < 4 && (
+                            <button
+                                type="button"
+                                onClick={() => setStep((step - 1) as any)}
+                                className="px-5 py-2.5 rounded-xl border border-border-subtle text-text-muted text-xs font-bold hover:text-text-main hover:bg-surface-lighter transition-all cursor-pointer"
+                            >
+                                Back
+                            </button>
+                        )}
                         <button
                             type="button"
-                            onClick={() => setStep((step - 1) as any)}
-                            className="px-5 py-2.5 rounded-xl border border-border-subtle text-text-muted text-xs font-bold hover:text-text-main hover:bg-surface-lighter transition-all cursor-pointer"
+                            onClick={onClose}
+                            className="px-4 py-2.5 rounded-xl border border-red-500/20 bg-red-500/5 text-red-400 text-xs font-bold hover:bg-red-500/15 transition-all cursor-pointer"
                         >
-                            Back
+                            Cancel
                         </button>
-                    ) : (
-                        <div />
-                    )}
+                    </div>
 
                     <div className="flex items-center gap-3">
                         {step === 4 && !isExecuting ? (

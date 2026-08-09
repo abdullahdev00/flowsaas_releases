@@ -80,7 +80,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
     setOrderType,
     tableNumber,
     setTableNumber,
-    tables,
+    tables = [],
     selectedCustomer,
     setSelectedCustomer,
     customerSearchQuery,
@@ -89,7 +89,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
     isCustomerLoading,
     showCustomerSearch,
     setShowCustomerSearch,
-    filteredCustomers,
+    filteredCustomers = [],
     formData,
     setFormData,
     searchRef,
@@ -112,7 +112,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
     readyOrdersCount = 0,
     onShowWallet,
     canAssignStaff = false,
-    deliveryPartners,
+    deliveryPartners = [],
     selectedPartner,
     setSelectedPartner,
     isCustomerModalOpen: externalIsCustomerModalOpen,
@@ -309,7 +309,7 @@ const PosHeader: FC<PosHeaderProps> = memo(({
                         </div>
                     )}
 
-                    {deliveryPartners.length > 0 && stationConfig.showPartnerDropdown !== false && (
+                    {Array.isArray(deliveryPartners) && deliveryPartners.length > 0 && stationConfig?.showPartnerDropdown !== false && (
                         <div className="flex items-center gap-1.5 px-0.5">
                             <div className="relative flex-1 sm:flex-none">
                                 <select

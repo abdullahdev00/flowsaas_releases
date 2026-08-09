@@ -48,6 +48,7 @@ interface ReceiptSectionSettings {
     showLogo: boolean;
     showRestaurantInfo: boolean;
     showOrderNumber: boolean;
+    showInvoiceNumber: boolean;
     showOrderInfo: boolean;
     showCustomerDetails: boolean;
     showItems: boolean;
@@ -148,6 +149,7 @@ const DEFAULT_SECTION_SETTINGS: ReceiptSectionSettings = {
     showLogo: true,
     showRestaurantInfo: true,
     showOrderNumber: true,
+    showInvoiceNumber: true,
     showOrderInfo: true,
     showCustomerDetails: true,
     showItems: true,
@@ -191,6 +193,7 @@ const DEFAULT_SETTINGS: ReceiptSettingsData = {
 const MOCK_ORDER = {
     id: 'ord-123456',
     orderNumber: 101,
+    invoiceNumber: '20260809101',
     status: 'pending',
     deliveryMethod: 'delivery', // dynamic
     paymentStatus: 'paid',
@@ -287,8 +290,9 @@ export default function ReceiptSettings() {
             }
 
             // --- Local MongoDB Mode: save to local server ONLY (no Firebase fallback) ---
-            if (isMongoLocalEnabled && mongoIp) {
-                const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+            if (isMongoLocalEnabled) {
+                const { localServerIp } = useLocalServerStore.getState();
+                const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1' || !mongoIp) ? (localServerIp || '127.0.0.1') : mongoIp;
                 const existingLocalId = (receiptSettings as any)?.id || (receiptSettings as any)?._id || 'default';
 
                 console.log(`[ReceiptSettings] Saving to local MongoDB: http://${targetIp}:3001/api/receipt_settings/${existingLocalId}`);
@@ -519,6 +523,7 @@ export default function ReceiptSettings() {
                                     { id: 'showLogo', label: 'Receipt Logo' },
                                     { id: 'showRestaurantInfo', label: 'Branding' },
                                     { id: 'showOrderNumber', label: 'Order #' },
+                                    { id: 'showInvoiceNumber', label: 'Invoice #' },
                                     { id: 'showOrderInfo', label: 'Metadata' },
                                     { id: 'showCustomerDetails', label: 'Customer' },
                                     { id: 'showItems', label: 'Items' },

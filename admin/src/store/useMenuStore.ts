@@ -63,8 +63,8 @@ export const useMenuStore = create<MenuState>((set, get) => ({
     sync: (pageId, branchId = null, businessId = null, _isFirebaseLegacy = false, force = false) => {
         if (!branchId) return;
         const state = get();
-        const { isLocalFirst, isServerOnline, isMongoLocalEnabled, isMongoOnline, isSqliteLocalEnabled } = useLocalServerStore.getState();
-        const isLocal = (isLocalFirst && isServerOnline) || (isMongoLocalEnabled && isMongoOnline) || isSqliteLocalEnabled;
+        const { isLocalFirst, isMongoLocalEnabled, isSqliteLocalEnabled } = useLocalServerStore.getState();
+        const isLocal = isLocalFirst || isMongoLocalEnabled || isSqliteLocalEnabled;
         const pulseKey = `${branchId}-${isLocal}`;
 
         // If branch changed, we must restart everything
@@ -251,30 +251,69 @@ export const useMenuStore = create<MenuState>((set, get) => ({
                 } catch (err) {
                     console.warn("[MenuStore] SQLite polling failed:", err);
                 }
-            } else if ((isLocalFirst && isServerOnline) || (isMongoLocalEnabled && isMongoOnline)) {
+            } else if (isLocalFirst || isMongoLocalEnabled) {
                 try {
-                    const targetIp = (isMongoLocalEnabled && isMongoOnline) ? (mongoIp || localServerIp) : localServerIp;
-                    
-                    // Fetch all in parallel
-                    const [pRes, cRes, coRes, dRes, tRes, iRes, bRes] = await Promise.all([
-                        fetch(`http://${targetIp}:3001/api/products`),
-                        fetch(`http://${targetIp}:3001/api/categories`),
-                        fetch(`http://${targetIp}:3001/api/companies`).catch(() => ({ ok: false, json: async () => ({ data: [] }) })),
-                        fetch(`http://${targetIp}:3001/api/deals`),
-                        fetch(`http://${targetIp}:3001/api/tables`),
-                        fetch(`http://${targetIp}:3001/api/inventory`),
-                        fetch(`http://${targetIp}:3001/api/branches`)
-                    ]);
+                    let pData = { data: [] as any[] };
+                    let cData = { data: [] as any[] };
+                    let coData = { data: [] as any[] };
+                    let dData = { data: [] as any[] };
+                    let tData = { data: [] as any[] };
+                    let iData = { data: [] as any[] };
+                    let bData = { data: [] as any[] };
 
-                    const [pData, cData, coData, dData, tData, iData, bData] = await Promise.all([
-                        pRes.ok ? pRes.json() : { data: [] },
-                        cRes.ok ? cRes.json() : { data: [] },
-                        coRes && coRes.ok ? coRes.json() : { data: [] },
-                        dRes.ok ? dRes.json() : { data: [] },
-                        tRes.ok ? tRes.json() : { data: [] },
-                        iRes.ok ? iRes.json() : { data: [] },
-                        bRes.ok ? bRes.json() : { data: [] }
-                    ]);
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri && isMongoLocalEnabled) {
+                        const { mongoService } = await import('../services/mongoService');
+                        const [pRows, cRows, coRows, dRows, tRows, iRows, bRows] = await Promise.all([
+                            mongoService.find('products', {}).catch(() => []),
+                            mongoService.find('categories', {}).catch(() => []),
+                            mongoService.find('companies', {}).catch(() => []),
+                            mongoService.find('deals', {}).catch(() => []),
+                            mongoService.find('tables', {}).catch(() => []),
+                            mongoService.find('inventory', {}).catch(() => []),
+                            mongoService.find('branches', {}).catch(() => [])
+                        ]);
+
+                        pData = { data: pRows || [] };
+                        cData = { data: (cRows || []).map((c: any) => ({ ...c, label: c.label || c.name, name: c.name || c.label })) };
+                        coData = { data: coRows || [] };
+                        dData = { data: dRows || [] };
+                        tData = { data: tRows || [] };
+                        iData = { data: iRows || [] };
+                        bData = { data: bRows || [] };
+                    } else {
+                        const { mongoIp, localServerIp, isMongoLocalEnabled } = useLocalServerStore.getState();
+                        const targetIp = isMongoLocalEnabled ? (mongoIp || localServerIp || '127.0.0.1') : (localServerIp || '127.0.0.1');
+                        
+                        // Fetch all in parallel
+                        const [pRes, cRes, coRes, dRes, tRes, iRes, bRes] = await Promise.all([
+                            fetch(`http://${targetIp}:3001/api/products`),
+                            fetch(`http://${targetIp}:3001/api/categories`),
+                            fetch(`http://${targetIp}:3001/api/companies`).catch(() => ({ ok: false, json: async () => ({ data: [] }) })),
+                            fetch(`http://${targetIp}:3001/api/deals`),
+                            fetch(`http://${targetIp}:3001/api/tables`),
+                            fetch(`http://${targetIp}:3001/api/inventory`),
+                            fetch(`http://${targetIp}:3001/api/branches`)
+                        ]);
+
+                        const [pD, cD, coD, dD, tD, iD, bD] = await Promise.all([
+                            pRes.ok ? pRes.json() : { data: [] },
+                            cRes.ok ? cRes.json() : { data: [] },
+                            coRes && coRes.ok ? coRes.json() : { data: [] },
+                            dRes.ok ? dRes.json() : { data: [] },
+                            tRes.ok ? tRes.json() : { data: [] },
+                            iRes.ok ? iRes.json() : { data: [] },
+                            bRes.ok ? bRes.json() : { data: [] }
+                        ]);
+
+                        pData = pD;
+                        cData = cD;
+                        coData = coD;
+                        dData = dD;
+                        tData = tD;
+                        iData = iD;
+                        bData = bD;
+                    }
 
                     set(() => {
                         const filterByBranchAndBusiness = (list: any[]) => {

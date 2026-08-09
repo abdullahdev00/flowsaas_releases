@@ -70,6 +70,37 @@ export default function SupplierLedgerModal({ supplier, onClose, onRefresh }: Su
     }, []);
 
     const fetchLocalData = async (isInitial = false) => {
+        const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+        if (isTauri && isMongoLocalEnabled) {
+            try {
+                if (isInitial) setLoading(true);
+                const { mongoService } = await import('../../services/mongoService');
+                const [txData, supRows] = await Promise.all([
+                    mongoService.find('suppliertransactions', { supplierId: supplier.id }).catch(() => []),
+                    mongoService.find('suppliers', { id: supplier.id }).catch(() => [])
+                ]);
+
+                const formatted = txData.map((tx: any) => ({
+                    ...tx,
+                    date: tx.date ? {
+                        toDate: () => new Date(tx.date),
+                        seconds: Math.floor(new Date(tx.date).getTime() / 1000)
+                    } : Timestamp.now()
+                }));
+                setTransactions(formatted.sort((a: any, b: any) => b.date.seconds - a.date.seconds));
+
+                if (supRows.length > 0) {
+                    setCurrentBalance(supRows[0].currentBalance || 0);
+                }
+                return;
+            } catch (err) {
+                console.error("Native Tauri Mongo Ledger Fetch Error:", err);
+            } finally {
+                if (isInitial) setLoading(false);
+                if (onRefresh) onRefresh();
+            }
+        }
+
         if (!isMongoLocalEnabled) return;
         try {
             if (isInitial) setLoading(true);
@@ -287,7 +318,27 @@ export default function SupplierLedgerModal({ supplier, onClose, onRefresh }: Su
         try {
             if (isMongoLocalEnabled) {
                 try {
-                    await axios.delete(`${localServerUrl}/api/supplier_transactions/${tx.id}?adjustBalance=${adjustBalanceOnDelete}`);
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        await mongoService.deleteOne('suppliertransactions', { id: tx.id });
+                        if (adjustBalanceOnDelete) {
+                            const supRows = await mongoService.find('suppliers', { id: supplier.id }).catch(() => []);
+                            if (supRows.length > 0) {
+                                const supDoc = supRows[0];
+                                let newBalance = supDoc.currentBalance || 0;
+                                if (tx.type === 'BILL' || tx.type === 'PARTIAL') newBalance -= tx.amount;
+                                else if (tx.type === 'PAYMENT') newBalance += tx.amount;
+                                await mongoService.updateOne('suppliers', { id: supplier.id }, {
+                                    ...supDoc,
+                                    currentBalance: newBalance,
+                                    updatedAt: new Date().toISOString()
+                                }, true);
+                            }
+                        }
+                    } else {
+                        await axios.delete(`${localServerUrl}/api/supplier_transactions/${tx.id}?adjustBalance=${adjustBalanceOnDelete}`);
+                    }
                     
                     // 🗑️ Delete attachment from storage BEFORE closing modal
                     if (tx.attachmentUrl && tx.attachmentUrl.trim().length > 10) {

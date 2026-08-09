@@ -9,6 +9,7 @@ import {
 } from 'firebase/firestore';
 import axios from 'axios';
 import { useLocalServerStore } from './useLocalServerStore';
+import { isTauriEnvironment } from '../utils/tauriUtils';
 
 interface Branch {
     id: string;
@@ -101,32 +102,26 @@ export const useBranchStore = create<BranchState>((set, get) => ({
             fetchFromSqlite();
             const interval = setInterval(fetchFromSqlite, 10000);
             set({ _pollingInterval: interval, _syncKey: newSyncKey });
-        } else if (isMongoLocalEnabled && mongoIp) {
-            // --- MONGO MODE: Poll local MongoDB, NO Firebase fallback ---
+        } else if (isMongoLocalEnabled) {
+            // --- MONGO MODE: Poll local MongoDB natively via Tauri or HTTP ---
             const fetchFromMongo = async () => {
                 try {
-                    const resp = await axios.get(`http://${mongoIp}:3001/api/branches`, { timeout: 5000 });
-                    if (resp.data.success) {
-                        let data = resp.data.data as Branch[];
-                        // Business filter for non-legacy mode
+                    let data: Branch[] = [];
+                    if (isTauriEnvironment()) {
+                        const { mongoService } = await import('../services/mongoService');
+                        data = await mongoService.find('branches');
+                    } else {
+                        const targetIp = mongoIp || useLocalServerStore.getState().localServerIp || '127.0.0.1';
+                        const resp = await axios.get(`http://${targetIp}:3001/api/branches`, { timeout: 5000 });
+                        if (resp.data && resp.data.success) {
+                            data = resp.data.data as Branch[];
+                        }
+                    }
+                    if (data && Array.isArray(data)) {
                         if (!isFirebaseLegacy && businessId) {
                             data = data.filter((b: Branch) => !b.businessId || b.businessId === businessId);
                         }
                         set({ branches: data, loading: false, isSynced: true, _syncKey: newSyncKey });
-
-                        // Sync branch tunnelUrl to Firestore dynamically from client side
-                        for (const b of data) {
-                            if (b.tunnelUrl) {
-                                try {
-                                    const { doc, updateDoc } = await import('firebase/firestore');
-                                    await updateDoc(doc(db, 'branches', b.id), { 
-                                        tunnelUrl: b.tunnelUrl 
-                                    });
-                                } catch (e) {
-                                    // Ignore offline or permission errors
-                                }
-                            }
-                        }
                     }
                 } catch (err) {
                     console.error('[useBranchStore] MongoDB fetch failed:', err);
@@ -206,11 +201,21 @@ export const useBranchStore = create<BranchState>((set, get) => ({
             } catch (err) {
                 console.error('[useBranchStore] SQLite refresh failed:', err);
             }
-        } else if (isMongoLocalEnabled && mongoIp) {
+        } else if (isMongoLocalEnabled) {
             try {
-                const resp = await axios.get(`http://${mongoIp}:3001/api/branches`, { timeout: 5000 });
-                if (resp.data.success) {
-                    let data = resp.data.data as Branch[];
+                let data: Branch[] = [];
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                if (isTauri) {
+                    const { mongoService } = await import('../services/mongoService');
+                    data = await mongoService.find('branches');
+                } else {
+                    const targetIp = mongoIp || useLocalServerStore.getState().localServerIp || '127.0.0.1';
+                    const resp = await axios.get(`http://${targetIp}:3001/api/branches`, { timeout: 5000 });
+                    if (resp.data && resp.data.success) {
+                        data = resp.data.data as Branch[];
+                    }
+                }
+                if (data && Array.isArray(data)) {
                     if (!isFirebaseLegacy && businessId) {
                         data = data.filter((b: Branch) => !b.businessId || b.businessId === businessId);
                     }

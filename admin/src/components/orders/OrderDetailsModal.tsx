@@ -115,18 +115,24 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
             // --- MONGO LOCAL UPDATE ---
             if (isMongoLocalEnabled) {
                 try {
-                    let targetIp = mongoIp || '127.0.0.1';
-                    if (targetIp === 'localhost') targetIp = '127.0.0.1';
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        await mongoService.updateOne('orders', { id }, { ...order, ...updateData }, true);
+                    } else {
+                        let activeIp = mongoIp || localServerIp || '127.0.0.1';
+                        let targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : activeIp;
 
-                    const response = await fetch(`http://${targetIp}:3001/api/orders`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ ...order, ...updateData })
-                    });
+                        const response = await fetch(`http://${targetIp}:3001/api/orders`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ ...order, ...updateData })
+                        });
 
-                    if (!response.ok) {
-                        const errData = await response.json().catch(() => ({}));
-                        throw new Error(errData.message || `Server returned ${response.status}`);
+                        if (!response.ok) {
+                            const errData = await response.json().catch(() => ({}));
+                            throw new Error(errData.message || `Server returned ${response.status}`);
+                        }
                     }
                     updateOrderInCloud = false;
                 } catch (err: any) {
@@ -392,33 +398,45 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
             // --- MONGO MODE: Direct local server update (no Firebase fallback) ---
             if (isMongoLocalEnabled) {
                 try {
-                    // Smart IP: If browser is on localhost, always use 127.0.0.1 (avoids firewall issues with LAN IP)
-                    const browserHost = window.location.hostname;
-                    const isLocalBrowser = browserHost === 'localhost' || browserHost === '127.0.0.1' || browserHost === '::1';
-                    const actualMongoIp = mongoIp || '127.0.0.1';
-                    const targetIp = isLocalBrowser ? '127.0.0.1' : ((actualMongoIp === 'localhost' || actualMongoIp === '127.0.0.1') ? '127.0.0.1' : actualMongoIp);
                     const currentTimeline = order.timeline || [];
                     const updatedTimeline = [...currentTimeline, timelineEntry];
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
 
-                    const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-                    const response = await fetch(`http://${targetIp}:3001/api/orders/${id}`, {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        await mongoService.updateOne('orders', { id }, {
+                            ...order,
                             paymentStatus: newStatus,
                             riderPaymentStatus: isPaid ? 'settled' : 'pending',
                             updatedAt: new Date().toISOString(),
                             timeline: updatedTimeline
-                        }),
-                        signal: controller.signal
-                    });
-                    clearTimeout(timeoutId);
+                        }, true);
+                    } else {
+                        const browserHost = window.location.hostname;
+                        const isLocalBrowser = browserHost === 'localhost' || browserHost === '127.0.0.1' || browserHost === '::1';
+                        const actualMongoIp = mongoIp || localServerIp || '127.0.0.1';
+                        const targetIp = isLocalBrowser ? '127.0.0.1' : ((actualMongoIp === 'localhost' || actualMongoIp === '127.0.0.1') ? '127.0.0.1' : actualMongoIp);
 
-                    if (!response.ok) {
-                        const errData = await response.json().catch(() => ({}));
-                        throw new Error(errData.message || `Server returned ${response.status}`);
+                        const controller = new AbortController();
+                        const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+                        const response = await fetch(`http://${targetIp}:3001/api/orders/${id}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                paymentStatus: newStatus,
+                                riderPaymentStatus: isPaid ? 'settled' : 'pending',
+                                updatedAt: new Date().toISOString(),
+                                timeline: updatedTimeline
+                            }),
+                            signal: controller.signal
+                        });
+                        clearTimeout(timeoutId);
+
+                        if (!response.ok) {
+                            const errData = await response.json().catch(() => ({}));
+                            throw new Error(errData.message || `Server returned ${response.status}`);
+                        }
                     }
                     updateOrderInCloud = false; // Local succeeded, skip Firebase entirely
                 } catch (err: any) {
@@ -561,23 +579,21 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                 // --- HYBRID WALLET LOGIC ---
                 if (isMongoLocalEnabled) {
                     try {
-                        const walletBrowserHost = window.location.hostname;
-                        const isLocalWallet = walletBrowserHost === 'localhost' || walletBrowserHost === '127.0.0.1' || walletBrowserHost === '::1';
-                        const actualMongoIp = mongoIp || '127.0.0.1';
-                        const walletTargetIp = isLocalWallet ? '127.0.0.1' : ((actualMongoIp === 'localhost' || actualMongoIp === '127.0.0.1') ? '127.0.0.1' : actualMongoIp);
-                        const baseUrl = `http://${walletTargetIp}:3001`;
-
-                        // Admin Wallet
-                        await fetch(`${baseUrl}/api/admins/${targetAdminEmail}`, {
-                            method: 'PATCH',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ walletBalanceIncrement: incrementAmount })
-                        });
-                        await fetch(`${baseUrl}/api/wallet_logs`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                staffId: targetAdminEmail,
+                        const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                        if (isTauri) {
+                            const { mongoService } = await import('../../services/mongoService');
+                            
+                            // Admin Wallet
+                            const staffList = await mongoService.find('admins', { email: targetAdminEmail.toLowerCase() }).catch(() => []);
+                            const staffObj = staffList.length > 0 ? staffList[0] : null;
+                            const newBalance = Number(staffObj?.walletBalance || 0) + Number(incrementAmount);
+                            if (staffObj) {
+                                await mongoService.updateOne('admins', { email: targetAdminEmail.toLowerCase() }, { ...staffObj, walletBalance: newBalance, updatedAt: new Date().toISOString() }, true);
+                            }
+                            const walletLogId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                            await mongoService.updateOne('walletlogs', { id: walletLogId }, {
+                                id: walletLogId,
+                                staffId: targetAdminEmail.toLowerCase(),
                                 type: isPaid ? 'order_collection' : 'reversal',
                                 amount: incrementAmount,
                                 orderId: id,
@@ -585,21 +601,21 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                 timestamp: new Date().toISOString(),
                                 note: isPaid ? `Payment received for order #${order.orderNumber}` : `Reversal of order #${order.orderNumber}`,
                                 performedBy: { uid: staffInfo.uid, name: staffInfo.name }
-                            })
-                        });
+                            }, true);
 
-                        // Rider Wallet Handover
-                        if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
-                            await fetch(`${baseUrl}/api/admins/${order.riderId.toLowerCase()}`, {
-                                method: 'PATCH',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ walletBalanceIncrement: -incrementAmount })
-                            });
-                            await fetch(`${baseUrl}/api/wallet_logs`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                    staffId: order.riderId.toLowerCase(),
+                            // Rider Wallet Handover
+                            if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
+                                const riderEmail = order.riderId.toLowerCase();
+                                const riderList = await mongoService.find('admins', { email: riderEmail }).catch(() => []);
+                                const riderObj = riderList.length > 0 ? riderList[0] : null;
+                                const newRiderBal = Number(riderObj?.walletBalance || 0) - Number(incrementAmount);
+                                if (riderObj) {
+                                    await mongoService.updateOne('admins', { email: riderEmail }, { ...riderObj, walletBalance: newRiderBal, updatedAt: new Date().toISOString() }, true);
+                                }
+                                const riderLogId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                                await mongoService.updateOne('walletlogs', { id: riderLogId }, {
+                                    id: riderLogId,
+                                    staffId: riderEmail,
                                     type: isPaid ? 'order_collection' : 'reversal',
                                     amount: -incrementAmount,
                                     orderId: id,
@@ -607,8 +623,58 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                                     timestamp: new Date().toISOString(),
                                     note: isPaid ? `Handover from order #${order.orderNumber}` : `Reversal of order #${order.orderNumber}`,
                                     performedBy: { uid: staffInfo.uid, name: staffInfo.name }
+                                }, true);
+                            }
+                        } else {
+                            const walletBrowserHost = window.location.hostname;
+                            const isLocalWallet = walletBrowserHost === 'localhost' || walletBrowserHost === '127.0.0.1' || walletBrowserHost === '::1';
+                            const actualMongoIp = mongoIp || localServerIp || '127.0.0.1';
+                            const walletTargetIp = isLocalWallet ? '127.0.0.1' : ((actualMongoIp === 'localhost' || actualMongoIp === '127.0.0.1') ? '127.0.0.1' : actualMongoIp);
+                            const baseUrl = `http://${walletTargetIp}:3001`;
+
+                            // Admin Wallet
+                            await fetch(`${baseUrl}/api/admins/${targetAdminEmail}`, {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ walletBalanceIncrement: incrementAmount })
+                            });
+                            await fetch(`${baseUrl}/api/wallet_logs`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    staffId: targetAdminEmail,
+                                    type: isPaid ? 'order_collection' : 'reversal',
+                                    amount: incrementAmount,
+                                    orderId: id,
+                                    orderNumber: order.orderNumber,
+                                    timestamp: new Date().toISOString(),
+                                    note: isPaid ? `Payment received for order #${order.orderNumber}` : `Reversal of order #${order.orderNumber}`,
+                                    performedBy: { uid: staffInfo.uid, name: staffInfo.name }
                                 })
                             });
+
+                            // Rider Wallet Handover
+                            if (order.riderId && order.riderId.toLowerCase() !== targetAdminEmail) {
+                                await fetch(`${baseUrl}/api/admins/${order.riderId.toLowerCase()}`, {
+                                    method: 'PATCH',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ walletBalanceIncrement: -incrementAmount })
+                                });
+                                await fetch(`${baseUrl}/api/wallet_logs`, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                        staffId: order.riderId.toLowerCase(),
+                                        type: isPaid ? 'order_collection' : 'reversal',
+                                        amount: -incrementAmount,
+                                        orderId: id,
+                                        orderNumber: order.orderNumber,
+                                        timestamp: new Date().toISOString(),
+                                        note: isPaid ? `Handover from order #${order.orderNumber}` : `Reversal of order #${order.orderNumber}`,
+                                        performedBy: { uid: staffInfo.uid, name: staffInfo.name }
+                                    })
+                                });
+                            }
                         }
                     } catch (err) {
                         console.error('Local wallet update failed:', err);
@@ -735,6 +801,11 @@ export default function OrderDetailsModal({ order: initialOrder, onClose, canAdd
                             </div>
                         </h2>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2">
+                            {order.invoiceNumber && (
+                                <span className="text-[10px] md:text-xs font-mono font-black text-primary/90 bg-primary/10 px-2 py-0.5 rounded-lg border border-primary/20">
+                                    INV: {order.invoiceNumber}
+                                </span>
+                            )}
                             <p className="text-text-muted text-[10px] md:text-xs font-medium">
                                 {new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(orderDate)}
                             </p>

@@ -129,11 +129,64 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
         }
 
         const fetchLocalHistory = async () => {
+            const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+            if (isTauri && isMongoLocalEnabled) {
+                try {
+                    const { mongoService } = await import('../../services/mongoService');
+                    const allLogs = await mongoService.find('inventory_history', {}).catch(() => []);
+                    let logs: InventoryLog[] = [];
+                    allLogs.forEach((doc: any) => {
+                        const logDate = doc.businessDate || (doc.timestamp ? new Date(doc.timestamp).toLocaleDateString('en-CA') : '');
+                        if (selectedDate && logDate !== selectedDate) return;
+
+                        if (doc.items && Array.isArray(doc.items)) {
+                            doc.items.forEach((item: any, idx: number) => {
+                                logs.push({
+                                    ...doc,
+                                    id: `${doc._id || doc.id}_${idx}`,
+                                    items: undefined,
+                                    itemId: item.itemId,
+                                    itemName: item.itemName,
+                                    quantity: item.quantityChange,
+                                    previousQuantity: item.previousQuantity,
+                                    newQuantity: item.newQuantity
+                                } as InventoryLog);
+                            });
+                        } else {
+                            logs.push({ ...doc, id: doc._id || doc.id } as InventoryLog);
+                        }
+                    });
+
+                    if (activeBranchId && activeBranchId !== 'all') {
+                        logs = logs.filter(d => 
+                            d.branchId === activeBranchId || 
+                            d.branchId === 'global' || 
+                            d.branchId === 'all' || 
+                            !d.branchId
+                        );
+                    }
+
+                    logs.sort((a, b) => {
+                        const ta = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+                        const tb = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+                        return tb - ta;
+                    });
+
+                    if (queryLimit !== 'all') logs = logs.slice(0, queryLimit);
+                    setHistory(logs);
+                    setLoading(false);
+                    return;
+                } catch (e) {
+                    console.error("Native Tauri Mongo history error:", e);
+                }
+            }
+
             if (!isAnyLocalMode || !isAnyOnline) return;
             
             try {
                 // Optimized: Pass branchId to backend
-                const res = await fetch(`http://${activeIp}:3001/api/inventory/history?date=${selectedDate}&limit=${queryLimit}&branchId=${activeBranchId}`);
+                const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : (activeIp || '127.0.0.1');
+                const res = await fetch(`http://${targetIp}:3001/api/inventory/history?date=${selectedDate}&limit=${queryLimit}&branchId=${activeBranchId}`);
                 const data = await res.json();
                 if (data.success) {
                     let logs: InventoryLog[] = [];
@@ -174,7 +227,8 @@ export default function InventoryHistoryModal({ isOpen, onClose, activeBranchId,
             }
         };
 
-        if (isAnyLocalMode && isAnyOnline) {
+        const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+        if ((isAnyLocalMode && isAnyOnline) || (isTauri && isMongoLocalEnabled)) {
             setLoading(true);
             fetchLocalHistory();
             intervalId = setInterval(fetchLocalHistory, 5000); // 5s Refresh

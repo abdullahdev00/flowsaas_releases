@@ -2664,13 +2664,15 @@ app.post('/api/restaurant_settings', async (req, res) => {
 
 app.put('/api/restaurant_settings/:id', async (req, res) => {
     try {
+        const { _id, ...bodyData } = req.body;
         const updated = await RestaurantSetting.findOneAndUpdate(
             { id: req.params.id },
-            { $set: { ...req.body, isSynced: false } },
-            { returnDocument: 'after', upsert: true }
+            { $set: { ...bodyData, isSynced: false } },
+            { new: true, upsert: true }
         );
         res.json({ success: true, data: updated });
     } catch (error) {
+        console.error('❌ Error updating RestaurantSetting:', error.message);
         res.status(500).json({ success: false, error: error.message });
     }
 });
@@ -2871,13 +2873,15 @@ app.post('/api/analytics_vault', async (req, res) => {
 
 app.put('/api/analytics_vault/:id', async (req, res) => {
     try {
+        const { _id, ...bodyData } = req.body;
         const updated = await AnalyticsVault.findOneAndUpdate(
             { id: req.params.id },
-            { $set: { ...req.body, isSynced: false } },
-            { returnDocument: 'after', upsert: true }
+            { $set: { ...bodyData, isSynced: false } },
+            { new: true, upsert: true }
         );
         res.json({ success: true, data: updated });
     } catch (error) {
+        console.error('❌ Error updating AnalyticsVault:', error.message);
         res.status(500).json({ success: false, error: error.message });
     }
 });
@@ -2936,14 +2940,15 @@ app.post('/api/branches', async (req, res) => {
 
 app.put('/api/branches/:id', async (req, res) => {
     try {
+        const { _id, ...bodyData } = req.body;
         const branch = await Branch.findOneAndUpdate(
             { id: req.params.id },
-            { ...req.body, isSynced: false, updatedAt: new Date() },
-            { returnDocument: 'after' }
+            { $set: { ...bodyData, isSynced: false, updatedAt: new Date() } },
+            { new: true, upsert: true }
         );
-        if (!branch) return res.status(404).json({ success: false, error: 'Branch not found' });
         res.json({ success: true, data: branch });
     } catch (error) {
+        console.error('❌ Error updating Branch:', error.message);
         res.status(500).json({ success: false, error: error.message });
     }
 });

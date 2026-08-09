@@ -188,7 +188,7 @@ export default function Branches() {
                 );
 
                 await refresh(businessId, isFirebaseLegacy);
-            } else if (isMongoLocalEnabled && mongoIp) {
+            } else if (isMongoLocalEnabled) {
                 // --- MONGO MODE ---
                 const branchId = editingBranch ? editingBranch.id : `branch_${Date.now()}`;
                 const localData = {
@@ -199,10 +199,16 @@ export default function Branches() {
                     updatedAt: new Date().toISOString(),
                     ...(editingBranch ? {} : { createdAt: new Date().toISOString() })
                 };
-                if (editingBranch) {
-                    await axios.put(`http://${mongoIp}:3001/api/branches/${branchId}`, localData, { timeout: 5000 });
-                } else {
-                    await axios.post(`http://${mongoIp}:3001/api/branches`, localData, { timeout: 5000 });
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                if (isTauri) {
+                    const { mongoService } = await import('../services/mongoService');
+                    await mongoService.updateOne('branches', { id: branchId }, localData, true);
+                } else if (mongoIp) {
+                    if (editingBranch) {
+                        await axios.put(`http://${mongoIp}:3001/api/branches/${branchId}`, localData, { timeout: 5000 });
+                    } else {
+                        await axios.post(`http://${mongoIp}:3001/api/branches`, localData, { timeout: 5000 });
+                    }
                 }
                 await refresh(businessId, isFirebaseLegacy);
             } else {
@@ -247,8 +253,14 @@ export default function Branches() {
                 }
 
                 await refresh(businessId, isFirebaseLegacy);
-            } else if (isMongoLocalEnabled && mongoIp) {
-                await axios.delete(`http://${mongoIp}:3001/api/branches/${confirmModal.branchId}`, { timeout: 5000 });
+            } else if (isMongoLocalEnabled) {
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                if (isTauri) {
+                    const { mongoService } = await import('../services/mongoService');
+                    await mongoService.deleteOne('branches', { id: confirmModal.branchId });
+                } else if (mongoIp) {
+                    await axios.delete(`http://${mongoIp}:3001/api/branches/${confirmModal.branchId}`, { timeout: 5000 });
+                }
                 await refresh(businessId, isFirebaseLegacy);
             } else {
                 await deleteDoc(doc(db, 'branches', confirmModal.branchId));
@@ -302,13 +314,21 @@ export default function Branches() {
                 );
 
                 await refresh(businessId, isFirebaseLegacy);
-            } else if (isMongoLocalEnabled && mongoIp) {
+            } else if (isMongoLocalEnabled) {
                 const mongoPayload = {
+                    ...branch,
                     isActive: activeConfirmModal.newState,
                     businessId: isFirebaseLegacy ? null : (branch?.businessId || businessId),
                     firebaseLegacy: isFirebaseLegacy,
+                    updatedAt: new Date().toISOString()
                 };
-                await axios.put(`http://${mongoIp}:3001/api/branches/${activeConfirmModal.branchId}`, { ...mongoPayload, updatedAt: new Date().toISOString() }, { timeout: 5000 });
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                if (isTauri) {
+                    const { mongoService } = await import('../services/mongoService');
+                    await mongoService.updateOne('branches', { id: activeConfirmModal.branchId }, mongoPayload, true);
+                } else if (mongoIp) {
+                    await axios.put(`http://${mongoIp}:3001/api/branches/${activeConfirmModal.branchId}`, mongoPayload, { timeout: 5000 });
+                }
                 await refresh(businessId, isFirebaseLegacy);
             } else {
                 const cloudPayload = {
@@ -367,13 +387,21 @@ export default function Branches() {
                 );
 
                 await refresh(businessId, isFirebaseLegacy);
-            } else if (isMongoLocalEnabled && mongoIp) {
+            } else if (isMongoLocalEnabled) {
                 const mongoPayload = {
+                    ...branch,
                     isOpen: openConfirmModal.newState,
                     businessId: isFirebaseLegacy ? null : (branch?.businessId || businessId),
                     firebaseLegacy: isFirebaseLegacy,
+                    updatedAt: new Date().toISOString()
                 };
-                await axios.put(`http://${mongoIp}:3001/api/branches/${openConfirmModal.branchId}`, { ...mongoPayload, updatedAt: new Date().toISOString() }, { timeout: 5000 });
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                if (isTauri) {
+                    const { mongoService } = await import('../services/mongoService');
+                    await mongoService.updateOne('branches', { id: openConfirmModal.branchId }, mongoPayload, true);
+                } else if (mongoIp) {
+                    await axios.put(`http://${mongoIp}:3001/api/branches/${openConfirmModal.branchId}`, mongoPayload, { timeout: 5000 });
+                }
                 await refresh(businessId, isFirebaseLegacy);
             } else {
                 const cloudPayload = {

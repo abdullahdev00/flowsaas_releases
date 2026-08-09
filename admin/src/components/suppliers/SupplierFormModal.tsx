@@ -206,14 +206,28 @@ export default function SupplierFormModal({ onClose, onSuccess, editingSupplier 
 
             if (isMongoLocalEnabled) {
                 try {
-                    if (editingSupplier) {
-                        await axios.put(`${localServerUrl}/api/suppliers/${editingSupplier.id}`, dataToSave);
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        if (editingSupplier) {
+                            await mongoService.updateOne('suppliers', { id: editingSupplier.id }, dataToSave, true);
+                        } else {
+                            await mongoService.updateOne('suppliers', { id: supplierId }, {
+                                ...dataToSave,
+                                currentBalance: Number(formData.initialBalance),
+                                createdAt: new Date().toISOString()
+                            }, true);
+                        }
                     } else {
-                        await axios.post(`${localServerUrl}/api/suppliers`, {
-                            ...dataToSave,
-                            currentBalance: Number(formData.initialBalance),
-                            createdAt: new Date().toISOString()
-                        });
+                        if (editingSupplier) {
+                            await axios.put(`${localServerUrl}/api/suppliers/${editingSupplier.id}`, dataToSave);
+                        } else {
+                            await axios.post(`${localServerUrl}/api/suppliers`, {
+                                ...dataToSave,
+                                currentBalance: Number(formData.initialBalance),
+                                createdAt: new Date().toISOString()
+                            });
+                        }
                     }
                     onSuccess();
                     onClose();

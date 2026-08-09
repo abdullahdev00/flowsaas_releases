@@ -203,36 +203,50 @@ export default function StaffManagement() {
 
     const fetchLocalData = async () => {
         try {
+            const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+
             // Fetch Admins
-            const adminsRes = await fetch(`${localServerUrl}/api/admins`);
-            if (adminsRes.ok) {
-                const result = await adminsRes.json();
-                const data = result.data || [];
-                const list = data.filter((data: any) => {
-                    const isDev = data.isDeveloper === true || 
-                                String(data.isDeveloper).toLowerCase() === 'true' ||
-                                data.isdeveloper === true ||
-                                String(data.isdeveloper).toLowerCase() === 'true';
-                    
-                    const isSelf = data.email && user?.email && 
-                                 data.email.toLowerCase().trim() === user.email.toLowerCase().trim();
-                    
-                    // Superadmins see everyone; others see non-developers + themselves
-                    if (role === 'superadmin') return true;
-                    return (!isDev || isSelf);
-                }) as Staff[];
-                list.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
-                setStaffList(prev => JSON.stringify(prev) === JSON.stringify(list) ? prev : list);
+            let data: any[] = [];
+            if (isTauri && isMongoLocalEnabled) {
+                const { mongoService } = await import('../services/mongoService');
+                data = await mongoService.find('admins').catch(() => []);
+            } else {
+                const adminsRes = await fetch(`${localServerUrl}/api/admins`);
+                if (adminsRes.ok) {
+                    const result = await adminsRes.json();
+                    data = result.data || [];
+                }
             }
 
+            const list = data.filter((item: any) => {
+                const isDev = item.isDeveloper === true || 
+                            String(item.isDeveloper).toLowerCase() === 'true' ||
+                            item.isdeveloper === true ||
+                            String(item.isdeveloper).toLowerCase() === 'true';
+                
+                const isSelf = item.email && user?.email && 
+                             item.email.toLowerCase().trim() === user.email.toLowerCase().trim();
+                
+                if (role === 'superadmin') return true;
+                return (!isDev || isSelf);
+            }) as Staff[];
+            list.sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+            setStaffList(prev => JSON.stringify(prev) === JSON.stringify(list) ? prev : list);
+
             // Fetch Categories
-            const catsRes = await fetch(`${localServerUrl}/api/categories`);
-            if (catsRes.ok) {
-                const result = await catsRes.json();
-                const list = result.data || [];
-                list.sort((a: any, b: any) => (a.order || 0) - (b.order || 0));
-                setCategories(prev => JSON.stringify(prev) === JSON.stringify(list) ? prev : list);
+            let catList: any[] = [];
+            if (isTauri && isMongoLocalEnabled) {
+                const { mongoService } = await import('../services/mongoService');
+                catList = await mongoService.find('categories').catch(() => []);
+            } else {
+                const catsRes = await fetch(`${localServerUrl}/api/categories`);
+                if (catsRes.ok) {
+                    const result = await catsRes.json();
+                    catList = result.data || [];
+                }
             }
+            catList.sort((a: any, b: any) => (a.order || 0) - (b.order || 0));
+            setCategories(prev => JSON.stringify(prev) === JSON.stringify(catList) ? prev : catList);
 
             // Fetch Finance Accounts
             const accountsRes = await fetch(`${localServerUrl}/api/finance_accounts`);
@@ -1077,45 +1091,51 @@ export default function StaffManagement() {
             }
 
             if (isMongoLocalEnabled) {
-                // Local API call
-                const method = editingStaff ? 'PUT' : 'POST';
-                const url = editingStaff ? `${localServerUrl}/api/admins/${email}` : `${localServerUrl}/api/admins`;
-                
-                // Add password to body if new staff
-                const bodyData = { ...staffData };
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                const bodyData = { ...staffData, id: email };
                 if (!editingStaff) bodyData.password = formData.password;
 
-                const res = await fetch(url, {
-                    method,
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(bodyData)
-                });
-
-                if (!res.ok) throw new Error('Failed to save staff to local server');
+                if (isTauri) {
+                    const { mongoService } = await import('../services/mongoService');
+                    await mongoService.updateOne('admins', { email }, bodyData, true);
+                } else {
+                    const method = editingStaff ? 'PUT' : 'POST';
+                    const url = editingStaff ? `${localServerUrl}/api/admins/${email}` : `${localServerUrl}/api/admins`;
+                    const res = await fetch(url, {
+                        method,
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(bodyData)
+                    });
+                    if (!res.ok) throw new Error('Failed to save staff to local server');
+                }
                 
-                // Immediate Refresh
+                setIsModalOpen(false);
+                setEditingStaff(null);
                 fetchLocalData();
             } else {
                 // Firebase logic
                 if (!editingStaff) {
-                    const secondaryApp = initializeApp(firebaseConfig, "Secondary");
-                    const secondaryAuth = getAuth(secondaryApp);
-                    await createUserWithEmailAndPassword(secondaryAuth, email, formData.password);
-                    await signOut(secondaryAuth);
-                    await deleteApp(secondaryApp);
+                    try {
+                        const secondaryApp = initializeApp(firebaseConfig, "Secondary");
+                        const secondaryAuth = getAuth(secondaryApp);
+                        await createUserWithEmailAndPassword(secondaryAuth, email, formData.password);
+                        await signOut(secondaryAuth);
+                        await deleteApp(secondaryApp);
+                    } catch (authErr: any) {
+                        console.warn("Secondary auth account creation failed:", authErr);
+                    }
                 }
-                await setDoc(doc(db, 'admins', email), staffData);
-            }
 
-            setIsModalOpen(false);
-            setEditingStaff(null);
+                await setDoc(doc(db, 'admins', email), staffData, { merge: true });
+                setIsModalOpen(false);
+                setEditingStaff(null);
+            }
         } catch (err: any) {
+            console.error("Error saving staff:", err);
             setStaffList(previousStaffList);
-            addNotification({ title: 'Staff Update Failed', message: err.message || 'There was an error saving the staff profile.', type: 'error' });
-            
-            let errorData: any = { message: err.message };
+            let errorData: any = { errors: { form: "Failed to save staff profile." } };
             if (err.code === 'auth/email-already-in-use') {
-                errorData = { errors: { email: "This email is already registered." } };
+                errorData = { errors: { email: "This email address is already registered." } };
             } else if (err.code === 'auth/weak-password') {
                 errorData = { errors: { password: "Password should be at least 6 characters." } };
             } else if (err.code === 'auth/invalid-email') {
@@ -1189,16 +1209,19 @@ export default function StaffManagement() {
             }
 
             if (isMongoLocalEnabled) {
-                // Delete Staff Profile via local API
-                const res = await fetch(`${localServerUrl}/api/admins/${staffId}`, { method: 'DELETE' });
-                if (!res.ok) throw new Error('Failed to delete staff from local server');
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                if (isTauri) {
+                    const { mongoService } = await import('../services/mongoService');
+                    await mongoService.deleteOne('admins', { email: staffMember.email });
+                    await mongoService.deleteOne('admins', { id: staffId });
+                } else {
+                    const res = await fetch(`${localServerUrl}/api/admins/${staffId}`, { method: 'DELETE' });
+                    if (!res.ok) throw new Error('Failed to delete staff from local server');
+                    await fetch(`${localServerUrl}/api/staff_attendance/bulk_delete?staffEmail=${staffMember.email}`, { method: 'DELETE' }).catch(() => {});
+                }
 
-                // Immediate Refresh
                 fetchLocalData();
                 fetchLocalAttendance();
-
-                // Delete All Attendance Records via local API (Assuming server handles this or we call endpoint)
-                await fetch(`${localServerUrl}/api/staff_attendance/bulk_delete?staffEmail=${staffMember.email}`, { method: 'DELETE' });
             } else {
                 // 1. Delete Staff Profile
                 await deleteDoc(doc(db, 'admins', staffId));

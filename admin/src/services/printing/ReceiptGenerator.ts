@@ -156,6 +156,7 @@ export class ReceiptGenerator {
     const s = {
       showRestaurantInfo: getFlag('showRestaurantInfo'),
       showOrderNumber: getFlag('showOrderNumber'),
+      showInvoiceNumber: getFlag('showInvoiceNumber'),
       showOrderInfo: getFlag('showOrderInfo'),
       showCustomerDetails: getFlag('showCustomerDetails'),
       showItems: getFlag('showItems'),
@@ -241,6 +242,9 @@ export class ReceiptGenerator {
           res += this.formatTwoCols('Order Source:', order.deliveryPartnerName.toUpperCase(), chars);
         }
         res += this.formatTwoCols('Receipt No.:', (order.orderNumber || order.id?.substring(0, 6) || '000').toString().split('-').pop()?.padStart(3, '0') || '000', chars);
+        if (s.showInvoiceNumber && order.invoiceNumber) {
+          res += this.formatTwoCols('Invoice No.:', order.invoiceNumber, chars);
+        }
         if (String(order.orderNumber).includes('-')) {
           res += this.formatTwoCols('Local Counter:', String(order.orderNumber).split('-')[0].toUpperCase(), chars);
         }
@@ -254,6 +258,9 @@ export class ReceiptGenerator {
       } else {
         // Classic design metadata
         res += this.formatTwoCols('Date:', formattedOrderDate, chars);
+        if (s.showInvoiceNumber && order.invoiceNumber) {
+          res += this.formatTwoCols('Invoice No.:', order.invoiceNumber, chars);
+        }
         res += this.formatTwoCols('Payment:', paymentMethod, chars);
         if (order.paymentMethod === 'split' && order.paymentSplits) {
           let splitStr = '';

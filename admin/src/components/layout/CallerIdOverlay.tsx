@@ -4,6 +4,7 @@ import { PhoneCall, FileSpreadsheet, X } from 'lucide-react';
 import { collection, getDocs, query, where, limit } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
+import { isTauriEnvironment } from '../../utils/tauriUtils';
 
 export default function CallerIdOverlay() {
     const navigate = useNavigate();
@@ -17,6 +18,7 @@ export default function CallerIdOverlay() {
     const [visible, setVisible] = useState(false);
 
     useEffect(() => {
+        let unsubTauri: (() => void) | null = null;
 
         const handleIncomingCall = async (event: Event) => {
             const customEvent = event as CustomEvent;
@@ -124,8 +126,21 @@ export default function CallerIdOverlay() {
             }
         };
 
+        if (isTauriEnvironment()) {
+            import('@tauri-apps/api/event').then(({ listen }) => {
+                listen('tauri_incoming_call', (evt: any) => {
+                    if (evt.payload && evt.payload.phone) {
+                        handleIncomingCall({ detail: evt.payload } as any);
+                    }
+                }).then(unsub => {
+                    unsubTauri = unsub;
+                });
+            }).catch(() => {});
+        }
+
         window.addEventListener('incoming-call-detected', handleIncomingCall);
         return () => {
+            if (unsubTauri) unsubTauri();
             window.removeEventListener('incoming-call-detected', handleIncomingCall);
         };
     }, []);

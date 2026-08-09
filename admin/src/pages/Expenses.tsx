@@ -142,6 +142,42 @@ export default function Expenses() {
     });
 
     const fetchLocalData = async () => {
+        const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+        if (isTauri && isMongoLocalEnabled) {
+            try {
+                const { mongoService } = await import('../services/mongoService');
+                const [expData, invData, supData, staffData] = await Promise.all([
+                    mongoService.find('expenses', {}).catch(() => []),
+                    mongoService.find('inventory', {}).catch(() => []),
+                    mongoService.find('suppliers', {}).catch(() => []),
+                    mongoService.find('admins', {}).catch(() => [])
+                ]);
+
+                setExpenses(expData);
+                localStorage.setItem('expenses_cache', JSON.stringify(expData));
+                setInventoryItems(invData);
+                setSuppliers(supData);
+                const filteredStaff = staffData.filter((d: any) =>
+                    (d.displayName || d.name) &&
+                    d.isDeveloper !== true &&
+                    String(d.isDeveloper).toLowerCase() !== 'true' &&
+                    d.isdeveloper !== true &&
+                    String(d.isdeveloper).toLowerCase() !== 'true'
+                ).map((d: any) => ({
+                    id: d.id || d._id,
+                    displayName: d.displayName || d.name,
+                    salary: d.salary,
+                    role: d.role,
+                    email: d.email,
+                    branchId: d.branchId || 'all'
+                }));
+                setStaffList(filteredStaff);
+                return;
+            } catch (err) {
+                console.error("Native Tauri Mongo Expenses Fetch Error:", err);
+            }
+        }
+
         if (!isMongoLocalEnabled) return;
         try {
             const params = new URLSearchParams();
@@ -193,12 +229,13 @@ export default function Expenses() {
                     displayName: data.displayName || data.name,
                     salary: data.salary,
                     role: data.role,
-                    branchAccess: data.branchAccess
+                    email: data.email,
+                    branchId: data.branchId || 'all'
                 })) as Staff[];
                 setStaffList(filteredStaff);
             }
         } catch (err) {
-            console.error("Local fetch error:", err);
+            console.error("Local expenses fetch error:", err);
         } finally {
             setLoading(false);
         }
@@ -685,45 +722,93 @@ export default function Expenses() {
             setIsModalOpen(false);
 
             try {
-                // 1. Save Expense
-                const url = editingExpense 
-                    ? `${localServerUrl}/api/expenses/${editingExpense.id}`
-                    : `${localServerUrl}/api/expenses`;
-                
-                const res = editingExpense 
-                    ? await axios.put(url, data)
-                    : await axios.post(url, data);
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                if (isTauri) {
+                    const { mongoService } = await import('../services/mongoService');
+                    const expId = editingExpense?.id || optimisticId;
+                    await mongoService.updateOne('expenses', { id: expId }, { ...data, id: expId }, true);
 
-                if (res.status !== 200 && res.status !== 201) throw new Error('Failed to save to local server');
-                
-                const savedExpense = res.data.data;
-                const finalId = savedExpense.id || savedExpense._id;
+                    // If linked to supplier, update supplier balance & add suppliertransaction
+                    if (formData.linkedSupplierId) {
+                        const supRows = await mongoService.find('suppliers', { id: formData.linkedSupplierId }).catch(() => []);
+                        if (supRows.length > 0) {
+                            const supDoc = supRows[0];
+                            const currentBal = supDoc.currentBalance || 0;
+                            const val = Number(formData.amount);
+                            let newBal = currentBal;
+                            if (formData.supplierTransactionType === 'BILL') newBal += val;
+                            else if (formData.supplierTransactionType === 'PAYMENT') newBal -= val;
+                            else if (formData.supplierTransactionType === 'PARTIAL') newBal += (val - Number(formData.paidAmount || 0));
 
-                // Replace temp ID with real ID
-                setExpenses(prev => prev.map(exp => exp.id === optimisticId ? { ...savedExpense, id: finalId } : exp));
-                
-                // Refetch inventory and suppliers to get updated balances from server
-                const params = new URLSearchParams();
-                if (currentActiveBranchId && currentActiveBranchId !== 'all') {
-                    params.append('branchId', currentActiveBranchId);
-                }
-                
-                const [invRes, supRes] = await Promise.all([
-                    axios.get(`${localServerUrl}/api/inventory`, { params }),
-                    axios.get(`${localServerUrl}/api/suppliers`, { params })
-                ]);
+                            await mongoService.updateOne('suppliers', { id: formData.linkedSupplierId }, {
+                                ...supDoc,
+                                currentBalance: newBal,
+                                updatedAt: new Date().toISOString()
+                            }, true);
 
-                if (invRes.data.success) {
-                    setInventoryItems(invRes.data.data.map((item: any) => ({
-                        ...item,
-                        id: item.id || item._id
-                    })));
-                }
-                if (supRes.data.success) {
-                    setSuppliers(supRes.data.data.map((sup: any) => ({
-                        ...sup,
-                        id: sup.id || sup._id
-                    })));
+                            const txId = `suptx_${Date.now()}`;
+                            let txDesc = `Expense: ${formData.title}`;
+                            let txAmount = val;
+                            if (formData.supplierTransactionType === 'PAID') txDesc += ` (Paid In Full)`;
+                            else if (formData.supplierTransactionType === 'PARTIAL') {
+                                txDesc += ` (Partial: Paid ${formData.paidAmount})`;
+                                txAmount = val - Number(formData.paidAmount || 0);
+                            }
+
+                            await mongoService.updateOne('suppliertransactions', { id: txId }, {
+                                id: txId,
+                                supplierId: formData.linkedSupplierId,
+                                type: formData.supplierTransactionType,
+                                amount: txAmount,
+                                description: txDesc,
+                                date: new Date().toISOString(),
+                                updatedAt: new Date().toISOString()
+                            }, true);
+                        }
+                    }
+
+                    setExpenses(prev => prev.map(exp => exp.id === optimisticId ? { ...data, id: expId } : exp));
+                } else {
+                    // 1. Save Expense
+                    const url = editingExpense 
+                        ? `${localServerUrl}/api/expenses/${editingExpense.id}`
+                        : `${localServerUrl}/api/expenses`;
+                    
+                    const res = editingExpense 
+                        ? await axios.put(url, data)
+                        : await axios.post(url, data);
+
+                    if (res.status !== 200 && res.status !== 201) throw new Error('Failed to save to local server');
+                    
+                    const savedExpense = res.data.data;
+                    const finalId = savedExpense.id || savedExpense._id;
+
+                    // Replace temp ID with real ID
+                    setExpenses(prev => prev.map(exp => exp.id === optimisticId ? { ...savedExpense, id: finalId } : exp));
+                    
+                    // Refetch inventory and suppliers to get updated balances from server
+                    const params = new URLSearchParams();
+                    if (currentActiveBranchId && currentActiveBranchId !== 'all') {
+                        params.append('branchId', currentActiveBranchId);
+                    }
+                    
+                    const [invRes, supRes] = await Promise.all([
+                        axios.get(`${localServerUrl}/api/inventory`, { params }),
+                        axios.get(`${localServerUrl}/api/suppliers`, { params })
+                    ]);
+
+                    if (invRes.data.success) {
+                        setInventoryItems(invRes.data.data.map((item: any) => ({
+                            ...item,
+                            id: item.id || item._id
+                        })));
+                    }
+                    if (supRes.data.success) {
+                        setSuppliers(supRes.data.data.map((sup: any) => ({
+                            ...sup,
+                            id: sup.id || sup._id
+                        })));
+                    }
                 }
 
                 await fetchLocalData();

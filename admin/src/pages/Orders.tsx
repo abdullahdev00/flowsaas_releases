@@ -21,7 +21,7 @@ import {
     writeBatch,
     serverTimestamp
 } from 'firebase/firestore';
-import { ClipboardList, FileDown, Eye, EyeOff, SearchCode, SearchX, MoreVertical, ChevronUp, HandCoins, Check } from 'lucide-react';
+import { ClipboardList, FileDown, Eye, EyeOff, SearchX, MoreVertical, ChevronUp, HandCoins, Check } from 'lucide-react';
 import { useSearch } from '../context/SearchContext';
 import { useAuth } from '../context/AuthContext';
 import { usePlan } from '../context/PlanContext';
@@ -76,7 +76,6 @@ const OrderRow = memo(({ order, index, isSelected, onStatusChange, onViewDetails
 
 const OrderActionMenu = ({
     showStats, setShowStats,
-    isDeepSearch, setIsDeepSearch,
     handleExportPDF, hasOrders
 }: any) => {
     const [isOpen, setIsOpen] = useState(false);
@@ -120,28 +119,35 @@ const OrderActionMenu = ({
                             localStorage.setItem('orders_show_stats', String(newValue));
                             setIsOpen(false);
                         }}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all mb-1 cursor-pointer ${showStats ? 'bg-surface-light text-primary font-bold' : 'text-text-muted hover:bg-surface-light hover:text-primary'}`}
+                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer ${showStats ? 'bg-surface-light text-primary font-bold' : 'text-text-muted hover:bg-surface-light hover:text-primary'}`}
                     >
                         {showStats ? <Eye size={18} /> : <EyeOff size={18} />}
                         <span className="text-[11px] font-black uppercase tracking-wider">{showStats ? 'Hide Cards' : 'Show Cards'}</span>
-                    </button>
-
-                    <div className="h-px bg-border-subtle my-1 mx-2"></div>
-
-                    <button
-                        onClick={() => { setIsDeepSearch(!isDeepSearch); setIsOpen(false); }}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer ${isDeepSearch ? 'bg-red-500/10 text-red-500 border border-red-500/20 shadow-lg shadow-red-500/5' : 'text-text-muted hover:bg-surface-light hover:text-primary'}`}
-                    >
-                        <SearchCode size={18} />
-                        <div className="flex flex-col items-start text-left">
-                            <span className="text-[11px] font-black uppercase tracking-wider">{isDeepSearch ? 'Deep Search Active' : 'Enable Deep Search'}</span>
-                            <span className="text-[8px] opacity-60 font-medium leading-tight">Bypass time range limits</span>
-                        </div>
                     </button>
                 </div>
             )}
         </div>
     );
+};
+
+const parseInvoiceNumber = (rawQuery: string) => {
+    if (!rawQuery) return null;
+    const q = rawQuery.trim();
+    const match = q.match(/^(\d{4})(\d{2})(\d{2})(\d{1,6})$/);
+    if (match) {
+        const [_, y, m, d, numStr] = match;
+        const year = parseInt(y, 10);
+        const month = parseInt(m, 10);
+        const day = parseInt(d, 10);
+        if (year >= 2020 && year <= 2099 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+            return {
+                date: `${y}-${m}-${d}`,
+                orderNum: String(parseInt(numStr, 10)),
+                fullInvoice: q
+            };
+        }
+    }
+    return null;
 };
 
 export default function Orders() {
@@ -178,8 +184,9 @@ export default function Orders() {
     const isSqliteCloudSyncEnabled = useLocalServerStore(state => state.isSqliteCloudSyncEnabled);
 
     // Unified local mode check
-    const isLocalMode = (isLocalFirst && isServerOnline && localServerIp) || (isMongoLocalEnabled && isMongoOnline);
-    const effectiveIp = (isMongoLocalEnabled && isMongoOnline) ? (mongoIp || 'localhost') : localServerIp;
+    const isLocalModeActive = isLocalFirst || isMongoLocalEnabled || isSqliteLocalEnabled;
+    const isLocalMode = (isLocalFirst && isServerOnline && localServerIp) || (isMongoLocalEnabled && isMongoOnline) || isSqliteLocalEnabled;
+    const effectiveIp = isMongoLocalEnabled ? (mongoIp || 'localhost') : localServerIp;
     const [selectedTimeRange, setSelectedTimeRange] = useState(() => {
         const stored = localStorage.getItem('global_pulse_hours') || '-1';
         if (stored === '-1') return 'Business Date';
@@ -190,7 +197,7 @@ export default function Orders() {
     const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('All');
     const [selectedDiscountFilter, setSelectedDiscountFilter] = useState('All');
     const [selectedEditFilter, setSelectedEditFilter] = useState('All');
-    const { searchQuery } = useSearch();
+    const { searchQuery, searchDate, setSearchDate } = useSearch();
     const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
     const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
     const [batchSize, setBatchSize] = useState<'30' | '50' | '100' | 'All'>(() => {
@@ -255,7 +262,10 @@ export default function Orders() {
     const [showStats, setShowStats] = useState(() => {
         return localStorage.getItem('orders_show_stats') !== 'false';
     });
-    const [isDeepSearch, setIsDeepSearch] = useState(false);
+
+    const parsedInvoice = useMemo(() => parseInvoiceNumber(searchQuery), [searchQuery]);
+    const selectedCustomDate = parsedInvoice ? parsedInvoice.date : searchDate;
+    const effectiveSearchQuery = parsedInvoice ? parsedInvoice.orderNum : searchQuery;
 
     // 🚀 STAGE 1: DELAYED MOUNT (For absolute fluid navigation)
     useEffect(() => {
@@ -296,14 +306,16 @@ export default function Orders() {
         setLimitCount(20);
         setHasMore(true);
         setSelectedIndex(0);
-    }, [selectedTimeRange, selectedMethod, selectedStatus, selectedPaymentStatus, selectedPaymentMethod, activeBranchId]);
+    }, [selectedTimeRange, selectedCustomDate, selectedMethod, selectedStatus, selectedPaymentStatus, selectedPaymentMethod, activeBranchId]);
 
     // 🌐 GLOBAL STORE CONNECTION (For Current / 12H / 16H / 24H)
     const isWithinPulseRange = useMemo(() => {
-        return selectedTimeRange === 'Business Date' ||
+        return !selectedCustomDate && !effectiveSearchQuery.trim() && (
+            selectedTimeRange === 'Business Date' ||
             selectedTimeRange === 'Current Session' ||
-            selectedTimeRange === 'Last 24 Hours';
-    }, [selectedTimeRange]);
+            selectedTimeRange === 'Last 24 Hours'
+        );
+    }, [selectedTimeRange, selectedCustomDate, effectiveSearchQuery]);
 
     // Stable individual values for effect dependencies
     const userUid = user?.uid;
@@ -391,11 +403,112 @@ export default function Orders() {
     useEffect(() => {
         if (isWithinPulseRange || !isPageMounted) return; // Managed by Global Store or Waiting for mount
         setLoading(true);
+
+        const qClean = effectiveSearchQuery.trim().startsWith('#') ? effectiveSearchQuery.trim().slice(1) : effectiveSearchQuery.trim();
+
+        if (isLocalModeActive) {
+            const fetchLocalHistory = async () => {
+                try {
+                    if (isSqliteLocalEnabled) {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+
+                        let sql = 'SELECT id, data FROM orders';
+                        const params: any[] = [];
+                        const conditions: string[] = [];
+
+                        if (activeBranchId && activeBranchId !== 'all') {
+                            conditions.push("json_extract(data, '$.branchId') = ?");
+                            params.push(activeBranchId);
+                        }
+
+                        if (selectedCustomDate) {
+                            conditions.push("json_extract(data, '$.businessDate') = ?");
+                            params.push(selectedCustomDate);
+                        }
+
+                        if (qClean) {
+                            const isNum = !isNaN(Number(qClean));
+                            if (isNum) {
+                                conditions.push("(json_extract(data, '$.orderNumber') = ? OR json_extract(data, '$.invoiceNumber') = ? OR json_extract(data, '$.orderNumber') LIKE ? OR json_extract(data, '$.contactInfo.phoneNumber') LIKE ? OR json_extract(data, '$.contactInfo.fullName') LIKE ? OR id = ?)");
+                                params.push(Number(qClean), parsedInvoice?.fullInvoice || qClean, `%${qClean}%`, `%${qClean}%`, `%${qClean}%`, qClean);
+                            } else {
+                                conditions.push("(json_extract(data, '$.contactInfo.fullName') LIKE ? OR json_extract(data, '$.contactInfo.phoneNumber') LIKE ? OR json_extract(data, '$.shippingAddress') LIKE ? OR id = ?)");
+                                params.push(`%${qClean}%`, `%${qClean}%`, `%${qClean}%`, qClean);
+                            }
+                        }
+
+                        if (conditions.length > 0) {
+                            sql += ' WHERE ' + conditions.join(' AND ');
+                        }
+                        sql += ' ORDER BY createdAt DESC LIMIT ?';
+                        params.push(limitCount);
+
+                        const rows = await sqliteService.query(sql, params);
+                        const localOrders = rows.map((r: any) => ({ id: r.id, ...JSON.parse(r.data), _source: 'local' }));
+                        setOrders(localOrders);
+                    } else if (isMongoLocalEnabled) {
+                        const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                        let filter: any = {};
+                        if (activeBranchId && activeBranchId !== 'all') filter.branchId = activeBranchId;
+                        if (selectedCustomDate) filter.businessDate = selectedCustomDate;
+
+                        if (qClean) {
+                            const isNum = !isNaN(Number(qClean));
+                            const searchConditions: any[] = [
+                                { id: qClean },
+                                { 'contactInfo.fullName': { $regex: qClean, $options: 'i' } },
+                                { 'contactInfo.phoneNumber': { $regex: qClean, $options: 'i' } }
+                            ];
+                            if (isNum) {
+                                searchConditions.push({ orderNumber: Number(qClean) });
+                                searchConditions.push({ orderNumber: qClean });
+                                if (parsedInvoice?.fullInvoice) {
+                                    searchConditions.push({ invoiceNumber: parsedInvoice.fullInvoice });
+                                }
+                            } else {
+                                searchConditions.push({ orderNumber: { $regex: qClean, $options: 'i' } });
+                            }
+                            filter.$or = searchConditions;
+                        }
+
+                        if (isTauri) {
+                            const { mongoService } = await import('../services/mongoService');
+                            const mOrders = await mongoService.find('orders', filter, limitCount);
+                            setOrders(mOrders.map((o: any) => ({ ...o, id: o.id || o._id, _source: 'mongo_local' })));
+                        } else {
+                            const targetIp = mongoIp || localServerIp || 'localhost';
+                            let url = `http://${targetIp}:3001/api/orders?limit=${limitCount}&branchId=${activeBranchId || 'all'}`;
+                            if (selectedCustomDate) url += `&businessDate=${selectedCustomDate}`;
+                            if (qClean) url += `&search=${encodeURIComponent(qClean)}`;
+                            const res = await fetch(url);
+                            if (res.ok) {
+                                const data = await res.json();
+                                setOrders((data.data || []).map((o: any) => ({ ...o, id: o.id || o._id, _source: 'mongo_local' })));
+                            }
+                        }
+                    } else if (isLocalFirst && localServerIp) {
+                        let url = `http://${localServerIp}:3001/api/orders?limit=${limitCount}&branchId=${activeBranchId || 'all'}`;
+                        if (selectedCustomDate) url += `&businessDate=${selectedCustomDate}`;
+                        if (qClean) url += `&search=${encodeURIComponent(qClean)}`;
+                        const res = await fetch(url);
+                        if (res.ok) {
+                            const data = await res.json();
+                            setOrders(data.data || []);
+                        }
+                    }
+                } catch (err) {
+                    console.warn('[Orders] Local history fetch failed:', err);
+                } finally {
+                    setLoading(false);
+                }
+            };
+            fetchLocalHistory();
+            return;
+        }
+
         let startDate = new Date();
         let q;
-
-        const isLikelyId = searchQuery.trim().length >= 15;
-        const shouldDoRemoteSearch = isDeepSearch && isLikelyId;
 
         const applyRestrictions = (baseQuery: any) => {
             let resQ = baseQuery;
@@ -408,11 +521,23 @@ export default function Orders() {
             return resQ;
         };
 
-        if (shouldDoRemoteSearch) {
-            // When searching for a specific ID, fetch it directly (bypassing time filters)
+        if (selectedCustomDate) {
+            q = applyRestrictions(query(
+                collection(db, 'orders'),
+                where('businessDate', '==', selectedCustomDate),
+                orderBy('createdAt', 'desc'),
+                limit(limitCount)
+            ));
+        } else if (qClean && !isNaN(Number(qClean))) {
+            q = applyRestrictions(query(
+                collection(db, 'orders'),
+                where('orderNumber', '==', Number(qClean)),
+                limit(limitCount)
+            ));
+        } else if (qClean.length >= 15) {
             q = query(
                 collection(db, 'orders'),
-                where('__name__', '==', searchQuery.trim())
+                where('__name__', '==', qClean)
             );
         } else if (selectedTimeRange === 'Business Date') {
             const bizDate = settings?.businessDate || new Date().toISOString().split('T')[0];
@@ -423,9 +548,9 @@ export default function Orders() {
             ));
         } else if (selectedTimeRange === 'Yesterday') {
             startDate.setHours(0, 0, 0, 0);
-            startDate.setDate(startDate.getDate() - 1); // Start of yesterday
+            startDate.setDate(startDate.getDate() - 1);
             const endDate = new Date(startDate);
-            endDate.setHours(23, 59, 59, 999); // End of yesterday
+            endDate.setHours(23, 59, 59, 999);
 
             q = applyRestrictions(query(
                 collection(db, 'orders'),
@@ -451,7 +576,7 @@ export default function Orders() {
                 limit(limitCount)
             ));
         } else if (selectedTimeRange === 'All Time') {
-            startDate = new Date(2000, 0, 1); // A very old date to fetch all
+            startDate = new Date(2000, 0, 1);
             q = applyRestrictions(query(
                 collection(db, 'orders'),
                 where('createdAt', '>=', Timestamp.fromDate(startDate)),
@@ -459,7 +584,6 @@ export default function Orders() {
                 limit(limitCount)
             ));
         } else {
-            // Default Fallback
             startDate.setHours(startDate.getHours() - 24);
             q = applyRestrictions(query(
                 collection(db, 'orders'),
@@ -476,7 +600,6 @@ export default function Orders() {
             }));
 
             setOrders(ordersData);
-
             setHasMore(snapshot.docs.length === limitCount);
             setLoading(false);
         }, (err: FirestoreError) => {
@@ -485,7 +608,7 @@ export default function Orders() {
         });
 
         return () => unsubscribe();
-    }, [selectedTimeRange, limitCount, isDeepSearch ? searchQuery : '', activeBranchId]);
+    }, [selectedTimeRange, selectedCustomDate, limitCount, effectiveSearchQuery, activeBranchId]);
 
     const handleLoadMore = () => {
         if (!loading && hasMore) {
@@ -496,7 +619,7 @@ export default function Orders() {
 
     const filteredOrders = useMemo(() => {
         // Optimization: Handle sorting-only path correctly with sourceFilter
-        if (!searchQuery && sourceFilter === 'all' && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All' && selectedPaymentMethod === 'All' && selectedDiscountFilter === 'All' && selectedEditFilter === 'All') {
+        if (!selectedCustomDate && !effectiveSearchQuery && sourceFilter === 'all' && selectedMethod === 'All' && selectedStatus === 'All' && selectedPaymentStatus === 'All' && selectedPaymentMethod === 'All' && selectedDiscountFilter === 'All' && selectedEditFilter === 'All') {
             return [...effectiveOrders].sort((a, b) => {
                 if (sortType === 'number') {
                     const orderA = getNumeric(a.orderNumber);
@@ -515,8 +638,20 @@ export default function Orders() {
             });
         }
 
-        const query = searchQuery.toLowerCase().trim();
+        const query = effectiveSearchQuery.toLowerCase().trim();
         return effectiveOrders.filter(order => {
+            // Business Date Filter
+            if (selectedCustomDate) {
+                let orderDateStr = order.businessDate || '';
+                if (!orderDateStr && order.createdAt) {
+                    const sec = order.createdAt.seconds || (typeof order.createdAt === 'string' ? new Date(order.createdAt).getTime() / 1000 : 0);
+                    if (sec) {
+                        orderDateStr = new Date(sec * 1000).toISOString().split('T')[0];
+                    }
+                }
+                if (orderDateStr !== selectedCustomDate) return false;
+            }
+
             // Source Filter
             const src = order._source || 'cloud';
             if (sourceFilter === 'cloud' && src === 'local') return false;
@@ -576,21 +711,24 @@ export default function Orders() {
                 (selectedEditFilter === 'Not Edited' && !isEdited);
 
             if (!matchesMethod || !matchesStatus || !matchesPayment || !matchesDiscount || !matchesEdit) {
-                if (order.id !== searchQuery.trim()) return false;
+                if (order.id !== effectiveSearchQuery.trim()) return false;
             }
 
             if (!query) return true;
 
-            if (order.id === searchQuery.trim()) return true;
+            if (order.id === effectiveSearchQuery.trim()) return true;
 
             const cleanQuery = query.startsWith('#') ? query.slice(1) : query;
-            const orderNum = order.orderNumber?.toString() || '';
+            const orderNum = (order.orderNumber ?? '').toString().toLowerCase();
+            const invoiceNo = (order.invoiceNumber ?? '').toString().toLowerCase();
+            const fullInvQuery = parsedInvoice ? parsedInvoice.fullInvoice.toLowerCase() : '';
             const customerName = order.contactInfo?.fullName?.toLowerCase() || '';
             const phoneNumber = order.contactInfo?.phoneNumber || '';
             const whatsappNumber = order.contactInfo?.whatsappNumber || '';
             const address = order.shippingAddress?.toLowerCase() || '';
 
-            if (orderNum.includes(cleanQuery)) return true;
+            if (orderNum === cleanQuery || orderNum.includes(cleanQuery)) return true;
+            if (invoiceNo && (invoiceNo === cleanQuery || invoiceNo.includes(cleanQuery) || (fullInvQuery && invoiceNo.includes(fullInvQuery)))) return true;
             if (customerName.includes(query)) return true;
             if (phoneNumber.includes(cleanQuery) || whatsappNumber.includes(cleanQuery)) return true;
             if (address.includes(query)) return true;
@@ -619,7 +757,7 @@ export default function Orders() {
             const timeB = extractTime(b);
             return sortDirection === 'asc' ? timeA - timeB : timeB - timeA;
         });
-    }, [effectiveOrders, selectedMethod, selectedStatus, selectedPaymentStatus, selectedPaymentMethod, selectedDiscountFilter, selectedEditFilter, searchQuery, sortDirection, sortType, sourceFilter]);
+    }, [effectiveOrders, selectedCustomDate, selectedMethod, selectedStatus, selectedPaymentStatus, selectedPaymentMethod, selectedDiscountFilter, selectedEditFilter, effectiveSearchQuery, sortDirection, sortType, sourceFilter, parsedInvoice]);
 
     const filteredTotalAmount = useMemo(() => {
         return filteredOrders.reduce((sum, order) => {
@@ -1197,32 +1335,44 @@ export default function Orders() {
                     const currentTimeline = currentOrder.timeline || [];
                     const updatedTimeline = [...currentTimeline, ...timelineEntries];
                     
-                    // Priority: If order is Mongo, use Mongo IP. If Local Server, use Local IP.
-                    let targetIp = effectiveIp;
-                    if (orderSource === 'mongo_local' && mongoIp) targetIp = mongoIp;
-                    if (orderSource === 'local_server' && localServerIp) targetIp = localServerIp;
-
-                    // [Fix] Normalize localhost to 127.0.0.1 for Windows compatibility
-                    if (targetIp === 'localhost') targetIp = '127.0.0.1';
-
-                    console.log(`[OrderSync] Routing update to: ${targetIp} (Source: ${orderSource}) ID: ${orderId}`);
-                    
-                    const response = await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        await mongoService.updateOne('orders', { id: orderId }, {
+                            ...currentOrder,
                             ...updateData,
                             timeline: updatedTimeline,
                             updatedAt: new Date().toISOString()
-                        })
-                    });
-                    
-                    if (!response.ok) {
-                        const errorText = await response.text();
-                        throw new Error(`Local Patch Failed (${response.status}): ${errorText}`);
+                        }, true);
+                        console.log(`[OrderSync] Tauri Mongo local update success for #${currentOrder.orderNumber}`);
+                    } else {
+                        // Priority: If order is Mongo, use Mongo IP. If Local Server, use Local IP.
+                        let targetIp = effectiveIp;
+                        if (orderSource === 'mongo_local' && mongoIp) targetIp = mongoIp;
+                        if (orderSource === 'local_server' && localServerIp) targetIp = localServerIp;
+
+                        // [Fix] Normalize localhost to 127.0.0.1 for Windows compatibility
+                        if (targetIp === 'localhost') targetIp = '127.0.0.1';
+
+                        console.log(`[OrderSync] Routing update to: ${targetIp} (Source: ${orderSource}) ID: ${orderId}`);
+                        
+                        const response = await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                ...updateData,
+                                timeline: updatedTimeline,
+                                updatedAt: new Date().toISOString()
+                            })
+                        });
+                        
+                        if (!response.ok) {
+                            const errorText = await response.text();
+                            throw new Error(`Local Patch Failed (${response.status}): ${errorText}`);
+                        }
+                        
+                        console.log(`[OrderSync] Local update success for #${currentOrder.orderNumber}`);
                     }
-                    
-                    console.log(`[OrderSync] Local update success for #${currentOrder.orderNumber}`);
                 } catch (err: any) {
                     console.warn(`[OrderSync] Local update failed for #${currentOrder.orderNumber}:`, err);
                     addNotification({ 
@@ -1450,8 +1600,6 @@ export default function Orders() {
                     <OrderActionMenu
                         showStats={showStats}
                         setShowStats={setShowStats}
-                        isDeepSearch={isDeepSearch}
-                        setIsDeepSearch={setIsDeepSearch}
                         handleExportPDF={handleExportPDF}
                         hasOrders={filteredOrders.length > 0}
                     />
@@ -1494,6 +1642,8 @@ export default function Orders() {
                         else if (val === 'Current Session') setPulseHours(0);
                         else if (val === 'Last 24 Hours') setPulseHours(24);
                     }}
+                    selectedCustomDate={searchDate}
+                    onCustomDateChange={setSearchDate}
                     selectedPaymentStatus={selectedPaymentStatus}
                     onPaymentStatusChange={(val) => {
                         setSelectedPaymentStatus(val);

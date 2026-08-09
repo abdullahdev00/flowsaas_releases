@@ -966,26 +966,25 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
 
             if (isMongoLocalEnabled) {
                 try {
-                    // For local server, we use standard Date instead of Firestore serverTimestamp
+                    const productId = editingItem?.id || `product_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
                     const localData = {
+                        id: productId,
                         ...cleanData(dataToSave),
                         businessId: formData.businessId || businessId,
-                        id: editingItem?.id, // ID is critical for upsert in local mongo
                         name: dataToSave.title, // Schema expects 'name'
-                        updatedAt: new Date().toISOString()
+                        title: dataToSave.title,
+                        updatedAt: new Date().toISOString(),
+                        createdAt: editingItem?.createdAt || new Date().toISOString()
                     };
 
-                    const response = await axios.post(`http://${mongoIp}:3001/api/products`, localData, {
-                        timeout: 3000 // Quick timeout to fallback fast if server is unreachable
-                    });
-
-                    if (response.data.success) {
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        await mongoService.updateOne('products', { id: productId }, localData, true);
                         savedLocally = true;
-                        console.log("✅ Product saved to local MongoDB");
 
-                        // Optimistic UI Update: Update store immediately
                         const { products } = useMenuStore.getState();
-                        const savedProduct = response.data.data;
+                        const savedProduct = localData;
                         
                         if (editingItem?.id) {
                             useMenuStore.setState({ 
@@ -997,14 +996,35 @@ export default function MenuModal({ onClose, editingItem, categories, menuItems,
                             });
                         }
 
-                        // Trigger immediate sync
                         useMenuStore.getState().sync('menu-page', activeBranchId, businessId, false, true);
+                    } else {
+                        const response = await axios.post(`http://${mongoIp}:3001/api/products`, localData, {
+                            timeout: 3000
+                        });
+
+                        if (response.data && response.data.success) {
+                            savedLocally = true;
+                            const { products } = useMenuStore.getState();
+                            const savedProduct = response.data.data || localData;
+                            
+                            if (editingItem?.id) {
+                                useMenuStore.setState({ 
+                                    products: products.map(p => p.id === savedProduct.id ? { ...p, ...savedProduct } : p) 
+                                });
+                            } else {
+                                useMenuStore.setState({ 
+                                    products: [...products, savedProduct].sort((a, b) => (a.order || 0) - (b.order || 0)) 
+                                });
+                            }
+
+                            useMenuStore.getState().sync('menu-page', activeBranchId, businessId, false, true);
+                        }
                     }
                 } catch (err: any) {
                     console.error("⚠️ Failed to save to local MongoDB:", err);
                     useNotificationStore.getState().addNotification({
                         title: 'Save Failed',
-                        message: `Failed to save menu item locally: ${err.message || 'Local server offline'}`,
+                        message: `Failed to save menu item locally: ${err?.message || 'Connection error'}`,
                         type: 'error'
                     });
                     setLoading(false);

@@ -35,10 +35,10 @@ export default function Dispatch() {
     const addNotification = useNotificationStore(state => state.addNotification);
     const { user, role, permissions, categoryAccess, deliveryMethodAccess, name, canAssignStaff, staffRoleAccess, activeBranchId } = useAuth();
     const { settings } = useConfig();
-    const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
+    const { isLocalFirst, localServerIp, isMongoLocalEnabled, isMongoOnline, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
 
     // Unified local mode check
-    const isLocalMode = (isLocalFirst && isServerOnline && localServerIp) || (isMongoLocalEnabled && isMongoOnline);
+    const isLocalMode = isLocalFirst || isMongoLocalEnabled || isSqliteLocalEnabled;
 
     const allOrders = useOrderStore(state => state.orders);
     const sync = useOrderStore(state => state.sync);
@@ -319,14 +319,24 @@ export default function Dispatch() {
                     }
                 } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                     try {
-                        await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
-                            method: 'PATCH',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ ...updateData, timeline: [...(currentOrder.timeline || []), timelineEvent] })
-                        });
+                        const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                        if (isTauri) {
+                            const { mongoService } = await import('../services/mongoService');
+                            await mongoService.updateOne('orders', { id: orderId }, {
+                                ...currentOrder,
+                                ...updateData,
+                                timeline: [...(currentOrder.timeline || []), timelineEvent],
+                                updatedAt: new Date().toISOString()
+                            }, true);
+                        } else {
+                            await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ ...updateData, timeline: [...(currentOrder.timeline || []), timelineEvent] })
+                            });
+                        }
                     } catch (err) {
-                        console.error("[Dispatch] Hybrid assign failed, falling back to Firebase:", err);
-                        await updateDoc(orderRef, { ...updateData, updatedAt: serverTimestamp(), pickedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                        console.error("[Dispatch] Local assign failed:", err);
                     }
                 } else {
                     await updateDoc(orderRef, { ...updateData, updatedAt: serverTimestamp(), pickedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
@@ -428,14 +438,24 @@ export default function Dispatch() {
                 }
             } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
-                    await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ ...updateData, timeline: [...(currentOrder.timeline || []), timelineEvent] })
-                    });
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        await mongoService.updateOne('orders', { id: orderId }, {
+                            ...currentOrder,
+                            ...updateData,
+                            timeline: [...(currentOrder.timeline || []), timelineEvent],
+                            updatedAt: new Date().toISOString()
+                        }, true);
+                    } else {
+                        await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ ...updateData, timeline: [...(currentOrder.timeline || []), timelineEvent] })
+                        });
+                    }
                 } catch (err) {
-                    console.error("[Dispatch] Hybrid status update failed, falling back to Firebase:", err);
-                    await updateDoc(orderRef, { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                    console.error("[Dispatch] Local status update failed:", err);
                 }
             } else {
                 await updateDoc(orderRef, { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
@@ -544,12 +564,23 @@ export default function Dispatch() {
                 }
             } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
-                    // Update Order in Mongo/Local Server
-                    await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ coordinates, timeline: [...(currentOrder.timeline || []), timelineEvent] })
-                    });
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        await mongoService.updateOne('orders', { id: orderId }, {
+                            ...currentOrder,
+                            coordinates,
+                            timeline: [...(currentOrder.timeline || []), timelineEvent],
+                            updatedAt: new Date().toISOString()
+                        }, true);
+                    } else {
+                        // Update Order in Mongo/Local Server
+                        await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ coordinates, timeline: [...(currentOrder.timeline || []), timelineEvent] })
+                        });
+                    }
 
                     // Update Customer in Mongo/Local Server
                     let targetCustId = customerUid;
@@ -677,14 +708,24 @@ export default function Dispatch() {
                 }
             } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
-                    await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ ...updateData, timeline: [...(order.timeline || []), timelineEvent] })
-                    });
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        await mongoService.updateOne('orders', { id: orderId }, {
+                            ...order,
+                            ...updateData,
+                            timeline: [...(order.timeline || []), timelineEvent],
+                            updatedAt: new Date().toISOString()
+                        }, true);
+                    } else {
+                        await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ ...updateData, timeline: [...(order.timeline || []), timelineEvent] })
+                        });
+                    }
                 } catch (err) {
-                    console.error("[Dispatch] Hybrid payment update failed, falling back to Firebase:", err);
-                    await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                    console.error("[Dispatch] Local payment update failed:", err);
                 }
             } else {
                 await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
@@ -830,14 +871,24 @@ export default function Dispatch() {
                 }
             } else if (isLocalMode || orderSource === 'mongo_local' || orderSource === 'local_server') {
                 try {
-                    await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ ...updateData, timeline: [...(order.timeline || []), timelineEvent] })
-                    });
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        await mongoService.updateOne('orders', { id: orderId }, {
+                            ...order,
+                            ...updateData,
+                            timeline: [...(order.timeline || []), timelineEvent],
+                            updatedAt: new Date().toISOString()
+                        }, true);
+                    } else {
+                        await fetch(`http://${targetIp}:3001/api/orders/${orderId}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ ...updateData, timeline: [...(order.timeline || []), timelineEvent] })
+                        });
+                    }
                 } catch (err) {
-                    console.error("[Dispatch] Hybrid toggle served failed, falling back to Firebase:", err);
-                    await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });
+                    console.error("[Dispatch] Local toggle served failed:", err);
                 }
             } else {
                 await updateDoc(doc(db, 'orders', orderId), { ...updateData, updatedAt: serverTimestamp(), timeline: arrayUnion(timelineEvent) });

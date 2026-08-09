@@ -20,6 +20,7 @@ import BackgroundScanner from '../common/BackgroundScanner';
 import LocalServerConfigModal from './LocalServerConfigModal';
 import { PrinterConfigModal } from './PrinterConfigModal';
 import { QRCodeCanvas } from 'qrcode.react';
+import { isTauriEnvironment } from '../../utils/tauriUtils';
 import {
     ChevronDown,
     Camera,
@@ -69,7 +70,7 @@ interface HeaderProps {
 }
 
 export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
-    const { searchQuery, setSearchQuery } = useSearch();
+    const { searchQuery, setSearchQuery, setSearchDate } = useSearch();
     const { name: authName, role: authRole, user, permissions: authPermissions, walletBalance, shiftStart: authShiftStart, shiftEnd: authShiftEnd, activeBranchId, setActiveBranchId, branchAccess, businessId, isFirebaseLegacy } = useAuth();
     const { branches, sync: syncMenu } = useMenuStore();
     const {
@@ -110,18 +111,36 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
         if (isPairingModalOpen) {
             const targetIp = mongoIp || localServerIp || 'localhost';
             
-            // 1. Fetch IPs from local-server
-            fetch(`http://${targetIp}:3001/api/system/info`)
-                .then(res => res.json())
-                .then(data => {
-                    if (data.success && data.ips) {
-                        setLocalServerInfo({ ips: data.ips });
-                        // Default to the first detected IP if none selected
-                        const defaultIp = data.ips[0]?.address || '';
-                        setSelectedLocalIp(prev => prev || defaultIp);
+            const fetchIps = async () => {
+                if (isTauriEnvironment()) {
+                    try {
+                        const { invoke } = await import('@tauri-apps/api/core');
+                        const ips = await invoke<Array<{ name: string; address: string }>>('get_local_ips');
+                        if (ips && ips.length > 0) {
+                            setLocalServerInfo({ ips });
+                            const defaultIp = ips[0]?.address || '';
+                            setSelectedLocalIp(prev => prev || defaultIp);
+                            return;
+                        }
+                    } catch (e) {
+                        console.warn("[Header] Tauri get_local_ips failed, falling back to HTTP fetch", e);
                     }
-                })
-                .catch(err => console.warn("Failed to fetch host IP in Header:", err));
+                }
+
+                // Fallback: Fetch IPs from local-server
+                fetch(`http://${targetIp}:3001/api/system/info`)
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success && data.ips) {
+                            setLocalServerInfo({ ips: data.ips });
+                            const defaultIp = data.ips[0]?.address || '';
+                            setSelectedLocalIp(prev => prev || defaultIp);
+                        }
+                    })
+                    .catch(err => console.warn("Failed to fetch host IP in Header:", err));
+            };
+
+            fetchIps();
 
             // 2. Fetch active tunnel URL (from local server /status, or Firestore branch doc)
             const fetchActiveTunnel = async () => {
@@ -572,7 +591,8 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     // Clear search query on page change
     useEffect(() => {
         setSearchQuery('');
-    }, [location.pathname, setSearchQuery]);
+        setSearchDate('');
+    }, [location.pathname, setSearchQuery, setSearchDate]);
 
     // Plan Expiry Reminders (2 days, 1 day, then hourly for last 12h)
     useEffect(() => {
@@ -721,14 +741,15 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     <input
                         ref={searchInputRef}
                         id="product-search-input"
-                        className={`w-full bg-surface-light border border-border-subtle rounded-xl md:rounded-2xl py-2 md:py-2.5 pl-10 md:pl-12 text-[10px] md:text-sm text-text-main placeholder-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all group-hover:bg-surface-lighter ${searchQuery ? 'pr-32 md:pr-36' : 'pr-24 md:pr-28'}`}
+                        className="w-full bg-surface-light border border-border-subtle rounded-xl md:rounded-2xl py-2 md:py-2.5 pl-10 md:pl-12 pr-20 md:pr-24 text-[10px] md:text-sm text-text-main placeholder-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all group-hover:bg-surface-lighter"
                         placeholder={`${getPlaceholder()} (Alt + K)`}
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         onKeyDown={handleSearchKeyDown}
                     />
-                    <div className="absolute right-2 md:right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                    <div className="absolute right-2 md:right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+
                         {searchQuery && (
                             <button
                                 onClick={() => setSearchQuery('')}

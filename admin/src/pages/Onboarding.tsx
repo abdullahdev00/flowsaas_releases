@@ -128,12 +128,20 @@ export default function Onboarding() {
                 const targetIp = localMongoIp || mongoIp || 'localhost';
                 const modeLabel = selectedDbMode === 'sqlite_local' ? 'SQLite Local Server' : 'MongoDB Local Server';
                 try {
-                    const res = await axios.get(`http://${targetIp}:3001/api/branches`, { timeout: 3500 });
-                    const branchesList = res.data?.data || res.data || [];
-                    branchCount = Array.isArray(branchesList) ? branchesList.length : 0;
-                    detailsText = `${modeLabel} at http://${targetIp}:3001 verified. Found ${branchCount} branch record(s).`;
+                    if (isTauriEnvironment() && selectedDbMode === 'mongo') {
+                        const { mongoService } = await import('../services/mongoService');
+                        await mongoService.connect(`mongodb://${targetIp}:27017`, 'hafizsons');
+                        const branches = await mongoService.find('branches');
+                        branchCount = branches.length;
+                        detailsText = `Native Tauri MongoDB at ${targetIp}:27017 verified. Found ${branchCount} branch record(s).`;
+                    } else {
+                        const res = await axios.get(`http://${targetIp}:3001/api/branches`, { timeout: 3500 });
+                        const branchesList = res.data?.data || res.data || [];
+                        branchCount = Array.isArray(branchesList) ? branchesList.length : 0;
+                        detailsText = `${modeLabel} at http://${targetIp}:3001 verified. Found ${branchCount} branch record(s).`;
+                    }
                 } catch (err: any) {
-                    throw new Error(`Could not connect to ${modeLabel} at http://${targetIp}:3001. Ensure local server app is running.`);
+                    throw new Error(`Could not connect to ${modeLabel} at ${targetIp}. Ensure MongoDB service is running.`);
                 }
             }
 
@@ -584,44 +592,78 @@ export default function Onboarding() {
                 }
 
             } else if (selectedDbMode === 'mongo' || selectedDbMode === 'sqlite_local') {
-                // --- Local Server (MongoDB or SQLite Local Server) Onboarding ---
+                // --- Local Server / Native Tauri MongoDB Onboarding ---
                 await runProgressSim(1);
                 const targetIp = localMongoIp || mongoIp || 'localhost';
 
-                // 1. Sync clientConfig
-                await runProgressSim(2);
-                if (cloudConfig) {
-                    await axios.post(`http://${targetIp}:3001/api/sync/client_configs`, {
-                        configs: [cloudConfig]
-                    });
-                }
+                if (isTauriEnvironment() && selectedDbMode === 'mongo') {
+                    const { mongoService } = await import('../services/mongoService');
+                    await mongoService.connect(`mongodb://${targetIp}:27017`, 'hafizsons');
 
-                // 2. Sync restaurantSettings
-                await runProgressSim(3);
-                if (cloudSettings) {
-                    const docId = businessId || 'default';
-                    const settingsToSend = {
-                        ...cloudSettings,
-                        id: docId
-                    };
-                    await axios.post(`http://${targetIp}:3001/api/sync/restaurant_settings`, {
-                        settings: [settingsToSend]
-                    });
-                }
+                    // 1. Sync clientConfig
+                    await runProgressSim(2);
+                    if (cloudConfig) {
+                        await mongoService.updateOne('clientconfigs', { id: cloudConfig.id }, cloudConfig, true);
+                    }
 
-                // 3. Sync branches
-                await runProgressSim(4);
-                if (cloudBranches && cloudBranches.length > 0) {
-                    await axios.post(`http://${targetIp}:3001/api/sync/branches`, {
-                        branches: cloudBranches
-                    });
-                }
+                    // 2. Sync restaurantSettings
+                    await runProgressSim(3);
+                    if (cloudSettings) {
+                        const docId = businessId || 'default';
+                        const settingsData = { ...cloudSettings, id: docId };
+                        await mongoService.updateOne('restaurantsettings', { id: docId }, settingsData, true);
+                    }
 
-                // 4. Sync admins
-                if (cloudAdmins && cloudAdmins.length > 0) {
-                    await axios.post(`http://${targetIp}:3001/api/sync/admins`, {
-                        admins: cloudAdmins
-                    }).catch(e => console.warn("Failed to sync admins to local server:", e));
+                    // 3. Sync branches
+                    await runProgressSim(4);
+                    if (cloudBranches && cloudBranches.length > 0) {
+                        for (const branch of cloudBranches) {
+                            await mongoService.updateOne('branches', { id: branch.id }, branch, true);
+                        }
+                    }
+
+                    // 4. Sync admins
+                    if (cloudAdmins && cloudAdmins.length > 0) {
+                        for (const admin of cloudAdmins) {
+                            await mongoService.updateOne('admins', { id: admin.id }, admin, true);
+                        }
+                    }
+                } else {
+                    // 1. Sync clientConfig
+                    await runProgressSim(2);
+                    if (cloudConfig) {
+                        await axios.post(`http://${targetIp}:3001/api/sync/client_configs`, {
+                            configs: [cloudConfig]
+                        }).catch(() => {});
+                    }
+
+                    // 2. Sync restaurantSettings
+                    await runProgressSim(3);
+                    if (cloudSettings) {
+                        const docId = businessId || 'default';
+                        const settingsToSend = {
+                            ...cloudSettings,
+                            id: docId
+                        };
+                        await axios.post(`http://${targetIp}:3001/api/sync/restaurant_settings`, {
+                            settings: [settingsToSend]
+                        }).catch(() => {});
+                    }
+
+                    // 3. Sync branches
+                    await runProgressSim(4);
+                    if (cloudBranches && cloudBranches.length > 0) {
+                        await axios.post(`http://${targetIp}:3001/api/sync/branches`, {
+                            branches: cloudBranches
+                        }).catch(() => {});
+                    }
+
+                    // 4. Sync admins
+                    if (cloudAdmins && cloudAdmins.length > 0) {
+                        await axios.post(`http://${targetIp}:3001/api/sync/admins`, {
+                            admins: cloudAdmins
+                        }).catch(e => console.warn("Failed to sync admins to local server:", e));
+                    }
                 }
 
             } else {

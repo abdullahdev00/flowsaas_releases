@@ -258,28 +258,75 @@ export default function FinanceHub() {
         startFinanceSync(activeBranchId, businessId, isFirebaseLegacy);
         startInventorySync(activeBranchId, businessId, isFirebaseLegacy);
 
-        const sessionRef = (!activeBranchId || activeBranchId === 'all')
-            ? doc(db, 'settings', 'restaurant')
-            : doc(db, 'branches', activeBranchId);
+        let unsubSession: (() => void) | null = null;
+        const isLocal = isMongoLocalEnabled || isSqliteLocalEnabled;
 
-        const unsubSession = onSnapshot(sessionRef, (snap) => {
-            if (snap.exists()) {
-                const data = snap.data();
-                if (data.businessDate) {
-                    const dateStr = data.businessDate;
-                    setBusinessDate(dateStr);
-                    setDateRange(prev => ({ ...prev, start: dateStr, end: dateStr }));
-                    setFormData(prev => ({ ...prev, date: dateStr }));
+        if (isLocal) {
+            const fetchLocalBusinessDate = async () => {
+                try {
+                    if (isSqliteLocalEnabled) {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+                        const rows = await sqliteService.query('SELECT data FROM branches WHERE id = ?', [activeBranchId || 'general']);
+                        if (rows.length > 0) {
+                            const bData = JSON.parse(rows[0].data);
+                            if (bData.businessDate) {
+                                setBusinessDate(bData.businessDate);
+                                setDateRange(prev => ({ ...prev, start: bData.businessDate, end: bData.businessDate }));
+                                setFormData(prev => ({ ...prev, date: bData.businessDate }));
+                            }
+                        }
+                    } else if (isMongoLocalEnabled) {
+                        const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1' || !mongoIp) ? '127.0.0.1' : mongoIp;
+                        const res = await fetch(`http://${targetIp}:3001/api/branches`);
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (data.success && Array.isArray(data.data)) {
+                                const currentBranch = data.data.find((b: any) => b.id === activeBranchId);
+                                if (currentBranch && currentBranch.businessDate) {
+                                    setBusinessDate(currentBranch.businessDate);
+                                    setDateRange(prev => ({ ...prev, start: currentBranch.businessDate, end: currentBranch.businessDate }));
+                                    setFormData(prev => ({ ...prev, date: currentBranch.businessDate }));
+                                }
+                            }
+                        }
+                    }
+                } catch (err) {
+                    console.error("Failed to fetch local business date in FinanceHub:", err);
                 }
-            }
-        });
+            };
 
-        return () => {
-            stopFinanceSync();
-            stopInventorySync();
-            unsubSession();
-        };
-    }, [activeBranchId, businessId, isFirebaseLegacy]);
+            fetchLocalBusinessDate();
+            const interval = setInterval(fetchLocalBusinessDate, 5000);
+            return () => {
+                stopFinanceSync();
+                stopInventorySync();
+                clearInterval(interval);
+            };
+        } else {
+            const sessionRef = (!activeBranchId || activeBranchId === 'all')
+                ? doc(db, 'settings', 'restaurant')
+                : doc(db, 'branches', activeBranchId);
+
+            unsubSession = onSnapshot(sessionRef, (snap) => {
+                if (snap.exists()) {
+                    const data = snap.data();
+                    if (data.businessDate) {
+                        const dateStr = data.businessDate;
+                        setBusinessDate(dateStr);
+                        setDateRange(prev => ({ ...prev, start: dateStr, end: dateStr }));
+                        setFormData(prev => ({ ...prev, date: dateStr }));
+                    }
+                }
+            });
+
+            return () => {
+                stopFinanceSync();
+                stopInventorySync();
+                if (unsubSession) unsubSession();
+            };
+        }
+    }, [activeBranchId, businessId, isFirebaseLegacy, isMongoLocalEnabled, isSqliteLocalEnabled, mongoIp]);
 
     const pnlData = useMemo(() => {
         let revenue = 0; let cogs = 0; let tax = 0; let opEx = 0; let purchases = 0;

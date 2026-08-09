@@ -12,6 +12,7 @@ import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { useMenuStore } from '../../store/useMenuStore';
 import { createNewCompany, getOrCreateCompanyByName } from '../../utils/companyUtils';
 import { createNewCategory, getOrCreateCategoryByName } from '../../utils/categoryUtils';
+import { isTauriEnvironment } from '../../utils/tauriUtils';
 
 if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
     pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
@@ -145,6 +146,8 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
     const [parsingError, setParsingError] = useState<string | null>(null);
     const [failedRowsDetails, setFailedRowsDetails] = useState<FailedRowDetail[]>([]);
     const [showFailedModal, setShowFailedModal] = useState<boolean>(false);
+
+    const cancelRef = useRef<boolean>(false);
 
     const availableTargetFields = useMemo(() => {
         if (activeTargetEntity === 'items') return ITEM_FIELDS;
@@ -814,7 +817,9 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
         setStep(5);
         setIsImporting(true);
         setImportProgress(0);
+        cancelRef.current = false;
 
+        const isTauri = isTauriEnvironment();
         const { isSqliteLocalEnabled, isMongoLocalEnabled, isLocalServerEnabled, mongoIp, localServerIp } = useLocalServerStore.getState();
 
         const isEmbeddedSqlite = isSqliteLocalEnabled ||
@@ -951,7 +956,11 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
                         if (arr.length > 0) itemData.tags = arr;
                     }
 
-                    if (isLocalServerActive) {
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        const id = `item_${Date.now()}_${i}`;
+                        await mongoService.updateOne('products', { id }, { id, ...itemData }, true);
+                    } else if (isLocalServerActive) {
                         await axios.post(`http://${targetServerIp}:3001/api/products`, {
                             ...itemData,
                             id: `item_${Date.now()}_${i}`
@@ -984,7 +993,10 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
                         updatedAt: new Date().toISOString(),
                     };
 
-                    if (isLocalServerActive) {
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        await mongoService.updateOne('categories', { id: categoryId }, categoryData, true);
+                    } else if (isLocalServerActive) {
                         await axios.post(`http://${targetServerIp}:3001/api/categories`, categoryData, { timeout: 5000 });
                     } else if (isEmbeddedSqlite) {
                         const { sqliteService } = await import('../../services/sqliteService');
@@ -1015,7 +1027,10 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
                         updatedAt: new Date().toISOString(),
                     };
 
-                    if (isLocalServerActive) {
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        await mongoService.updateOne('companies', { id: companyId }, companyData, true);
+                    } else if (isLocalServerActive) {
                         await axios.post(`http://${targetServerIp}:3001/api/companies`, companyData, { timeout: 5000 });
                     } else if (isEmbeddedSqlite) {
                         const { sqliteService } = await import('../../services/sqliteService');
@@ -1040,7 +1055,11 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
                         businessId: isFirebaseLegacy ? null : businessId,
                     };
 
-                    if (isLocalServerActive) {
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        const id = `cust_${Date.now()}_${i}`;
+                        await mongoService.updateOne('customers', { id }, { id, ...customerData }, true);
+                    } else if (isLocalServerActive) {
                         await axios.post(`http://${targetServerIp}:3001/api/customers`, {
                             ...customerData,
                             id: `cust_${Date.now()}_${i}`
@@ -1066,6 +1085,11 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
                     reason,
                     originalIndex: row._originalRowIndex !== undefined ? row._originalRowIndex : i
                 });
+            }
+
+            if (cancelRef.current) {
+                console.log('[DataImport] Import stopped by user cancellation.');
+                break;
             }
 
             setImportProgress(Math.round(((i + 1) / rowsToProcess.length) * 100));
@@ -2058,6 +2082,16 @@ export default function DataImportModal({ isOpen, onClose, targetEntity = 'items
                                             ></div>
                                         </div>
                                         <span className="text-xs font-mono text-text-muted block font-bold">{importProgress}% Completed</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                cancelRef.current = true;
+                                                setIsImporting(false);
+                                            }}
+                                            className="mt-4 px-6 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-bold hover:bg-red-500/20 transition-all cursor-pointer shadow-sm"
+                                        >
+                                            Cancel Import
+                                        </button>
                                     </div>
                                 </>
                             ) : (

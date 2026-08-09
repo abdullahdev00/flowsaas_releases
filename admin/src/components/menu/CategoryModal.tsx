@@ -191,40 +191,37 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
 
             if (isMongoLocalEnabled) {
                 try {
-                    // Handle conflict swap in local mongo first
-                    if (conflictData) {
-                        await axios.put(`http://${mongoIp}:3001/api/categories/${conflictData.target.id}`, {
-                            order: conflictData.currentOrder,
-                            updatedAt: new Date().toISOString()
-                        }, { timeout: 3000 });
-                    }
-
+                    const categoryId = editingCategory?.id || `category_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
                     const localCategoryData = {
+                        id: categoryId,
                         ...categoryData,
-                        id: editingCategory?.id, // ID is critical for upsert
-                        name: formData.label, // Schema expects 'name'
-                        updatedAt: new Date().toISOString()
+                        name: formData.label,
+                        label: formData.label,
+                        updatedAt: new Date().toISOString(),
+                        createdAt: editingCategory?.createdAt || new Date().toISOString()
                     };
 
-                    const response = await axios.post(`http://${mongoIp}:3001/api/categories`, localCategoryData, {
-                        timeout: 3000
-                    });
-
-                    if (response.data.success) {
-                        savedLocally = true;
-                        
-                        // Optimistic UI Update: Update store immediately
-                        const { categories } = useMenuStore.getState();
-                        const updatedCategory = response.data.data;
-                        
-                        let newCategories;
-                        if (editingCategory) {
-                            newCategories = categories.map(c => c.id === updatedCategory.id ? { ...c, ...updatedCategory, label: updatedCategory.name } : c);
-                        } else {
-                            newCategories = [...categories, { ...updatedCategory, label: updatedCategory.name }].sort((a, b) => (a.order || 0) - (b.order || 0));
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        if (conflictData) {
+                            await mongoService.updateOne('categories', { id: conflictData.target.id }, {
+                                order: conflictData.currentOrder,
+                                updatedAt: new Date().toISOString()
+                            });
                         }
 
-                        // Also handle conflict swap in local state if it happened
+                        await mongoService.updateOne('categories', { id: categoryId }, localCategoryData, true);
+                        savedLocally = true;
+
+                        const { categories } = useMenuStore.getState();
+                        let newCategories;
+                        if (editingCategory) {
+                            newCategories = categories.map(c => c.id === localCategoryData.id ? { ...c, ...localCategoryData } : c);
+                        } else {
+                            newCategories = [...categories, localCategoryData].sort((a, b) => (a.order || 0) - (b.order || 0));
+                        }
+
                         if (conflictData) {
                             newCategories = newCategories.map(c => 
                                 c.id === conflictData.target.id ? { ...c, order: conflictData.currentOrder } : c
@@ -232,13 +229,45 @@ export default function CategoryModal({ onClose, editingCategory, categories }: 
                         }
 
                         useMenuStore.setState({ categories: newCategories });
-
-                        // Trigger immediate sync
                         useMenuStore.getState().sync('menu-page', activeBranchId, businessId, false, true);
+                    } else {
+                        // HTTP API fallback for local-server
+                        if (conflictData) {
+                            await axios.put(`http://${mongoIp}:3001/api/categories/${conflictData.target.id}`, {
+                                order: conflictData.currentOrder,
+                                updatedAt: new Date().toISOString()
+                            }, { timeout: 3000 }).catch(() => {});
+                        }
+
+                        const response = await axios.post(`http://${mongoIp}:3001/api/categories`, localCategoryData, {
+                            timeout: 3000
+                        });
+
+                        if (response.data && response.data.success) {
+                            savedLocally = true;
+                            const { categories } = useMenuStore.getState();
+                            const updatedCategory = response.data.data || localCategoryData;
+                            
+                            let newCategories;
+                            if (editingCategory) {
+                                newCategories = categories.map(c => c.id === updatedCategory.id ? { ...c, ...updatedCategory, label: updatedCategory.label || updatedCategory.name } : c);
+                            } else {
+                                newCategories = [...categories, { ...updatedCategory, label: updatedCategory.label || updatedCategory.name }].sort((a, b) => (a.order || 0) - (b.order || 0));
+                            }
+
+                            if (conflictData) {
+                                newCategories = newCategories.map(c => 
+                                    c.id === conflictData.target.id ? { ...c, order: conflictData.currentOrder } : c
+                                );
+                            }
+
+                            useMenuStore.setState({ categories: newCategories });
+                            useMenuStore.getState().sync('menu-page', activeBranchId, businessId, false, true);
+                        }
                     }
                 } catch (err: any) {
                     console.error("Local category save failed:", err);
-                    alert(`Failed to save category locally: ${err.message || 'Local server offline'}`);
+                    alert(`Failed to save category locally: ${err?.message || 'Connection error'}`);
                     setLoading(false);
                     return;
                 }

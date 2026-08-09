@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore';
 import { useNotificationStore } from './useNotificationStore';
 import { BrowserDataService } from '../services/browserDb';
+import { isTauriEnvironment } from '../utils/tauriUtils';
 
 const getNumeric = (val: any) => parseInt(String(val).replace(/\D/g, ''), 10) || 0;
 
@@ -348,9 +349,24 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             // When Mongo mode is active, Firebase listener is OFF.
             // If Mongo is offline, serverOrders stays empty — NO Firebase fallback.
             if (isMongoLocalEnabled) {
-                if (isMongoOnline) {
-                    try {
-                        const mIp = mongoIp || localServerIp;
+                try {
+                    if (isTauriEnvironment()) {
+                        const { mongoService } = await import('../services/mongoService');
+                        const filter: any = {};
+                        if (activeBranchId && activeBranchId !== 'all') {
+                            filter.branchId = activeBranchId;
+                        }
+                        if (businessDate) {
+                            filter.businessDate = businessDate;
+                        }
+                        const mOrders = await mongoService.find('orders', filter).catch(() => []);
+                        serverOrders = mOrders.map((o: any) => ({
+                            ...o,
+                            id: o.id || o._id,
+                            _source: 'mongo_local'
+                        }));
+                    } else if (isMongoOnline || mongoIp || localServerIp) {
+                        const mIp = mongoIp || localServerIp || '127.0.0.1';
                         const url = `http://${mIp}:3001/api/orders?branchId=${activeBranchId || 'all'}&businessDate=${businessDate || ''}`;
                         const response = await Promise.race([
                             fetch(url),
@@ -364,16 +380,11 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                                 id: o.id || o._id,
                                 _source: 'mongo_local'
                             }));
-                        } else {
-                            console.warn(`[Mongo Poll] Server responded with error: ${response.status}`);
                         }
-                    } catch (err) {
-                        // Mongo offline: keep serverOrders empty. No Firebase rescue.
-                        console.warn('[Mongo Poll] Server unreachable. Orders go stale. No Firebase fallback.');
                     }
+                } catch (err) {
+                    console.warn('[Mongo Poll] Server unreachable. Orders go stale. No Firebase fallback.', err);
                 }
-                // Mongo mode OFF but isMongoLocalEnabled true + isMongoOnline false:
-                // serverOrders remains [] — stale display, no crash.
             }
 
             // B. Fetch from Browser Fallback Storage (PouchDB) - Always active for unsynced orders
@@ -427,7 +438,13 @@ export const useOrderStore = create<OrderState>((set, get) => ({
             set({ _counterUnsubscribe: null });
         }
 
-        if (activeBranchId && activeBranchId !== 'all') {
+        const { deviceRole, isLocalFirst, isMongoLocalEnabled, isSqliteLocalEnabled, isTauriSqliteEnabled, isServerOnline } = useLocalServerStore.getState();
+        const isMongoModeActive = isMongoLocalEnabled;
+        const isSqliteModeActive = isSqliteLocalEnabled || isTauriSqliteEnabled;
+        const isHybridModeActive = isLocalFirst && deviceRole === 'client' && isServerOnline;
+        const isLocalModeActive = isMongoModeActive || isSqliteModeActive || isHybridModeActive || isLocalFirst;
+
+        if (!isLocalModeActive && activeBranchId && activeBranchId !== 'all') {
             const counterRef = doc(db, 'branch_counters', activeBranchId);
 
             if (!state._counterUnsubscribe || (state._lastSyncParams?.activeBranchId !== activeBranchId)) {
@@ -505,15 +522,10 @@ export const useOrderStore = create<OrderState>((set, get) => ({
                 _currentPulseKey: pulseKey, 
                 orders: v.orders 
             };
-        });        const { deviceRole, isMongoLocalEnabled, isSqliteLocalEnabled, isLocalFirst, isServerOnline } = useLocalServerStore.getState();
+        });
 
-        const isMongoModeActive = isMongoLocalEnabled;
-        const isSqliteModeActive = isSqliteLocalEnabled;
-        const isHybridModeActive = isLocalFirst && deviceRole === 'client' && isServerOnline;
-        const isLocalModeActive = isMongoModeActive || isSqliteModeActive || isHybridModeActive;
-
-        // Skip the cloud listener in local modes UNLESS this is the order-taker page
-        const skipCloudListener = isLocalModeActive && pageId !== 'order-taker';
+        // Skip the cloud listener completely in local modes
+        const skipCloudListener = isLocalModeActive;
 
         if (skipCloudListener) {
             if (isMongoModeActive) {

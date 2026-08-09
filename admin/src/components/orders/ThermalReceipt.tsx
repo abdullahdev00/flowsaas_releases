@@ -160,6 +160,7 @@ export const generateThermalReceiptData = async (
     // Resolved flags
     const showRestaurantInfo = getFlag('showRestaurantInfo');
     const showOrderNumber = getFlag('showOrderNumber');
+    const showInvoiceNumber = getFlag('showInvoiceNumber');
     const showOrderInfo = getFlag('showOrderInfo');
     const showCustomerDetails = getFlag('showCustomerDetails');
     const showItems = getFlag('showItems');
@@ -221,6 +222,9 @@ export const generateThermalReceiptData = async (
                             )}
                             <Row left="TYPE:" right={order.deliveryMethod?.toUpperCase() || 'DEFAULT'} />
                             <Row left="RECEIPT:" right={order.orderNumber ? order.orderNumber.toString().split('-').pop()?.padStart(3, '0') : '000'} />
+                            {showInvoiceNumber && order.invoiceNumber && (
+                                <Row left="INVOICE NO:" right={order.invoiceNumber} />
+                            )}
                             {showCashierName && (
                                 <Row left="CASHIER:" right={(order.processedBy?.name || order.assignedByName || 'Counter').toUpperCase()} />
                             )}
@@ -397,6 +401,9 @@ export const generateThermalReceiptData = async (
                         left={`DATE: ${new Date().toLocaleDateString()}`}
                         right={new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })}
                     />
+                    {showInvoiceNumber && order.invoiceNumber && (
+                        <Row left="INVOICE NO:" right={order.invoiceNumber} />
+                    )}
                     {!isKOT && (
                         <>
                             <Row

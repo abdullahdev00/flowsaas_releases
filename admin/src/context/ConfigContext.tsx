@@ -381,32 +381,54 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
 
     // Local MongoDB Settings Polling Effect
     useEffect(() => {
-        if (!isMongoLocalEnabled || !mongoIp) return;
+        if (!isMongoLocalEnabled) return;
 
         let active = true;
-        const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+        const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1' || !mongoIp) ? '127.0.0.1' : mongoIp;
         const baseUrl = `http://${targetIp}:3001`;
 
         const fetchLocalConfigs = async () => {
             try {
-                // Fetch all configurations in parallel from local server
-                const [ccRes, rsRes, rcRes, scRes, bRes] = await Promise.all([
-                    fetch(`${baseUrl}/api/client_configs`),
-                    fetch(`${baseUrl}/api/restaurant_settings`),
-                    fetch(`${baseUrl}/api/receipt_settings`),
-                    fetch(`${baseUrl}/api/security_configs`),
-                    fetch(`${baseUrl}/api/branches`)
-                ]);
+                let ccData: any = { data: [] };
+                let rsData: any = { data: [] };
+                let rcData: any = { data: [] };
+                let scData: any = { data: [] };
+                let bData: any = { data: [] };
 
-                if (!active) return;
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                if (isTauri) {
+                    const { mongoService } = await import('../services/mongoService');
+                    const [cList, rList, rcList, sList, bList] = await Promise.all([
+                        mongoService.find('clientconfigs'),
+                        mongoService.find('restaurantsettings'),
+                        mongoService.find('receiptsettings'),
+                        mongoService.find('securityconfigs'),
+                        mongoService.find('branches')
+                    ]);
+                    ccData = { data: cList };
+                    rsData = { data: rList };
+                    rcData = { data: rcList };
+                    scData = { data: sList };
+                    bData = { data: bList };
+                } else {
+                    const [ccRes, rsRes, rcRes, scRes, bRes] = await Promise.all([
+                        fetch(`${baseUrl}/api/client_configs`),
+                        fetch(`${baseUrl}/api/restaurant_settings`),
+                        fetch(`${baseUrl}/api/receipt_settings`),
+                        fetch(`${baseUrl}/api/security_configs`),
+                        fetch(`${baseUrl}/api/branches`)
+                    ]);
 
-                const [ccData, rsData, rcData, scData, bData] = await Promise.all([
-                    ccRes.ok ? ccRes.json() : { data: [] },
-                    rsRes.ok ? rsRes.json() : { data: [] },
-                    rcRes.ok ? rcRes.json() : { data: [] },
-                    scRes.ok ? scRes.json() : { data: [] },
-                    bRes.ok ? bRes.json() : { data: [] }
-                ]);
+                    if (!active) return;
+
+                    [ccData, rsData, rcData, scData, bData] = await Promise.all([
+                        ccRes.ok ? ccRes.json() : { data: [] },
+                        rsRes.ok ? rsRes.json() : { data: [] },
+                        rcRes.ok ? rcRes.json() : { data: [] },
+                        scRes.ok ? scRes.json() : { data: [] },
+                        bRes.ok ? bRes.json() : { data: [] }
+                    ]);
+                }
 
                 if (!active) return;
 

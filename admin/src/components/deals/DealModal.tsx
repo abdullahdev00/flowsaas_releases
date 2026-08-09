@@ -388,7 +388,7 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                 }
             }
 
-            if (isMongoLocalEnabled && mongoIp) {
+            if (isMongoLocalEnabled) {
                 try {
                     const finalDealData = {
                         ...dealData,
@@ -397,37 +397,56 @@ export default function DealModal({ onClose, editingDeal }: DealModalProps) {
                         createdAt: editingDeal?.createdAt || new Date().toISOString()
                     };
 
-                    const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 3000);
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        await mongoService.updateOne('deals', { id: finalDealData.id }, finalDealData, true);
 
-                    const response = await fetch(`http://${mongoIp}:3001/api/deals`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(finalDealData),
-                        signal: controller.signal
-                    });
-                    clearTimeout(timeoutId);
-
-                    if (response.ok) {
-                        const result = await response.json();
-                        const savedDeal = result.data;
-
-                        // Optimistic Update
                         useMenuStore.setState(state => {
                             if (editingDeal) {
                                 return {
-                                    deals: state.deals.map(d => d.id === editingDeal.id ? savedDeal : d)
+                                    deals: state.deals.map(d => d.id === editingDeal.id ? finalDealData : d)
                                 };
                             } else {
                                 return {
-                                    deals: [...state.deals, savedDeal]
+                                    deals: [...state.deals, finalDealData]
                                 };
                             }
                         });
                         success = true;
-
-                        // Force immediate sync
                         useMenuStore.getState().sync('deals-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                    } else {
+                        const activeIp = mongoIp || '127.0.0.1';
+                        const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : activeIp;
+                        const controller = new AbortController();
+                        const timeoutId = setTimeout(() => controller.abort(), 3000);
+
+                        const response = await fetch(`http://${targetIp}:3001/api/deals`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(finalDealData),
+                            signal: controller.signal
+                        });
+                        clearTimeout(timeoutId);
+
+                        if (response.ok) {
+                            const result = await response.json();
+                            const savedDeal = result.data || finalDealData;
+
+                            useMenuStore.setState(state => {
+                                if (editingDeal) {
+                                    return {
+                                        deals: state.deals.map(d => d.id === editingDeal.id ? savedDeal : d)
+                                    };
+                                } else {
+                                    return {
+                                        deals: [...state.deals, savedDeal]
+                                    };
+                                }
+                            });
+                            success = true;
+                            useMenuStore.getState().sync('deals-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                        }
                     }
                 } catch (e: any) {
                     console.error("⚠️ Failed to save to local MongoDB:", e);

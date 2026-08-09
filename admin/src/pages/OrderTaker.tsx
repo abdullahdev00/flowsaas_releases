@@ -60,6 +60,7 @@ import { useMenuStore } from '../store/useMenuStore';
 import { useStaffStore, ALL_STAFF_ROLES } from '../store/useStaffStore';
 import { BrowserDataService } from '../services/browserDb';
 import { useLocalServerStore } from '../store/useLocalServerStore';
+import { isTauriEnvironment } from '../utils/tauriUtils';
 
 // Types
 import type { FinanceAccount } from '../types/finance';
@@ -184,10 +185,39 @@ export default function OrderTaker() {
         }
 
         // --- MONGO MODE ---
-        if (!isMongoLocalEnabled || !mongoIp) return;
+        if (!isMongoLocalEnabled) return;
         
         try {
-            const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+            const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+            if (isTauri) {
+                const { mongoService } = await import('../services/mongoService');
+                const staffList = await mongoService.find('admins', { email: staffEmail.toLowerCase() }).catch(() => []);
+                const staffObj = staffList.length > 0 ? staffList[0] : null;
+                const newBalance = Number(staffObj?.walletBalance || 0) + Number(incrementValue);
+                if (staffObj) {
+                    await mongoService.updateOne('admins', { email: staffEmail.toLowerCase() }, { ...staffObj, walletBalance: newBalance, updatedAt: new Date().toISOString() }, true);
+                }
+                const walletLogId = `log_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                const walletLogData = {
+                    id: walletLogId,
+                    staffId: staffEmail.toLowerCase(),
+                    type,
+                    amount: Number(incrementValue),
+                    orderId,
+                    orderNumber,
+                    timestamp: new Date().toISOString(),
+                    note,
+                    performedBy: {
+                        uid: user?.uid || 'unknown',
+                        name: name || user?.displayName || user?.email?.split('@')[0] || 'admin'
+                    }
+                };
+                await mongoService.updateOne('walletlogs', { id: walletLogId }, walletLogData, true);
+                return;
+            }
+
+            const activeIp = mongoIp || localServerIp || '127.0.0.1';
+            const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : activeIp;
             const baseUrl = `http://${targetIp}:3001`;
             
             // 1. Update Balance
@@ -215,7 +245,7 @@ export default function OrderTaker() {
         } catch (_err) {
             console.error('Local wallet update failed:', _err);
         }
-    }, [isSqliteLocalEnabled, isSqliteCloudSyncEnabled, isOnline, db, isMongoLocalEnabled, mongoIp, user, name]);
+    }, [isSqliteLocalEnabled, isSqliteCloudSyncEnabled, isOnline, db, isMongoLocalEnabled, mongoIp, localServerIp, user, name]);
 
     const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
     const [isCustomerLoading, setIsCustomerLoading] = useState(false);
@@ -610,10 +640,57 @@ export default function OrderTaker() {
 
         let active = true;
 
-        if (isMongoLocalEnabled && mongoIp) {
+        if (isSqliteLocalEnabled) {
+            const fetchSqliteAccounts = async () => {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const rows = await sqliteService.query('SELECT data FROM financeaccounts');
+                    const rawAccounts = rows.map(r => JSON.parse(r.data));
+                    const mappedAccounts = rawAccounts.map((acc: any) => ({
+                        id: acc.id || acc._id,
+                        name: acc.name,
+                        type: acc.type,
+                        category: acc.category,
+                        balance: acc.balance || 0,
+                        status: acc.status || 'active',
+                        branchId: acc.branchId,
+                        businessId: acc.businessId
+                    } as FinanceAccount));
+
+                    const filtered = mappedAccounts.filter((acc: FinanceAccount) => {
+                        const matchesBranch = !activeBranchId || activeBranchId === 'all' || acc.branchId === activeBranchId || (acc.branchIds && acc.branchIds.includes(activeBranchId));
+                        if (!matchesBranch) return false;
+
+                        const isOnlineAcc = acc.type === 'bank' || (acc.type === 'cash' && (
+                            acc.name.toLowerCase().includes('online') ||
+                            acc.name.toLowerCase().includes('jazz') ||
+                            acc.name.toLowerCase().includes('paisa') ||
+                            acc.name.toLowerCase().includes('bank') ||
+                            acc.name.toLowerCase().includes('card')
+                        ));
+
+                        if (role === 'superadmin') return true;
+                        if (role === 'admin') return isOnlineAcc;
+                        return financeAccountAccess && financeAccountAccess.includes(acc.id);
+                    });
+
+                    if (active) setFinanceAccounts(filtered);
+                } catch (_err) {
+                    console.error('SQLite accounts fetch failed:', _err);
+                }
+            };
+
+            fetchSqliteAccounts();
+            const intervalId = setInterval(fetchSqliteAccounts, 3000);
+            return () => {
+                active = false;
+                clearInterval(intervalId);
+            };
+        } else if (isMongoLocalEnabled) {
             const fetchLocalAccounts = async () => {
                 try {
-                    const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+                    const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1' || !mongoIp) ? (localServerIp || '127.0.0.1') : mongoIp;
                     const response = await fetch(`http://${targetIp}:3001/api/finance_accounts`);
                     const data = await response.json();
                     if (data.success && active) {
@@ -695,7 +772,7 @@ export default function OrderTaker() {
                 unsub();
             };
         }
-    }, [user, db, role, JSON.stringify(financeAccountAccess || []), isMongoLocalEnabled, mongoIp, activeBranchId]);
+    }, [user, db, role, JSON.stringify(financeAccountAccess || []), isMongoLocalEnabled, isSqliteLocalEnabled, mongoIp, localServerIp, activeBranchId]);
 
     // Auto-select first/default account if none selected
     useEffect(() => {
@@ -1388,9 +1465,6 @@ export default function OrderTaker() {
                     }
                 } else if (isMongoLocalEnabled) {
                     try {
-                        let targetIp = mongoIp || '127.0.0.1';
-                        if (targetIp === 'localhost') targetIp = '127.0.0.1';
-
                         const updatedOrder = {
                             ...order,
                             status: 'cancelled',
@@ -1398,11 +1472,19 @@ export default function OrderTaker() {
                             updatedAt: new Date().toISOString()
                         };
 
-                        await fetch(`http://${targetIp}:3001/api/orders`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(updatedOrder)
-                        });
+                        const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                        if (isTauri) {
+                            const { mongoService } = await import('../services/mongoService');
+                            await mongoService.updateOne('orders', { id: order.id }, updatedOrder, true);
+                        } else {
+                            let activeIp = mongoIp || localServerIp || '127.0.0.1';
+                            let targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : activeIp;
+                            await fetch(`http://${targetIp}:3001/api/orders`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(updatedOrder)
+                            });
+                        }
                     } catch (mongoErr) {
                         console.warn('[Mongo Alert Action] Local cancel failed:', mongoErr);
                     }
@@ -1832,8 +1914,23 @@ export default function OrderTaker() {
         try {
             let res: Customer[] = [];
 
-            // 2a. SQLITE LOCAL SEARCH
-            if (isSqliteLocalEnabled) {
+            // 2a. TAURI DESKTOP MODE SEARCH
+            if (isTauriEnvironment()) {
+                const { mongoService } = await import('../services/mongoService');
+                const results = await mongoService.find('customers', {
+                    $or: [
+                        { displayName: { $regex: q, $options: 'i' } },
+                        { phoneNumber: { $regex: q, $options: 'i' } },
+                        { whatsappNumber: { $regex: q, $options: 'i' } },
+                        { email: { $regex: q, $options: 'i' } },
+                        { searchKeywords: q.toLowerCase() }
+                    ]
+                }, 20);
+                res = results.map((c: any) => ({
+                    ...c,
+                    id: c.id || c._id
+                }));
+            } else if (isSqliteLocalEnabled) {
                 try {
                     const { sqliteService } = await import('../services/sqliteService');
                     await sqliteService.initialize();
@@ -2738,6 +2835,42 @@ export default function OrderTaker() {
             let cleanWhatsapp = (formData.whatsappNumber || formData.phoneNumber).replace(/[\s-+]/g, '');
             if (cleanWhatsapp.startsWith('92')) cleanWhatsapp = '0' + cleanWhatsapp.slice(2);
 
+            // ⚡ TAURI DESKTOP MODE FLOW
+            if (isTauriEnvironment()) {
+                const { mongoService } = await import('../services/mongoService');
+                const existingPhone = await mongoService.find('customers', { phoneNumber: cleanPhone }, 1).catch(() => []);
+                const existingWhatsapp = await mongoService.find('customers', { whatsappNumber: cleanWhatsapp }, 1).catch(() => []);
+                const conflict = (existingPhone && existingPhone[0]) || (existingWhatsapp && existingWhatsapp[0]);
+
+                if (conflict) {
+                    setAlertModal({ isOpen: true, title: 'Already Exists', message: `Number belongs to ${conflict.displayName || 'another user'}.`, type: 'warning' });
+                    setSelectedCustomer({ id: conflict.id || conflict._id, ...conflict } as Customer);
+                    setCustomerActionStatus('error');
+                    setTimeout(() => setCustomerActionStatus('idle'), 2000);
+                    return;
+                }
+
+                const generatedId = `cust_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                const customerData = {
+                    id: generatedId,
+                    displayName: formData.fullName,
+                    phoneNumber: cleanPhone,
+                    whatsappNumber: formData.whatsappNumber || cleanPhone,
+                    addresses: formData.address ? [{ address: formData.address, isDefault: true }] : [],
+                    searchKeywords: generateSearchKeywords(formData.fullName, cleanPhone, formData.whatsappNumber),
+                    createdAt: new Date().toISOString(),
+                    role: 'customer',
+                    source: 'order-taker-pos'
+                };
+
+                await mongoService.updateOne('customers', { id: generatedId }, customerData, true);
+                setSelectedCustomer(customerData as Customer);
+                setCustomerActionStatus('success');
+                setTimeout(() => setCustomerActionStatus('idle'), 3000);
+                setSearchCache({});
+                return;
+            }
+
             if (isSqliteLocalEnabled) {
                 const { sqliteService } = await import('../services/sqliteService');
                 await sqliteService.initialize();
@@ -2915,6 +3048,46 @@ export default function OrderTaker() {
 
             let cleanWhatsapp = (formData.whatsappNumber || formData.phoneNumber).replace(/[\s-+]/g, '');
             if (cleanWhatsapp.startsWith('92')) cleanWhatsapp = '0' + cleanWhatsapp.slice(2);
+
+            // ⚡ TAURI DESKTOP MODE FLOW
+            if (isTauriEnvironment()) {
+                const { mongoService } = await import('../services/mongoService');
+                if (cleanPhone !== selectedCustomer.phoneNumber || cleanWhatsapp !== selectedCustomer.whatsappNumber) {
+                    const existingPhone = await mongoService.find('customers', { phoneNumber: cleanPhone }, 5).catch(() => []);
+                    const conflict = existingPhone.find((c: any) => (c.id !== selectedCustomer.id && c._id !== selectedCustomer.id));
+                    if (conflict) {
+                        setAlertModal({ isOpen: true, title: 'Conflict', message: `Number is already used by "${conflict.displayName || 'another user'}".`, type: 'error' });
+                        setCustomerActionStatus('error');
+                        setTimeout(() => setCustomerActionStatus('idle'), 2000);
+                        return;
+                    }
+                }
+
+                const currentAddresses = selectedCustomer.addresses || [];
+                let finalAddresses = [...currentAddresses];
+                if (formData.address) {
+                    const addressIndex = currentAddresses.findIndex((a: any) => a.address === formData.address);
+                    if (addressIndex === -1) {
+                        finalAddresses = [{ address: formData.address, isDefault: true }, ...currentAddresses.slice(0, 4)];
+                    }
+                }
+
+                const updateData: any = {
+                    displayName: formData.fullName,
+                    phoneNumber: cleanPhone,
+                    whatsappNumber: cleanWhatsapp,
+                    addresses: finalAddresses,
+                    searchKeywords: generateSearchKeywords(formData.fullName, cleanPhone, cleanWhatsapp),
+                    updatedAt: new Date().toISOString(),
+                };
+
+                await mongoService.updateOne('customers', { id: selectedCustomer.id }, updateData, true);
+                setSelectedCustomer(prev => prev ? ({ ...prev, ...updateData }) : null);
+                setCustomerActionStatus('success');
+                setTimeout(() => setCustomerActionStatus('idle'), 3000);
+                setSearchCache({});
+                return;
+            }
 
             if (isSqliteLocalEnabled) {
                 const { sqliteService } = await import('../services/sqliteService');
@@ -3223,10 +3396,30 @@ export default function OrderTaker() {
 
                 // Helper to try fetching from Local Servers (Mongoose or PouchDB)
                 const tryLocalServer = async () => {
-                    // Try Mongoose Mode (Port 3001)
-                    if (isMongoLocalEnabled && mongoIp) {
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isMongoLocalEnabled && isTauri) {
                         try {
-                            const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+                            const { mongoService } = await import('../services/mongoService');
+                            const counterList = await mongoService.find('counters', { id: branchIdForLocal }).catch(() => []);
+                            let nextNum = 1;
+                            if (counterList.length > 0) {
+                                const currentCounter = counterList[0];
+                                nextNum = (currentCounter.lastOrderNumber || currentCounter.orderNumber || 0) + 1;
+                                await mongoService.updateOne('counters', { id: branchIdForLocal }, { ...currentCounter, id: branchIdForLocal, lastOrderNumber: nextNum, updatedAt: new Date().toISOString() }, true);
+                            } else {
+                                await mongoService.updateOne('counters', { id: branchIdForLocal }, { id: branchIdForLocal, lastOrderNumber: 1, updatedAt: new Date().toISOString() }, true);
+                            }
+                            return String(nextNum);
+                        } catch (_err) {
+                            console.warn('Tauri native mongo counter fetch failed:', _err);
+                        }
+                    }
+
+                    // Try Mongoose Mode (Port 3001)
+                    if (isMongoLocalEnabled) {
+                        try {
+                            const activeIp = mongoIp || localServerIp || '127.0.0.1';
+                            const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : activeIp;
                             const res = await Promise.race([
                                 fetch(`http://${targetIp}:3001/api/orders/next-number?branchId=${branchIdForLocal}`),
                                 new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 4000))
@@ -3565,6 +3758,12 @@ export default function OrderTaker() {
                 tableNumber: orderType === 'dine_in' ? tableNumber : null,
                 updatedAt: finalTimestamp,
                 orderNumber: confirmedNumber,
+                invoiceNumber: (function() {
+                    if (editingOrderId && originalOrder?.invoiceNumber) return originalOrder.invoiceNumber;
+                    const todayStr = new Date().toISOString().split('T')[0].replace(/-/g, '');
+                    const cleanNum = String(confirmedNumber || '000').split('-').pop()?.padStart(3, '0') || '000';
+                    return `${todayStr}${cleanNum}`;
+                })(),
                 isProvisional: String(confirmedNumber).includes('-'),
                 offlineRef: String(confirmedNumber).includes('-') ? confirmedNumber : null,
                 branchId: activeBranchId,
@@ -3843,9 +4042,23 @@ export default function OrderTaker() {
 
                 const tryServerSave = async () => {
                     // --- Try MongoDB mode first (independent protocol) ---
-                    if (isMongoLocalEnabled && mongoIp) {
+                    if (isMongoLocalEnabled) {
+                        const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                        if (isTauri) {
+                            try {
+                                console.log('[Mongo Mode] Attempting save via Tauri native mongoService');
+                                const { mongoService } = await import('../services/mongoService');
+                                await mongoService.updateOne('orders', { id: localOrderData.id }, localOrderData, true);
+                                console.log('[Mongo Mode] Tauri Native Save Successful');
+                                return 'tauri_mongo';
+                            } catch (e) {
+                                console.error('[Mongo Mode] Tauri Native Save Failed:', e);
+                            }
+                        }
+
                         try {
-                            const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
+                            const activeIp = mongoIp || localServerIp || '127.0.0.1';
+                            const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : activeIp;
                             console.log(`[Mongo Mode] Attempting save to: http://${targetIp}:3001/api/orders`);
                             const res = await Promise.race([
                                 fetch(`http://${targetIp}:3001/api/orders`, {
@@ -3906,7 +4119,7 @@ export default function OrderTaker() {
                 let saved: boolean = !!serverSaveResult;
                 let usedFallback = false;
                 // Track which IP was used for inventory processing
-                const rawIp = serverSaveResult === 'mongo' ? mongoIp : (serverSaveResult === 'local' ? localServerIp : null);
+                const rawIp = serverSaveResult === 'mongo' ? (mongoIp || localServerIp || '127.0.0.1') : (serverSaveResult === 'local' ? localServerIp : null);
                 const savedViaIp = (rawIp === 'localhost' || rawIp === '127.0.0.1') ? '127.0.0.1' : rawIp;
 
                 if (!saved) {
@@ -3929,6 +4142,70 @@ export default function OrderTaker() {
                         runSqliteInventory();
                         // Process finance transaction in SQLite locally
                         processFinanceSqlite();
+                    } else if (serverSaveResult === 'tauri_mongo') {
+                        const runTauriInventory = async () => {
+                            try {
+                                if (editingOrderId && originalOrder) {
+                                    await revertOrderInventory(originalOrder, true);
+                                }
+                                await processOrderInventory(localOrderData);
+                            } catch (_err) {
+                                console.error('Tauri Mongo inventory processing failed:', _err);
+                            }
+                        };
+                        runTauriInventory();
+
+                        const cardAmount = isPartial ? partialAmounts.card : (paymentMethod === 'card' && finalIsPaid ? baseOrderData.total : 0);
+                        const paymentChanged = originalOrder
+                            ? (originalOrder.paymentMethod !== baseOrderData.paymentMethod ||
+                               originalOrder.paymentStatus !== baseOrderData.paymentStatus ||
+                               originalOrder.total !== baseOrderData.total ||
+                               JSON.stringify(originalOrder.paymentSplits) !== JSON.stringify(baseOrderData.paymentSplits))
+                            : true;
+                        const isTerminalNow = (tempStatus || baseOrderData.status || localOrderData.status) === 'cancelled' || (tempStatus || baseOrderData.status || localOrderData.status) === 'void';
+
+                        if ((!editingOrderId || paymentChanged) && cardAmount > 0 && onlineAccountId && !isTerminalNow) {
+                            const runTauriFinance = async () => {
+                                try {
+                                    const { mongoService } = await import('../services/mongoService');
+                                    const accounts = await mongoService.find('financeaccounts', { id: onlineAccountId }).catch(() => []);
+                                    const selectedAcc = accounts[0];
+                                    const targetBusinessDate = localBusinessDate || globalSettings?.businessDate || new Date().toISOString().split('T')[0];
+
+                                    const localTxId = `ftx_op_${Date.now()}`;
+                                    const txPayload = {
+                                        id: localTxId,
+                                        type: 'income',
+                                        voucherNo: `OP-${confirmedNumber}`,
+                                        category: 'Order Payment (Online)',
+                                        amount: cardAmount,
+                                        toAccountId: onlineAccountId,
+                                        accountName: selectedAcc?.name || 'Unknown',
+                                        date: new Date().toISOString(),
+                                        businessDate: targetBusinessDate,
+                                        description: `Online payment for Order #${confirmedNumber}`,
+                                        reference: `ORDER-${confirmedNumber} | ${finalId}`,
+                                        relatedOrderId: finalId,
+                                        orderNumber: confirmedNumber,
+                                        customerName: finalFullName,
+                                        status: requireOnlineVerification ? 'pending_verification' : 'posted',
+                                        createdBy: name || 'POS System',
+                                        source: 'pos',
+                                        branchId: activeBranchId || 'all',
+                                        branchIds: activeBranchId ? [activeBranchId] : ['all']
+                                    };
+
+                                    await mongoService.updateOne('financetransactions', { id: localTxId }, txPayload, true);
+                                    if (!requireOnlineVerification && selectedAcc) {
+                                        const updatedBalance = (selectedAcc.balance || 0) + cardAmount;
+                                        await mongoService.updateOne('financeaccounts', { id: onlineAccountId }, { ...selectedAcc, balance: updatedBalance, updatedAt: new Date().toISOString() }, true);
+                                    }
+                                } catch (txErr) {
+                                    console.error('Tauri Mongo finance process failed:', txErr);
+                                }
+                            };
+                            runTauriFinance();
+                        }
                     } else if (savedViaIp && !usedFallback) {
                         const runInventoryProcess = async () => {
                             try {
@@ -4137,9 +4414,28 @@ export default function OrderTaker() {
                 }
 
                 // --- MONGO MODE ---
-                if (!isMongoLocalEnabled) return;
+                if (!isMongoLocalEnabled && !isTauriEnvironment()) return;
                 try {
-                    const activeLocalIp = mongoIp || 'localhost';
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        const customers = await mongoService.find('customers', { id: customerId }).catch(() => []);
+                        if (customers.length > 0) {
+                            const customer = customers[0];
+                            const updatedPayload: any = { ...customer };
+                            if (ledgerDiff !== 0) {
+                                updatedPayload.ledgerBalance = Number(customer.ledgerBalance || 0) + Number(ledgerDiff);
+                            }
+                            if (orderCountDiff !== 0) {
+                                updatedPayload.totalOrders = Number(customer.totalOrders || 0) + Number(orderCountDiff);
+                            }
+                            updatedPayload.updatedAt = new Date().toISOString();
+                            await mongoService.updateOne('customers', { id: customerId }, updatedPayload, true);
+                            console.log(`Successfully updated local Tauri Mongo customer balance/count for ${customerId}`);
+                        }
+                        return;
+                    }
+                    const activeLocalIp = mongoIp || localServerIp || '127.0.0.1';
                     const targetIp = (activeLocalIp === 'localhost' || activeLocalIp === '127.0.0.1') ? '127.0.0.1' : activeLocalIp;
                     const res = await fetch(`http://${targetIp}:3001/api/customers/${customerId}`);
                     if (!res.ok) {

@@ -291,29 +291,47 @@ export default function Analytics() {
                 fetchSqliteOrders();
                 const ordersInterval = setInterval(fetchSqliteOrders, 5000);
                 unsubscribeOrders = () => clearInterval(ordersInterval);
-            } else if (isMongoLocalEnabled && isMongoOnline) {
+            } else if (isMongoLocalEnabled) {
                 const fetchLocalOrders = async () => {
                     try {
-                        const ip = getTargetIp();
-                        const since = startDate.toISOString();
-                        const url = `http://${ip}:3001/api/orders?branchId=${activeBranchId || 'all'}&since=${since}&limit=1000`;
-                        const res = await fetch(url);
-                        if (res.ok) {
-                            const result = await res.json();
-                            const normalized = (result.data || []).map((o: any) => ({
+                        const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                        if (isTauri) {
+                            const { mongoService } = await import('../services/mongoService');
+                            let filter: any = {};
+                            if (activeBranchId && activeBranchId !== 'all') filter.branchId = activeBranchId;
+                            const mOrders = await mongoService.find('orders', filter, 1000);
+                            const normalized = mOrders.map((o: any) => ({
                                 ...o,
                                 id: o.id || o._id,
                                 createdAt: o.createdAt ? Timestamp.fromMillis(new Date(o.createdAt).getTime()) : null,
                                 _source: 'mongo_local'
                             }));
                             setOrders(normalized);
-                            setLoading(false);
+                        } else {
+                            const ip = getTargetIp();
+                            const since = startDate.toISOString();
+                            const url = `http://${ip}:3001/api/orders?branchId=${activeBranchId || 'all'}&since=${since}&limit=1000`;
+                            const res = await fetch(url);
+                            if (res.ok) {
+                                const result = await res.json();
+                                const normalized = (result.data || []).map((o: any) => ({
+                                    ...o,
+                                    id: o.id || o._id,
+                                    createdAt: o.createdAt ? Timestamp.fromMillis(new Date(o.createdAt).getTime()) : null,
+                                    _source: 'mongo_local'
+                                }));
+                                setOrders(normalized);
+                            }
                         }
                     } catch (e) {
                         console.error("Local order fetch failed in Analytics:", e);
+                    } finally {
+                        setLoading(false);
                     }
                 };
                 fetchLocalOrders();
+                const ordersInterval = setInterval(fetchLocalOrders, 5000);
+                unsubscribeOrders = () => clearInterval(ordersInterval);
             } else {
                 const qConstraints = [
                     where('createdAt', '>=', Timestamp.fromDate(startDate)),
@@ -376,22 +394,32 @@ export default function Analytics() {
             fetchSqliteSnapshots();
             const snapInterval = setInterval(fetchSqliteSnapshots, 5000);
             unsubscribeSnapshots = () => clearInterval(snapInterval);
-        } else if (isMongoLocalEnabled && isMongoOnline) {
+        } else if (isMongoLocalEnabled) {
             const fetchLocalSnapshots = async () => {
                 try {
-                    const ip = getTargetIp();
-                    const branchParam = activeBranchId && activeBranchId !== 'all' ? `&branchId=${activeBranchId}` : '';
-                    const excludeParam = selectedTimeRange !== 'Single Date' ? `&excludeDate=${todayId}` : '';
-                    const url = `http://${ip}:3001/api/analytics_vault?startDate=${startId}&endDate=${endId}${branchParam}${excludeParam}`;
-                    
-                    const res = await fetch(url);
-                    if (res.ok) {
-                        const result = await res.json();
-                        setSnapshots(result.data || []);
-                        setLoading(false);
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        let filter: any = {};
+                        if (activeBranchId && activeBranchId !== 'all') filter.branchId = activeBranchId;
+                        const results = await mongoService.find('analyticsvaults', filter, 100);
+                        setSnapshots(results || []);
+                    } else {
+                        const ip = getTargetIp();
+                        const branchParam = activeBranchId && activeBranchId !== 'all' ? `&branchId=${activeBranchId}` : '';
+                        const excludeParam = selectedTimeRange !== 'Single Date' ? `&excludeDate=${todayId}` : '';
+                        const url = `http://${ip}:3001/api/analytics_vault?startDate=${startId}&endDate=${endId}${branchParam}${excludeParam}`;
+                        
+                        const res = await fetch(url);
+                        if (res.ok) {
+                            const result = await res.json();
+                            setSnapshots(result.data || []);
+                        }
                     }
                 } catch (e) {
                     console.error("Local snapshots fetch failed in Analytics:", e);
+                } finally {
+                    setLoading(false);
                 }
             };
             fetchLocalSnapshots();

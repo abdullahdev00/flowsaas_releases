@@ -6,6 +6,7 @@ import { X, AlertCircle, Crown, UserCheck, UserX, Mic, Loader2, User, Mail, Phon
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 
 import { generateSearchKeywords } from '../../utils/search_utils';
+import { isTauriEnvironment } from '../../utils/tauriUtils';
 
 interface CustomerEditModalProps {
 
@@ -69,6 +70,25 @@ export default function CustomerEditModal({ customer, onClose, onSuccess }: Cust
 
         try {
             const searchKeywords = generateSearchKeywords(formData.displayName, formData.phoneNumber, formData.whatsappNumber);
+
+            // --- TAURI DESKTOP MODE ---
+            if (isTauriEnvironment()) {
+                const { mongoService } = await import('../../services/mongoService');
+                const updateData = {
+                    displayName: formData.displayName,
+                    email: formData.email,
+                    phoneNumber: formData.phoneNumber,
+                    whatsappNumber: formData.whatsappNumber,
+                    isVipManual: formData.isVipManual,
+                    isLedgerEnabled: formData.isLedgerEnabled,
+                    searchKeywords,
+                    updatedAt: new Date().toISOString()
+                };
+                await mongoService.updateOne('customers', { id: customer.id }, updateData, true);
+                if (onSuccess) onSuccess(updateData);
+                onClose();
+                return;
+            }
 
             // --- SQLITE MODE ---
             if (isSqliteLocalEnabled) {
@@ -155,6 +175,14 @@ export default function CustomerEditModal({ customer, onClose, onSuccess }: Cust
         setLoading(true);
         try {
             const newBlockedState = !customer.isBlocked;
+
+            // --- TAURI DESKTOP MODE ---
+            if (isTauriEnvironment()) {
+                const { mongoService } = await import('../../services/mongoService');
+                await mongoService.updateOne('customers', { id: customer.id }, { isBlocked: newBlockedState, updatedAt: new Date().toISOString() }, true);
+                onClose();
+                return;
+            }
 
             // --- SQLITE MODE ---
             if (isSqliteLocalEnabled) {

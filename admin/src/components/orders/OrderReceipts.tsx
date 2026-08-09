@@ -89,6 +89,7 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
         showLogo: getFlag('showLogo', true),
         showRestaurantInfo: getFlag('showRestaurantInfo'),
         showOrderNumber: getFlag('showOrderNumber'),
+        showInvoiceNumber: getFlag('showInvoiceNumber'),
         showOrderInfo: getFlag('showOrderInfo'),
         showCustomerDetails: getFlag('showCustomerDetails'),
         showItems: getFlag('showItems'),
@@ -310,6 +311,11 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
 
                                     {s.showOrderInfo && (
                                         <div className="text-xs text-black font-bold space-y-0.5 mt-1">
+                                            {s.showInvoiceNumber && order.invoiceNumber && (
+                                                <p style={getTypoStyle('letter', 'orderInfo')} className="m-0">
+                                                    <span>Invoice No:</span> <span className="uppercase font-black">{order.invoiceNumber}</span>
+                                                </p>
+                                            )}
                                             <p style={getTypoStyle('letter', 'orderInfo')} className="m-0">
                                                 <span>Date:</span> {formattedDate}
                                             </p>
@@ -625,6 +631,12 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
                                         <span style={getTypoStyle('modern', 'orderInfo')}>Receipt No.:</span>
                                         <span style={getTypoStyle('modern', 'orderInfo')} className="tracking-tight">{orderNumber ? orderNumber.toString().split('-').pop()?.padStart(3, '0') : '000'}</span>
                                     </div>
+                                    {s.showInvoiceNumber && order.invoiceNumber && (
+                                        <div className="flex justify-between">
+                                            <span style={getTypoStyle('modern', 'orderInfo')}>Invoice No.:</span>
+                                            <span style={getTypoStyle('modern', 'orderInfo')} className="tracking-tight font-black">{order.invoiceNumber}</span>
+                                        </div>
+                                    )}
                                     {String(orderNumber).includes('-') && (
                                         <div className="flex justify-between">
                                             <span style={getTypoStyle('modern', 'orderInfo')}>Local Counter:</span>
@@ -834,6 +846,12 @@ export default function OrderReceipts({ order, settings, receiptSettings, printT
 
                                 {s.showOrderInfo && (
                                     <div className="mb-3 space-y-1">
+                                        {s.showInvoiceNumber && order.invoiceNumber && (
+                                            <div className="flex justify-between gap-2">
+                                                <span style={getTypoStyle('classic', 'orderInfo')} className="shrink-0">Invoice No:</span>
+                                                <span style={getTypoStyle('classic', 'orderInfo')} className="text-right font-black">{order.invoiceNumber}</span>
+                                            </div>
+                                        )}
                                         <div className="flex justify-between gap-2">
                                             <span style={getTypoStyle('classic', 'orderInfo')} className="shrink-0">Date:</span>
                                             <span style={getTypoStyle('classic', 'orderInfo')} className="text-right">{formattedDate}</span>

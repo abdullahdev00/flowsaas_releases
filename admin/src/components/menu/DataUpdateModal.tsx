@@ -30,6 +30,7 @@ import { useMenuStore } from '../../store/useMenuStore';
 import { logInventoryTransaction } from '../../utils/inventory_control';
 import { createNewCompany, getOrCreateCompanyByName } from '../../utils/companyUtils';
 import { createNewCategory, getOrCreateCategoryByName } from '../../utils/categoryUtils';
+import { isTauriEnvironment } from '../../utils/tauriUtils';
 
 if (typeof window !== 'undefined' && pdfjsLib.GlobalWorkerOptions) {
     pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
@@ -133,6 +134,8 @@ export default function DataUpdateModal({ isOpen, onClose, targetEntity = 'items
     const [isUpdating, setIsUpdating] = useState<boolean>(false);
     const [updateProgress, setUpdateProgress] = useState<number>(0);
     const [updateResult, setUpdateResult] = useState<{ updated: number; skipped: number; failed: number } | null>(null);
+
+    const cancelRef = useRef<boolean>(false);
 
     // --- RESET STATE ---
     const handleReset = () => {
@@ -551,7 +554,9 @@ export default function DataUpdateModal({ isOpen, onClose, targetEntity = 'items
         setStep(5);
         setIsUpdating(true);
         setUpdateProgress(0);
+        cancelRef.current = false;
 
+        const isTauri = isTauriEnvironment();
         const itemsToUpdate = parsedMatchedItems.filter(i => i.isMatched && i.hasChanges && !i.isExcluded);
         const { isSqliteLocalEnabled, isMongoLocalEnabled, mongoIp, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
 
@@ -646,7 +651,13 @@ export default function DataUpdateModal({ isOpen, onClose, targetEntity = 'items
                         }
                     });
 
-                    if (isSqliteLocalEnabled) {
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        const rows = await mongoService.find('products', { id: targetId }).catch(() => []);
+                        const existingData = rows.length > 0 ? rows[0] : (item.matchedDbItem || {});
+                        const mergedData = { ...existingData, ...updatesPayload };
+                        await mongoService.updateOne('products', { id: targetId }, mergedData, true);
+                    } else if (isSqliteLocalEnabled) {
                         const { sqliteService } = await import('../../services/sqliteService');
                         await sqliteService.initialize();
 
@@ -723,7 +734,13 @@ export default function DataUpdateModal({ isOpen, onClose, targetEntity = 'items
                         }
                     });
 
-                    if (isSqliteLocalEnabled) {
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        const rows = await mongoService.find('categories', { id: targetId }).catch(() => []);
+                        const existingData = rows.length > 0 ? rows[0] : (item.matchedDbItem || {});
+                        const mergedData = { ...existingData, ...updatesPayload };
+                        await mongoService.updateOne('categories', { id: targetId }, mergedData, true);
+                    } else if (isSqliteLocalEnabled) {
                         const { sqliteService } = await import('../../services/sqliteService');
                         await sqliteService.initialize();
                         const rows = await sqliteService.query('SELECT data FROM categories WHERE id = ?', [targetId]);
@@ -760,7 +777,13 @@ export default function DataUpdateModal({ isOpen, onClose, targetEntity = 'items
                         updatesPayload[fieldKey] = diff.newValue;
                     });
 
-                    if (isSqliteLocalEnabled) {
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        const rows = await mongoService.find('companies', { id: targetId }).catch(() => []);
+                        const existingData = rows.length > 0 ? rows[0] : (item.matchedDbItem || {});
+                        const mergedData = { ...existingData, ...updatesPayload };
+                        await mongoService.updateOne('companies', { id: targetId }, mergedData, true);
+                    } else if (isSqliteLocalEnabled) {
                         const { sqliteService } = await import('../../services/sqliteService');
                         await sqliteService.initialize();
                         const rows = await sqliteService.query('SELECT data FROM companies WHERE id = ?', [targetId]);
@@ -832,6 +855,11 @@ export default function DataUpdateModal({ isOpen, onClose, targetEntity = 'items
             } catch (err) {
                 console.error(`Update failed for product ${targetId}:`, err);
                 failedCount++;
+            }
+
+            if (cancelRef.current) {
+                console.log('[DataUpdate] Update stopped by user cancellation.');
+                break;
             }
 
             setUpdateProgress(Math.round(((i + 1) / itemsToUpdate.length) * 100));
@@ -1744,13 +1772,23 @@ export default function DataUpdateModal({ isOpen, onClose, targetEntity = 'items
                                     <h3 className="text-lg font-bold text-text-main">
                                         Updating Products in Database...
                                     </h3>
-                                    <div className="w-full bg-surface-lighter rounded-full h-3 overflow-hidden border border-border-subtle">
+                                    <div className="w-full bg-surface-lighter rounded-full h-3 border border-border-subtle overflow-hidden">
                                         <div
-                                            className="bg-blue-500 h-full transition-all duration-300 rounded-full"
+                                            className="bg-blue-500 h-full rounded-full transition-all duration-300"
                                             style={{ width: `${updateProgress}%` }}
                                         />
                                     </div>
                                     <p className="text-xs text-text-muted font-mono">{updateProgress}% Complete</p>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            cancelRef.current = true;
+                                            setIsUpdating(false);
+                                        }}
+                                        className="mt-2 px-6 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs font-bold hover:bg-red-500/20 transition-all cursor-pointer shadow-sm"
+                                    >
+                                        Cancel Update
+                                    </button>
                                 </div>
                             ) : updateResult ? (
                                 <div className="space-y-4 animate-in zoom-in-95 duration-300">
@@ -1775,17 +1813,24 @@ export default function DataUpdateModal({ isOpen, onClose, targetEntity = 'items
 
                 {/* Footer Controls */}
                 <div className="px-6 py-4 bg-surface-light border-t border-border-subtle flex items-center justify-between">
-                    {step > 1 && step < 5 ? (
+                    <div className="flex items-center gap-2">
+                        {step > 1 && step < 5 && (
+                            <button
+                                type="button"
+                                onClick={() => setStep((step - 1) as any)}
+                                className="px-5 py-2.5 rounded-xl border border-border-subtle text-text-muted text-xs font-bold hover:text-text-main hover:bg-surface-lighter transition-all cursor-pointer"
+                            >
+                                Back
+                            </button>
+                        )}
                         <button
                             type="button"
-                            onClick={() => setStep((step - 1) as any)}
-                            className="px-5 py-2.5 rounded-xl border border-border-subtle text-text-muted text-xs font-bold hover:text-text-main hover:bg-surface-lighter transition-all cursor-pointer"
+                            onClick={onClose}
+                            className="px-4 py-2.5 rounded-xl border border-red-500/20 bg-red-500/5 text-red-400 text-xs font-bold hover:bg-red-500/15 transition-all cursor-pointer"
                         >
-                            Back
+                            Cancel
                         </button>
-                    ) : (
-                        <div />
-                    )}
+                    </div>
 
                     <div className="flex items-center gap-3">
                         {step === 5 && !isUpdating ? (

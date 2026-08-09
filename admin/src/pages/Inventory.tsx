@@ -124,9 +124,33 @@ export default function Inventory() {
     const isAnyOnline = isMongoLocalEnabled ? isMongoOnline : isServerOnline;
 
     const fetchLocalInventory = async () => {
+        const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+        if (isTauri && isMongoLocalEnabled) {
+            try {
+                const { mongoService } = await import('../services/mongoService');
+                const allData = await mongoService.find('inventory', {}).catch(() => []);
+                const filtered = activeBranchId && activeBranchId !== 'all'
+                    ? allData.filter((item: any) =>
+                        item.branchId === activeBranchId || 
+                        item.branchId === 'all' || 
+                        item.branchId === 'global' ||
+                        (item.branchIds && Array.isArray(item.branchIds) && (item.branchIds.includes(activeBranchId) || item.branchIds.includes('all')))
+                    )
+                    : allData;
+                
+                setItems(filtered);
+                localStorage.setItem('inventory_cache', JSON.stringify(filtered));
+                setLoading(false);
+                return;
+            } catch (err) {
+                console.error("Native Tauri Mongo inventory fetch error:", err);
+            }
+        }
+
         if (!isAnyOnline) return;
         try {
-            const res = await fetch(`http://${activeIp}:3001/api/inventory`);
+            const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : (activeIp || '127.0.0.1');
+            const res = await fetch(`http://${targetIp}:3001/api/inventory`);
             const data = await res.json();
             if (data.success) {
                 const allData = data.data as InventoryItem[];
@@ -366,28 +390,38 @@ export default function Inventory() {
                     return;
                 }
                 try {
-                    const LOCAL_API = `http://${activeIp}:3001/api/inventory`;
-                    const method = editingItem ? 'PUT' : 'POST';
-                    const url = editingItem ? `${LOCAL_API}/${editingItem.id}` : LOCAL_API;
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    const itemId = editingItem ? editingItem.id : `inv_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                    const localPayload = {
+                        ...primaryData,
+                        createdAt: editingItem ? editingItem.createdAt : new Date().toISOString(),
+                        stockIn: editingItem ? editingItem.stockIn : Number(formData.quantity),
+                        stockOut: editingItem ? editingItem.stockOut : 0,
+                        quantity: Number(formData.quantity),
+                        id: itemId,
+                        updatedAt: new Date().toISOString()
+                    };
 
-                    const res = await fetch(url, {
-                        method,
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            ...primaryData,
-                            createdAt: editingItem ? editingItem.createdAt : new Date().toISOString(),
-                            stockIn: editingItem ? editingItem.stockIn : Number(formData.quantity),
-                            stockOut: editingItem ? editingItem.stockOut : 0,
-                            quantity: Number(formData.quantity),
-                            id: editingItem ? editingItem.id : undefined 
-                        })
-                    });
+                    if (isTauri && isMongoLocalEnabled) {
+                        const { mongoService } = await import('../services/mongoService');
+                        await mongoService.updateOne('inventory', { id: itemId }, localPayload, true);
+                    } else {
+                        const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : (activeIp || '127.0.0.1');
+                        const LOCAL_API = `http://${targetIp}:3001/api/inventory`;
+                        const method = editingItem ? 'PUT' : 'POST';
+                        const url = editingItem ? `${LOCAL_API}/${editingItem.id}` : LOCAL_API;
 
-                    if (!res.ok) throw new Error('Local save failed');
+                        const res = await fetch(url, {
+                            method,
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(localPayload)
+                        });
+
+                        if (!res.ok) throw new Error('Local save failed');
+                    }
                     
                     // Create history log for the new/updated item
-                    const savedData = await res.json();
-                    const savedItemId = savedData?.data?.id || editingItem?.id || `inv_${Date.now()}`;
+                    const savedItemId = itemId;
                     
                     if (!editingItem) {
                         // New item → log initial stock registration
@@ -586,12 +620,22 @@ export default function Inventory() {
             }
 
             if (isAnyLocalMode) {
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                if (isTauri && isMongoLocalEnabled) {
+                    const { mongoService } = await import('../services/mongoService');
+                    await mongoService.deleteOne('inventory', { id: confirmAction.itemId });
+                    await fetchLocalInventory();
+                    setConfirmAction({ isOpen: false, itemId: '' });
+                    return;
+                }
+
                 if (!isAnyOnline) {
                     alert('Local server is offline. Cannot delete item.');
                     setIsDeleting(false);
                     return;
                 }
-                const res = await fetch(`http://${activeIp}:3001/api/inventory/${confirmAction.itemId}`, {
+                const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : (activeIp || '127.0.0.1');
+                const res = await fetch(`http://${targetIp}:3001/api/inventory/${confirmAction.itemId}`, {
                     method: 'DELETE'
                 });
                 if (!res.ok) throw new Error('Local delete failed');
