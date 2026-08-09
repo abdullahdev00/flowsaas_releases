@@ -123,7 +123,7 @@ export const useMenuStore = create<MenuState>((set, get) => ({
 
         // --- LOCAL DATA POLLING ---
         const pollLocalMenu = async () => {
-            const { isLocalFirst, localServerIp, isServerOnline, isMongoLocalEnabled, isMongoOnline, mongoIp, isSqliteLocalEnabled } = useLocalServerStore.getState();
+            const { isLocalFirst, isMongoLocalEnabled, isSqliteLocalEnabled } = useLocalServerStore.getState();
             
             if (isSqliteLocalEnabled) {
                 try {

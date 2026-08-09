@@ -16,7 +16,6 @@ export default function Dashboard() {
     const { orders: storeOrders, loading: storeOrdersLoading, sync: syncOrders, unsync: unsyncOrders, pulseHours, setPulseHours } = useOrderStore();
     const { products, deals, loading: menuLoading, sync: syncMenu, unsync: syncUnsyncMenu } = useMenuStore();
     const { user, role, permissions, categoryAccess, deliveryMethodAccess, activeBranchId } = useAuth();
-    const { isMongoLocalEnabled, mongoIp, isMongoOnline, localServerIp } = useLocalServerStore();
 
     // 📊 Local Stats
     const [yesterdayStats, setYesterdayStats] = useState<any>(null);

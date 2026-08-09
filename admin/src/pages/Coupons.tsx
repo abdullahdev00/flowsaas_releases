@@ -59,7 +59,7 @@ export default function Coupons() {
     const [loading, setLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
-    const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
+    const { isMongoLocalEnabled, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore();
     const [isOnline, setIsOnline] = useState(navigator.onLine);
 
     useEffect(() => {
@@ -733,7 +733,7 @@ function CouponModal({ editingCoupon, onClose, onSaved }: { editingCoupon: any, 
             };
             delete (baseData as any).showOnAllBranches;
 
-            const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
+            const { isMongoLocalEnabled, isSqliteLocalEnabled, isSqliteCloudSyncEnabled } = useLocalServerStore.getState();
 
             if (isSqliteLocalEnabled) {
                 try {
