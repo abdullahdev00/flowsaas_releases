@@ -213,40 +213,29 @@ export default function Deals() {
                 }
             }
 
-            if (isMongoLocalEnabled && mongoIp) {
+            if (isMongoLocalEnabled) {
                 try {
-                    const method = confirmModal.type === 'delete' ? 'DELETE' : 'PUT';
-                    const url = confirmModal.type === 'delete' 
-                        ? `http://${mongoIp}:3001/api/deals/${dealId}`
-                        : `http://${mongoIp}:3001/api/deals/${dealId}`;
-                    
-                    const body = confirmModal.type === 'toggle' 
-                        ? JSON.stringify({ 
-                            isActive: !confirmModal.currentStatus,
-                            businessId: isFirebaseLegacy ? null : businessId,
-                            firebaseLegacy: isFirebaseLegacy,
-                            updatedAt: new Date().toISOString()
-                        })
-                        : undefined;
-
-                    const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 3000);
-
-                    const response = await fetch(url, {
-                        method,
-                        headers: { 'Content-Type': 'application/json' },
-                        body,
-                        signal: controller.signal
-                    });
-                    clearTimeout(timeoutId);
-
-                    if (response.ok) {
-                        // Optimistic Update
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
                         if (confirmModal.type === 'delete') {
+                            await mongoService.deleteOne('deals', { id: dealId });
                             useMenuStore.setState(state => ({
                                 deals: state.deals.filter(d => d.id !== dealId)
                             }));
                         } else {
+                            const dealList = await mongoService.find('deals', { id: dealId }).catch(() => []);
+                            const currentDealObj = dealList.length > 0 ? dealList[0] : null;
+                            if (currentDealObj) {
+                                const updatedObj = {
+                                    ...currentDealObj,
+                                    isActive: !confirmModal.currentStatus,
+                                    businessId: isFirebaseLegacy ? null : businessId,
+                                    firebaseLegacy: isFirebaseLegacy,
+                                    updatedAt: new Date().toISOString()
+                                };
+                                await mongoService.updateOne('deals', { id: dealId }, updatedObj, true);
+                            }
                             useMenuStore.setState(state => ({
                                 deals: state.deals.map(d => 
                                     d.id === dealId ? { ...d, isActive: !confirmModal.currentStatus } : d
@@ -254,9 +243,48 @@ export default function Deals() {
                             }));
                         }
                         success = true;
-
-                        // Force immediate sync
                         syncMenu('deals-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                    } else {
+                        const activeIp = mongoIp || '127.0.0.1';
+                        const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : activeIp;
+                        const method = confirmModal.type === 'delete' ? 'DELETE' : 'PUT';
+                        const url = `http://${targetIp}:3001/api/deals/${dealId}`;
+                        
+                        const body = confirmModal.type === 'toggle' 
+                            ? JSON.stringify({ 
+                                isActive: !confirmModal.currentStatus,
+                                businessId: isFirebaseLegacy ? null : businessId,
+                                firebaseLegacy: isFirebaseLegacy,
+                                updatedAt: new Date().toISOString()
+                            })
+                            : undefined;
+
+                        const controller = new AbortController();
+                        const timeoutId = setTimeout(() => controller.abort(), 3000);
+
+                        const response = await fetch(url, {
+                            method,
+                            headers: { 'Content-Type': 'application/json' },
+                            body,
+                            signal: controller.signal
+                        });
+                        clearTimeout(timeoutId);
+
+                        if (response.ok) {
+                            if (confirmModal.type === 'delete') {
+                                useMenuStore.setState(state => ({
+                                    deals: state.deals.filter(d => d.id !== dealId)
+                                }));
+                            } else {
+                                useMenuStore.setState(state => ({
+                                    deals: state.deals.map(d => 
+                                        d.id === dealId ? { ...d, isActive: !confirmModal.currentStatus } : d
+                                    )
+                                }));
+                            }
+                            success = true;
+                            syncMenu('deals-page', activeBranchId, businessId, isFirebaseLegacy, true);
+                        }
                     }
                 } catch (e: any) {
                     console.error("Local deal action failed:", e);

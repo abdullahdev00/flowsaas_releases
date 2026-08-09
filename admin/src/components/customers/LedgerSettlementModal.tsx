@@ -7,6 +7,7 @@ import { useConfig } from '../../context/ConfigContext';
 import { generateLedgerPDF } from '../../services/pdf/ledgerReport';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import ConfirmationModal from '../ui/ConfirmationModal';
+import { isTauriEnvironment } from '../../utils/tauriUtils';
 
 interface LedgerSettlementModalProps {
     customer: any;
@@ -51,6 +52,23 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
     const fetchData = async () => {
         setFetchingData(true);
         try {
+            // --- TAURI DESKTOP MODE ---
+            if (isTauriEnvironment()) {
+                const { mongoService } = await import('../../services/mongoService');
+                const ordersList = await mongoService.find('orders', {
+                    $or: [
+                        { uid: customer.id },
+                        { 'contactInfo.phoneNumber': customer.phoneNumber }
+                    ],
+                    paymentStatus: { $in: ['ledger', 'partial_ledger'] }
+                }, 100);
+                setUnpaidOrders(ordersList);
+
+                const settlementsList = await mongoService.find('ledgersettlements', { customerId: customer.id }, 100);
+                setSettlements(settlementsList);
+                return;
+            }
+
             // --- SQLITE MODE ---
             if (isSqliteLocalEnabled) {
                 const { sqliteService } = await import('../../services/sqliteService');
@@ -179,6 +197,64 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
 
         setLoading(true);
         try {
+            // --- TAURI DESKTOP MODE ---
+            if (isTauriEnvironment()) {
+                const { mongoService } = await import('../../services/mongoService');
+                const adminEmail = user?.email?.toLowerCase();
+                const settlementId = `settle_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                const now = new Date().toISOString();
+
+                // 1. Update customer balance
+                const cRows = await mongoService.find('customers', { id: customer.id }).catch(() => []);
+                if (cRows.length > 0) {
+                    const custData = cRows[0];
+                    const currentBal = custData.ledgerBalance || 0;
+                    await mongoService.updateOne('customers', { id: customer.id }, { ledgerBalance: Math.max(0, currentBal - settleAmount), updatedAt: now }, true);
+                }
+
+                // 2. Increment Admin Wallet
+                if (adminEmail && role !== 'superadmin') {
+                    const aRows = await mongoService.find('admins', { id: adminEmail }).catch(() => []);
+                    if (aRows.length > 0) {
+                        const adminData = aRows[0];
+                        const currentWallet = adminData.walletBalance || 0;
+                        await mongoService.updateOne('admins', { id: adminEmail }, { walletBalance: currentWallet + settleAmount, updatedAt: now }, true);
+                    }
+                }
+
+                // 3. Update orders
+                if (orderIds && orderIds.length > 0) {
+                    for (const id of orderIds) {
+                        await mongoService.updateOne('orders', { id }, { paymentStatus: 'paid', updatedAt: now }, true);
+                    }
+                }
+
+                // 4. Save settlement
+                const settlementData = {
+                    id: settlementId,
+                    customerId: customer.id,
+                    customerName: customer.displayName,
+                    amount: settleAmount,
+                    orderIds: orderIds || [],
+                    settledBy: {
+                        uid: user?.uid,
+                        name: user?.displayName || adminEmail,
+                        email: adminEmail
+                    },
+                    at: now,
+                    type: orderIds ? 'order_settlement' : 'manual_settlement',
+                    status: 'completed'
+                };
+                await mongoService.updateOne('ledgersettlements', { id: settlementId }, settlementData, true);
+
+                setStatus('success');
+                setTimeout(() => {
+                    onSuccess(settleAmount);
+                    onClose();
+                }, 1500);
+                return;
+            }
+
             // --- SQLITE MODE ---
             if (isSqliteLocalEnabled) {
                 const { sqliteService } = await import('../../services/sqliteService');
@@ -430,6 +506,17 @@ export default function LedgerSettlementModal({ customer, onClose, onSuccess }: 
     const handleConfirmClear = async () => {
         setLoading(true);
         try {
+            // --- TAURI DESKTOP MODE ---
+            if (isTauriEnvironment()) {
+                const { mongoService } = await import('../../services/mongoService');
+                for (const s of settlements) {
+                    await mongoService.deleteOne('ledgersettlements', { id: s.id });
+                }
+                setSettlements([]);
+                setIsConfirmingClear(false);
+                return;
+            }
+
             // --- SQLITE MODE ---
             if (isSqliteLocalEnabled) {
                 const { sqliteService } = await import('../../services/sqliteService');

@@ -6,6 +6,7 @@ import { X, AlertCircle, Crown, Mic, Loader2, User, Mail, Phone, MessageSquare, 
 import { useSpeechToText } from '../../hooks/useSpeechToText';
 
 import { generateSearchKeywords } from '../../utils/search_utils';
+import { isTauriEnvironment } from '../../utils/tauriUtils';
 
 interface CustomerAddModalProps {
     onClose: () => void;
@@ -68,6 +69,31 @@ export default function CustomerAddModal({ onClose, onSuccess }: CustomerAddModa
         try {
             const searchKeywords = generateSearchKeywords(formData.displayName, formData.phoneNumber, formData.whatsappNumber);
             const newDocRef = doc(collection(db, 'users'));
+
+            // --- TAURI DESKTOP MODE ---
+            if (isTauriEnvironment()) {
+                const { mongoService } = await import('../../services/mongoService');
+                const generatedId = newDocRef.id;
+                const customerData = {
+                    id: generatedId,
+                    displayName: formData.displayName,
+                    email: formData.email,
+                    phoneNumber: formData.phoneNumber,
+                    whatsappNumber: formData.whatsappNumber || formData.phoneNumber,
+                    isVipManual: formData.isVipManual,
+                    isLedgerEnabled: formData.isLedgerEnabled,
+                    ledgerBalance: 0,
+                    searchKeywords,
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
+                    role: 'customer',
+                    source: 'admin-panel'
+                };
+                await mongoService.updateOne('customers', { id: generatedId }, customerData, true);
+                if (onSuccess) onSuccess(customerData);
+                onClose();
+                return;
+            }
 
             // --- SQLITE MODE ---
             if (isSqliteLocalEnabled) {

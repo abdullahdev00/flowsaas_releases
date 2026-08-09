@@ -9,6 +9,7 @@ import {
     type Unsubscribe
 } from 'firebase/firestore';
 import { useNotificationStore } from './useNotificationStore';
+import { useLocalServerStore } from './useLocalServerStore';
 
 export const ALL_STAFF_ROLES = ['waiter', 'rider', 'cashier', 'admin', 'manager', 'general_manager', 'superadmin', 'chef'];
 
@@ -95,6 +96,55 @@ export const useStaffStore = create<StaffState>((set, get) => ({
         }
 
         set({ loading: true, _activePages: newPages, _pageRoles: newPageRoles });
+
+        const { isLocalFirst, isMongoLocalEnabled, isSqliteLocalEnabled, localServerIp, mongoIp } = useLocalServerStore.getState();
+        const isLocal = isLocalFirst || isMongoLocalEnabled || isSqliteLocalEnabled;
+
+        if (isLocal) {
+            const fetchLocalStaff = async () => {
+                try {
+                    let rawStaff: any[] = [];
+                    if (isSqliteLocalEnabled) {
+                        const { sqliteService } = await import('../services/sqliteService');
+                        await sqliteService.initialize();
+                        const rows = await sqliteService.query('SELECT data FROM admins');
+                        rawStaff = rows.map(r => JSON.parse(r.data));
+                    } else {
+                        const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                        if (isTauri && isMongoLocalEnabled) {
+                            const { mongoService } = await import('../services/mongoService');
+                            rawStaff = await mongoService.find('admins', {}).catch(() => []);
+                        } else {
+                            const targetIp = isMongoLocalEnabled ? (mongoIp || localServerIp || '127.0.0.1') : (localServerIp || '127.0.0.1');
+                            const res = await fetch(`http://${targetIp}:3001/api/admins`);
+                            if (res.ok) {
+                                const result = await res.json();
+                                rawStaff = result.data || [];
+                            }
+                        }
+                    }
+
+                    const filtered = rawStaff
+                        .map(d => ({ id: d.id || d._id, uid: d.id || d._id, ...d }))
+                        .filter(m => m.isDeveloper !== true && m.isdeveloper !== true)
+                        .filter(m => allowedRoles.includes(m.role))
+                        .filter(m => {
+                            if (!branchId || branchId === 'all') return true;
+                            return m.branchAccess && Array.isArray(m.branchAccess) && (m.branchAccess.includes(branchId) || m.branchAccess.includes('all'));
+                        });
+
+                    set({ staffMembers: filtered, loading: false, isSynced: true, _currentRoles: allowedRoles, activeBranchId: branchId });
+                } catch (err) {
+                    console.warn("[StaffStore] Local fetch failed:", err);
+                    set({ loading: false });
+                }
+            };
+
+            fetchLocalStaff();
+            const interval = setInterval(fetchLocalStaff, 5000);
+            set({ _unsubs: [() => clearInterval(interval)] });
+            return;
+        }
 
         let q = query(
             collection(db, 'admins'),

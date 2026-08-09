@@ -232,25 +232,72 @@ export default function SupplierTransactionModal({
 
             if (isMongoLocalEnabled) {
                 try {
-                    const txData: any = {
-                        id: editingTransaction?.id || `tx_${Date.now()}`,
-                        supplierId: supplier.id,
-                        type,
-                        amount: val,
-                        description: description || (type === 'BILL' ? 'New Bill' : type === 'PAYMENT' ? 'Payment' : 'Entry'),
-                        date: fullDate,
-                        attachmentUrl: attachmentUrl || '',
-                        fileName: fileName || '',
-                        attachmentType,
-                        lastUpdated: new Date()
-                    };
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        const txId = editingTransaction?.id || `tx_${Date.now()}`;
+                        const txData: any = {
+                            id: txId,
+                            supplierId: supplier.id,
+                            type,
+                            amount: val,
+                            description: description || (type === 'BILL' ? 'New Bill' : type === 'PAYMENT' ? 'Payment' : 'Entry'),
+                            date: fullDate.toISOString(),
+                            attachmentUrl: attachmentUrl || '',
+                            fileName: fileName || '',
+                            attachmentType,
+                            updatedAt: new Date().toISOString()
+                        };
 
-                    if (!isFirebaseLegacy && businessId) {
-                        txData.businessId = businessId;
+                        if (!isFirebaseLegacy && businessId) {
+                            txData.businessId = businessId;
+                        }
+
+                        await mongoService.updateOne('suppliertransactions', { id: txId }, txData, true);
+
+                        // Update Supplier Balance in native Mongo
+                        const supRows = await mongoService.find('suppliers', { id: supplier.id }).catch(() => []);
+                        if (supRows.length > 0) {
+                            const supDoc = supRows[0];
+                            let currentBal = supDoc.currentBalance || 0;
+                            let newBalance = currentBal;
+                            if (editingTransaction) {
+                                if (editingTransaction.type === 'BILL' || editingTransaction.type === 'PARTIAL') newBalance -= editingTransaction.amount;
+                                else if (editingTransaction.type === 'PAYMENT') newBalance += editingTransaction.amount;
+
+                                if (type === 'BILL' || type === 'PARTIAL') newBalance += val;
+                                else if (type === 'PAYMENT') newBalance -= val;
+                            } else {
+                                if (type === 'BILL' || type === 'PARTIAL') newBalance += val;
+                                else if (type === 'PAYMENT') newBalance -= val;
+                            }
+                            await mongoService.updateOne('suppliers', { id: supplier.id }, {
+                                ...supDoc,
+                                currentBalance: newBalance,
+                                updatedAt: new Date().toISOString()
+                            }, true);
+                        }
+                    } else {
+                        const txData: any = {
+                            id: editingTransaction?.id || `tx_${Date.now()}`,
+                            supplierId: supplier.id,
+                            type,
+                            amount: val,
+                            description: description || (type === 'BILL' ? 'New Bill' : type === 'PAYMENT' ? 'Payment' : 'Entry'),
+                            date: fullDate,
+                            attachmentUrl: attachmentUrl || '',
+                            fileName: fileName || '',
+                            attachmentType,
+                            lastUpdated: new Date()
+                        };
+
+                        if (!isFirebaseLegacy && businessId) {
+                            txData.businessId = businessId;
+                        }
+
+                        const res = await axios.post(`${localServerUrl}/api/supplier_transactions`, txData);
+                        if (!res.data.success) throw new Error(res.data.error || "Failed to save to local server");
                     }
-
-                    const res = await axios.post(`${localServerUrl}/api/supplier_transactions`, txData);
-                    if (!res.data.success) throw new Error(res.data.error || "Failed to save to local server");
 
                     // 🗑️ Cleanup Old Attachment if replaced during Edit
                     if (selectedFile && editingTransaction?.attachmentUrl) {

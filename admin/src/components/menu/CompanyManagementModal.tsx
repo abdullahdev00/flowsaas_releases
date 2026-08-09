@@ -106,9 +106,17 @@ export default function CompanyManagementModal({ onClose }: CompanyManagementMod
                         updatedAt: new Date().toISOString()
                     };
 
-                    await axios.post(`http://${mongoIp}:3001/api/companies`, localData, {
-                        timeout: 3000
-                    });
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        await mongoService.updateOne('companies', { id: companyId }, localData, true);
+                    } else {
+                        const activeIp = mongoIp || '127.0.0.1';
+                        const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : activeIp;
+                        await axios.post(`http://${targetIp}:3001/api/companies`, localData, {
+                            timeout: 3000
+                        });
+                    }
                 } catch (err: any) {
                     console.error("Failed to save to local MongoDB:", err);
                     alert(`Failed to save company locally: ${err.message}`);
@@ -181,9 +189,17 @@ export default function CompanyManagementModal({ onClose }: CompanyManagementMod
 
             if (isMongoLocalEnabled) {
                 try {
-                    await axios.delete(`http://${mongoIp}:3001/api/companies/${company.id}`, {
-                        timeout: 3000
-                    });
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        await mongoService.deleteOne('companies', { id: company.id });
+                    } else {
+                        const activeIp = mongoIp || '127.0.0.1';
+                        const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : activeIp;
+                        await axios.delete(`http://${targetIp}:3001/api/companies/${company.id}`, {
+                            timeout: 3000
+                        });
+                    }
                 } catch (err: any) {
                     console.error("Failed to delete from local MongoDB:", err);
                     alert(`Failed to delete company locally: ${err.message}`);

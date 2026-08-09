@@ -192,6 +192,86 @@ export default function StockAdjustModal({ isOpen, onClose, item, activeBranchId
             }
 
             // --- MONGO / LOCAL SERVER MODE (MongoDB or Local Server SQLite) ---
+            // --- MONGO / LOCAL SERVER MODE (MongoDB or Local Server SQLite) ---
+            const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+            if (isTauri && isMongoLocalEnabled) {
+                try {
+                    const { mongoService } = await import('../../services/mongoService');
+                    const now = new Date().toISOString();
+
+                    if (isMenuProduct) {
+                        const rows = await mongoService.find('products', { id: item.id }).catch(() => []);
+                        const currentData = rows.length > 0 ? rows[0] : item;
+                        const prevQty = currentData.inventoryConfig?.currentStock || 0;
+                        const updatedQty = Math.max(0, prevQty + delta);
+                        const updatedItem = {
+                            ...currentData,
+                            isAvailable: updatedQty > 0,
+                            inventoryConfig: {
+                                ...(currentData.inventoryConfig || { mode: 'stock' }),
+                                currentStock: updatedQty
+                            },
+                            updatedAt: now
+                        };
+                        await mongoService.updateOne('products', { id: item.id }, updatedItem, true);
+
+                        await logInventoryTransaction({
+                            itemId: item.id,
+                            itemName: item.name,
+                            type: transactionType,
+                            quantity: delta,
+                            previousQuantity: prevQty,
+                            newQuantity: updatedQty,
+                            trackingMode: 'stock',
+                            itemCategory: 'menu_item',
+                            branchId: activeBranchId || 'all',
+                            userId: userName || 'Admin',
+                            userName: userName || 'Admin',
+                            notes: adjustPayload.notes,
+                            businessDate: adjustPayload.businessDate
+                        });
+
+                        if (onSuccess) onSuccess(updatedQty);
+                        onClose();
+                        return;
+                    }
+
+                    const rows = await mongoService.find('inventory', { id: item.id }).catch(() => []);
+                    const currentData = rows.length > 0 ? rows[0] : item;
+                    const prevQty = currentData.quantity || 0;
+                    const updatedQty = prevQty + delta;
+                    const updatedItem = {
+                        ...currentData,
+                        quantity: updatedQty,
+                        stockIn: (currentData.stockIn || 0) + (type === 'add' ? adjustedQuantity : 0),
+                        stockOut: (currentData.stockOut || 0) + (type === 'deduct' ? adjustedQuantity : 0),
+                        updatedAt: now
+                    };
+                    await mongoService.updateOne('inventory', { id: item.id }, updatedItem, true);
+
+                    await logInventoryTransaction({
+                        itemId: item.id,
+                        itemName: item.name,
+                        type: transactionType,
+                        quantity: delta,
+                        previousQuantity: prevQty,
+                        newQuantity: updatedQty,
+                        branchId: activeBranchId || 'all',
+                        userId: userName || 'Admin',
+                        userName: userName || 'Admin',
+                        notes: adjustPayload.notes,
+                        businessDate: adjustPayload.businessDate
+                    });
+
+                    if (onSuccess) onSuccess(updatedQty);
+                    onClose();
+                    return;
+                } catch (mongoErr: any) {
+                    console.error('[StockAdjust] Native Tauri Mongo stock adjust failed:', mongoErr);
+                    throw new Error(`Native Mongo stock adjust failed: ${mongoErr.message}`);
+                }
+            }
+
             const activeIp = isMongoLocalEnabled ? (mongoIp || '127.0.0.1') : (localServerIp || '127.0.0.1');
             const isLocalMode = isMongoLocalEnabled || isLocalFirst || databaseType === 'sqlite';
 

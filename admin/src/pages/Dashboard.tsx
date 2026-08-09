@@ -48,16 +48,49 @@ export default function Dashboard() {
 
         let unsubscribeVault = () => {};
 
-        if (isMongoLocalEnabled && isMongoOnline) {
-            const fetchLocalVault = async () => {
+        const { isMongoLocalEnabled, isSqliteLocalEnabled, mongoIp, localServerIp } = useLocalServerStore.getState();
+
+        if (isSqliteLocalEnabled) {
+            const fetchSqliteVault = async () => {
                 try {
-                    const ip = mongoIp || localServerIp || '127.0.0.1';
-                    const res = await fetch(`http://${ip}:3001/api/analytics_vault/${effectiveVaultId}`);
-                    if (res.ok) {
-                        const result = await res.json();
-                        setYesterdayStats(result.data || null);
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const rows = await sqliteService.query('SELECT data FROM analyticsvaults WHERE id = ?', [effectiveVaultId]);
+                    if (rows.length > 0) {
+                        const data = typeof rows[0].data === 'string' ? JSON.parse(rows[0].data) : rows[0].data;
+                        setYesterdayStats(data);
                     } else {
                         setYesterdayStats(null);
+                    }
+                } catch (e) {
+                    console.error("Local SQLite yesterday stats fetch failed:", e);
+                    setYesterdayStats(null);
+                }
+            };
+            fetchSqliteVault();
+            const interval = setInterval(fetchSqliteVault, 15000);
+            unsubscribeVault = () => clearInterval(interval);
+        } else if (isMongoLocalEnabled) {
+            const fetchLocalVault = async () => {
+                try {
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        const results = await mongoService.find('analyticsvaults', { id: effectiveVaultId }, 1);
+                        if (results.length > 0) {
+                            setYesterdayStats(results[0]);
+                        } else {
+                            setYesterdayStats(null);
+                        }
+                    } else {
+                        const ip = mongoIp || localServerIp || '127.0.0.1';
+                        const res = await fetch(`http://${ip}:3001/api/analytics_vault/${effectiveVaultId}`);
+                        if (res.ok) {
+                            const result = await res.json();
+                            setYesterdayStats(result.data || null);
+                        } else {
+                            setYesterdayStats(null);
+                        }
                     }
                 } catch (e) {
                     console.error("Local yesterday stats fetch failed:", e);
@@ -70,7 +103,7 @@ export default function Dashboard() {
         } else {
             unsubscribeVault = onSnapshot(doc(db, 'analytics_vault', effectiveVaultId), (docSnap) => {
                 if (docSnap.exists()) setYesterdayStats(docSnap.data());
-                else setYesterdayStats(null); // Reset if no snapshot for this branch
+                else setYesterdayStats(null);
             });
         }
 
@@ -79,7 +112,7 @@ export default function Dashboard() {
             syncUnsyncMenu('dashboard');
             unsubscribeVault();
         };
-    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, pulseHours, activeBranchId, settings?.businessDate, isMongoLocalEnabled, isMongoOnline, mongoIp, localServerIp]);
+    }, [user, role, permissions, categoryAccess, deliveryMethodAccess, pulseHours, activeBranchId, settings?.businessDate]);
 
     // Computed: Recent Orders (No extra query)
     const recentOrders = useMemo(() => storeOrders.slice(0, 5), [storeOrders]);

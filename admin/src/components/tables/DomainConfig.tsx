@@ -3,6 +3,8 @@ import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import type { MockupConfig } from './types';
 import { Globe, Loader2, Save } from 'lucide-react';
+import { useLocalServerStore } from '../../store/useLocalServerStore';
+import axios from 'axios';
 
 interface DomainConfigProps {
     baseDomain: string;
@@ -20,21 +22,65 @@ export default function DomainConfig({ baseDomain, setBaseDomain, mockupConfig, 
         setIsSaving(true);
         try {
             const updateData = { ...mockupConfig, baseDomain } as MockupConfig;
-            const existingId = mockupConfig?._docId;
-            
-            if (existingId) {
-                await setDoc(doc(db, 'qrMockups', existingId), updateData, { merge: true });
-                setMockupConfig({ ...updateData, _docId: existingId });
-            } else {
-                const { addDoc, collection } = await import('firebase/firestore');
-                const newDoc = await addDoc(collection(db, 'qrMockups'), {
-                    ...updateData,
-                    businessId: isFirebaseLegacy ? null : businessId
-                });
-                setMockupConfig({ ...updateData, _docId: newDoc.id });
+            const existingId = mockupConfig?._docId || 'default_mockup';
+
+            const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore.getState();
+            const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../../services/sqliteService');
+                    await sqliteService.initialize();
+                    await sqliteService.run(
+                        'INSERT INTO settings (id, data, updatedAt) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt',
+                        ['qr_mockup', JSON.stringify(updateData), new Date().toISOString()]
+                    );
+                } catch (sqliteErr) {
+                    console.error('SQLite domain save failed:', sqliteErr);
+                }
             }
+
+            if (isMongoLocalEnabled) {
+                try {
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        await mongoService.updateOne('qrmockups', { id: existingId }, {
+                            id: existingId,
+                            ...updateData,
+                            businessId: isFirebaseLegacy ? null : businessId
+                        }, true);
+                    } else {
+                        const activeIp = mongoIp || '127.0.0.1';
+                        const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : activeIp;
+                        await axios.post(`http://${targetIp}:3001/api/qrmockups`, {
+                            id: existingId,
+                            ...updateData,
+                            businessId: isFirebaseLegacy ? null : businessId
+                        });
+                    }
+                } catch (mongoErr) {
+                    console.error('Mongo domain save failed:', mongoErr);
+                }
+            }
+
+            if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
+                if (mockupConfig?._docId) {
+                    await setDoc(doc(db, 'qrMockups', mockupConfig._docId), updateData, { merge: true });
+                } else {
+                    const { addDoc, collection } = await import('firebase/firestore');
+                    const newDoc = await addDoc(collection(db, 'qrMockups'), {
+                        ...updateData,
+                        businessId: isFirebaseLegacy ? null : businessId
+                    });
+                    updateData._docId = newDoc.id;
+                }
+            }
+
+            // Always save to localStorage cache & update React state
+            localStorage.setItem('qr_mockup_cache', JSON.stringify(updateData));
+            setMockupConfig({ ...updateData, _docId: existingId });
         } catch (err) {
-            console.error(err);
+            console.error('Domain save error:', err);
         } finally {
             setIsSaving(false);
         }

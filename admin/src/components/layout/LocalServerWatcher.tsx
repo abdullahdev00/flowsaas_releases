@@ -287,28 +287,36 @@ export default function LocalServerWatcher() {
             }
 
             // B. MongoDB
-            if (isMongoLocalEnabled && mongoIp) {
+            if (isMongoLocalEnabled) {
                 try {
-                    const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 3000);
-                    const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1')
-                        ? 'localhost'
-                        : mongoIp;
-                    const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId || ''}&databaseType=${databaseType}`, { signal: controller.signal });
-                    clearTimeout(timeoutId);
-                    if (res.ok) {
-                        serverReachable = true;
-                        const data = await res.json();
-                        const mongoConnected = data.mongo === 'connected' || data.mongo === 'connected (sqlite)';
-                        setMongoOnline(mongoConnected);
-                        if (mongoConnected) {
-                            setStatus('synced');
-                        } else {
-                            setStatus('error');
-                        }
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        await mongoService.connect(`mongodb://${mongoIp || '127.0.0.1'}:27017`, 'techdine_local');
+                        setMongoOnline(true);
+                        setStatus('synced');
                     } else {
-                        setMongoOnline(false);
-                        setStatus('offline');
+                        const controller = new AbortController();
+                        const timeoutId = setTimeout(() => controller.abort(), 3000);
+                        const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1' || !mongoIp)
+                            ? 'localhost'
+                            : mongoIp;
+                        const res = await fetch(`http://${targetIp}:3001/status?branchId=${activeBranchId || ''}&databaseType=${databaseType}`, { signal: controller.signal });
+                        clearTimeout(timeoutId);
+                        if (res.ok) {
+                            serverReachable = true;
+                            const data = await res.json();
+                            const mongoConnected = data.mongo === 'connected' || data.mongo === 'connected (sqlite)' || data.mongodb === 'connected' || data.status === 'online';
+                            setMongoOnline(mongoConnected);
+                            if (mongoConnected) {
+                                setStatus('synced');
+                            } else {
+                                setStatus('error');
+                            }
+                        } else {
+                            setMongoOnline(false);
+                            setStatus('offline');
+                        }
                     }
                 } catch (_) {
                     setMongoOnline(false);
@@ -570,11 +578,14 @@ export default function LocalServerWatcher() {
         let isSyncing = false;
 
         const processSyncQueue = async () => {
-            const { isMongoLocalEnabled, isLocalServerEnabled, isPrintBridgeEnabled } = useLocalServerStore.getState();
+            const { isMongoLocalEnabled, isLocalServerEnabled, isPrintBridgeEnabled, autoSync: localAutoSync } = useLocalServerStore.getState();
+            const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+
+            // In native Tauri desktop app or when local server Express port 3001 is not running, skip Express HTTP sync queue polling.
+            if (isTauri) return;
+
             const hasLocalServer = isMongoLocalEnabled || isLocalServerEnabled || isPrintBridgeEnabled;
-            console.warn('[SYNC-QUEUE-GUARD] cloudBackup:', hasCloudBackupPermission, '| hasLocalServer:', hasLocalServer, '| status:', status, '| online:', navigator.onLine, '| autoSync:', autoSync);
-            if (!hasCloudBackupPermission || !hasLocalServer || status === 'offline' || !navigator.onLine || !autoSync) {
-                console.warn('[SYNC-QUEUE-GUARD] ❌ BLOCKED');
+            if (!hasCloudBackupPermission || !hasLocalServer || status === 'offline' || !navigator.onLine || !autoSync || !localAutoSync) {
                 return;
             }
             if (isSyncing) return;
@@ -582,20 +593,22 @@ export default function LocalServerWatcher() {
 
             try {
                 // Fetch more items in a batch (up to 500 for maximum throughput)
-                const res = await fetch(`${LOCAL_API}/sync/queue?limit=500`);
-                if (!res.ok) {
+                const res = await Promise.race([
+                    fetch(`${LOCAL_API}/sync/queue?limit=500`),
+                    new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 4000))
+                ]).catch(() => null);
+
+                if (!res || !res.ok) {
                     isSyncing = false;
                     return;
                 }
                 
-                const data = await res.json();
-                if (!data.success || !data.queue?.length) {
+                const data = await res.json().catch(() => null);
+                if (!data || !data.success || !data.queue?.length) {
                     isSyncing = false;
                     return;
                 }
 
-
-                
                 const batch = writeBatch(db);
                 const syncIds = [];
                 let maxOrderNumber = 0;
@@ -676,11 +689,7 @@ export default function LocalServerWatcher() {
                             }, { merge: true });
                          }
                     }).catch(_e => {
-                        useNotificationStore.getState().addNotification({
-                            title: 'Counter Sync Failed',
-                            message: 'Could not sync order sequences to cloud.',
-                            type: 'warning'
-                        });
+                        console.warn('[Watcher] Counter sync failed silently:', _e);
                     });
                 }
 
@@ -689,7 +698,7 @@ export default function LocalServerWatcher() {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ syncIds })
-                });
+                }).catch(() => null);
 
                 isSyncing = false;
 
@@ -700,13 +709,7 @@ export default function LocalServerWatcher() {
 
              } catch (_err) { 
                 isSyncing = false;
-                useNotificationStore.getState().addNotification({
-                    id: 'batch-sync-err',
-                    title: 'Cloud Uplink Error',
-                    message: 'Offline orders could not be pushed to Cloud.',
-                    type: 'error',
-                    persistent: false
-                });
+                console.warn('[Watcher] Batch sync queue process failed silently:', _err);
             }
         };
 

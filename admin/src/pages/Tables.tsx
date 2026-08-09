@@ -103,6 +103,55 @@ export default function Tables() {
 
     useEffect(() => {
         const fetchConfig = async () => {
+            const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore.getState();
+            const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+
+            if (isMongoLocalEnabled) {
+                try {
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        const rows = await mongoService.find('qrmockups', {}).catch(() => []);
+                        if (rows && rows.length > 0) {
+                            const data = rows[0] as MockupConfig;
+                            setMockupConfig(data);
+                            localStorage.setItem('qr_mockup_cache', JSON.stringify(data));
+                            if (data.baseDomain) setBaseDomain(data.baseDomain);
+                            return;
+                        }
+                    } else {
+                        const activeIp = mongoIp || '127.0.0.1';
+                        const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : activeIp;
+                        const res = await axios.get(`http://${targetIp}:3001/api/qrmockups`).catch(() => null);
+                        if (res && res.data && res.data.data && res.data.data.length > 0) {
+                            const data = res.data.data[0] as MockupConfig;
+                            setMockupConfig(data);
+                            localStorage.setItem('qr_mockup_cache', JSON.stringify(data));
+                            if (data.baseDomain) setBaseDomain(data.baseDomain);
+                            return;
+                        }
+                    }
+                } catch (err) {
+                    console.error('Mongo fetchConfig failed:', err);
+                }
+            }
+
+            if (isSqliteLocalEnabled) {
+                try {
+                    const { sqliteService } = await import('../services/sqliteService');
+                    await sqliteService.initialize();
+                    const rows = await sqliteService.query('SELECT data FROM settings WHERE id = ?', ['qr_mockup']);
+                    if (rows.length > 0) {
+                        const data = JSON.parse(rows[0].data);
+                        setMockupConfig(data);
+                        localStorage.setItem('qr_mockup_cache', JSON.stringify(data));
+                        if (data.baseDomain) setBaseDomain(data.baseDomain);
+                        return;
+                    }
+                } catch (err) {
+                    console.error('SQLite fetchConfig failed:', err);
+                }
+            }
+
             try {
                 // Try from new collection first
                 const q = businessId && !isFirebaseLegacy
@@ -128,7 +177,7 @@ export default function Tables() {
                     if (data.baseDomain) setBaseDomain(data.baseDomain);
                 }
             } catch (err) {
-                addNotification({ title: 'Config Error', message: 'Failed to fetch QR mockup configuration.', type: 'warning' });
+                console.warn('Firestore fetchConfig skipped or failed:', err);
             }
         };
         fetchConfig();
@@ -258,14 +307,20 @@ export default function Tables() {
                     businessId: isFirebaseLegacy ? null : (editingTable?.businessId || businessId),
                     firebaseLegacy: isFirebaseLegacy,
                     id: editingTable?.id || `table_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-                    updatedAt: new Date(),
-                    createdAt: editingTable?.createdAt || new Date()
+                    updatedAt: new Date().toISOString(),
+                    createdAt: editingTable?.createdAt || new Date().toISOString()
                 };
 
-                if (editingTable) {
-                    await axios.put(`${localServerUrl}/api/tables/${editingTable.id}`, localData);
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                if (isTauri) {
+                    const { mongoService } = await import('../services/mongoService');
+                    await mongoService.updateOne('tables', { id: localData.id }, localData, true);
                 } else {
-                    await axios.post(`${localServerUrl}/api/tables`, localData);
+                    if (editingTable) {
+                        await axios.put(`${localServerUrl}/api/tables/${editingTable.id}`, localData);
+                    } else {
+                        await axios.post(`${localServerUrl}/api/tables`, localData);
+                    }
                 }
                 
                 // Trigger an immediate refetch to sync UI
@@ -397,20 +452,42 @@ export default function Tables() {
 
             if (isMongoLocalEnabled) {
                 try {
-                    if (confirmModal.title === "Delete Table") {
-                        await axios.delete(`${localServerUrl}/api/tables/${confirmModal.tableId}`);
-                        addNotification({ title: 'Deleted', message: 'Table removed from local server.', type: 'info' });
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        if (confirmModal.title === "Delete Table") {
+                            await mongoService.deleteOne('tables', { id: confirmModal.tableId });
+                            addNotification({ title: 'Deleted', message: 'Table removed from local server.', type: 'info' });
+                        } else {
+                            const table = tables.find((t: Table) => t.id === confirmModal.tableId);
+                            if (table) {
+                                const newStatus = !table.isActive;
+                                await mongoService.updateOne('tables', { id: table.id }, {
+                                    ...table,
+                                    isActive: newStatus,
+                                    businessId: isFirebaseLegacy ? null : (table.businessId || businessId),
+                                    firebaseLegacy: isFirebaseLegacy,
+                                    updatedAt: new Date().toISOString()
+                                }, true);
+                                addNotification({ title: 'Status Updated', message: `Table ${table.number} ${newStatus ? 'activated' : 'deactivated'} locally.`, type: 'info' });
+                            }
+                        }
                     } else {
-                        const table = tables.find((t: Table) => t.id === confirmModal.tableId);
-                        if (table) {
-                            const newStatus = !table.isActive;
-                            await axios.put(`${localServerUrl}/api/tables/${table.id}`, {
-                                isActive: newStatus,
-                                businessId: isFirebaseLegacy ? null : (table.businessId || businessId),
-                                firebaseLegacy: isFirebaseLegacy,
-                                updatedAt: new Date().toISOString()
-                            });
-                            addNotification({ title: 'Status Updated', message: `Table ${table.number} ${newStatus ? 'activated' : 'deactivated'} locally.`, type: 'info' });
+                        if (confirmModal.title === "Delete Table") {
+                            await axios.delete(`${localServerUrl}/api/tables/${confirmModal.tableId}`);
+                            addNotification({ title: 'Deleted', message: 'Table removed from local server.', type: 'info' });
+                        } else {
+                            const table = tables.find((t: Table) => t.id === confirmModal.tableId);
+                            if (table) {
+                                const newStatus = !table.isActive;
+                                await axios.put(`${localServerUrl}/api/tables/${table.id}`, {
+                                    isActive: newStatus,
+                                    businessId: isFirebaseLegacy ? null : (table.businessId || businessId),
+                                    firebaseLegacy: isFirebaseLegacy,
+                                    updatedAt: new Date().toISOString()
+                                });
+                                addNotification({ title: 'Status Updated', message: `Table ${table.number} ${newStatus ? 'activated' : 'deactivated'} locally.`, type: 'info' });
+                            }
                         }
                     }
                     
@@ -919,17 +996,62 @@ export default function Tables() {
                     onClose={() => setIsDesignModalOpen(false)}
                     config={mockupConfig}
                     onSave={async (newConfig: MockupConfig) => {
-                        const existingId = mockupConfig?._docId;
-                        if (existingId) {
-                            await setDoc(doc(db, 'qrMockups', existingId), newConfig, { merge: true });
-                            setMockupConfig({ ...newConfig, _docId: existingId });
-                        } else {
-                            const newDoc = await addDoc(collection(db, 'qrMockups'), {
-                                ...newConfig,
-                                businessId: isFirebaseLegacy ? null : businessId,
-                            });
-                            setMockupConfig({ ...newConfig, _docId: newDoc.id });
+                        const existingId = mockupConfig?._docId || 'default_mockup';
+                        const fullConfig = { ...mockupConfig, ...newConfig, baseDomain };
+                        
+                        const { isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled } = useLocalServerStore.getState();
+                        const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+
+                        if (isSqliteLocalEnabled) {
+                            try {
+                                const { sqliteService } = await import('../services/sqliteService');
+                                await sqliteService.initialize();
+                                await sqliteService.run(
+                                    'INSERT INTO settings (id, data, updatedAt) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updatedAt=excluded.updatedAt',
+                                    ['qr_mockup', JSON.stringify(fullConfig), new Date().toISOString()]
+                                );
+                            } catch (err) {
+                                console.error('SQLite mockup save failed:', err);
+                            }
                         }
+
+                        if (isMongoLocalEnabled) {
+                            try {
+                                if (isTauri) {
+                                    const { mongoService } = await import('../services/mongoService');
+                                    await mongoService.updateOne('qrmockups', { id: existingId }, {
+                                        id: existingId,
+                                        ...fullConfig,
+                                        businessId: isFirebaseLegacy ? null : businessId
+                                    }, true);
+                                } else {
+                                    const activeIp = mongoIp || '127.0.0.1';
+                                    const targetIp = (activeIp === 'localhost' || activeIp === '127.0.0.1') ? '127.0.0.1' : activeIp;
+                                    await axios.post(`http://${targetIp}:3001/api/qrmockups`, {
+                                        id: existingId,
+                                        ...fullConfig,
+                                        businessId: isFirebaseLegacy ? null : businessId
+                                    });
+                                }
+                            } catch (err) {
+                                console.error('Mongo mockup save failed:', err);
+                            }
+                        }
+
+                        if (!isMongoLocalEnabled && !isSqliteLocalEnabled) {
+                            if (mockupConfig?._docId) {
+                                await setDoc(doc(db, 'qrMockups', mockupConfig._docId), fullConfig, { merge: true });
+                            } else {
+                                const newDoc = await addDoc(collection(db, 'qrMockups'), {
+                                    ...fullConfig,
+                                    businessId: isFirebaseLegacy ? null : businessId,
+                                });
+                                (fullConfig as any)._docId = newDoc.id;
+                            }
+                        }
+
+                        localStorage.setItem('qr_mockup_cache', JSON.stringify(fullConfig));
+                        setMockupConfig({ ...fullConfig, _docId: existingId });
                     }}
                 />
             )}

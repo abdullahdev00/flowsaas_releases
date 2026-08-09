@@ -92,10 +92,17 @@ export function useAutoBusinessDate() {
                         ...JSON.parse(r.data)
                     })) as Branch[];
                 } else if (isMongoLocalEnabled) {
-                    const bRes = await fetch(`${localServerUrl}/api/branches`);
-                    if (bRes.ok) {
-                        const bData = await bRes.json();
-                        branches = bData.data || [];
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../../services/mongoService');
+                        const bData = await mongoService.find('branches');
+                        branches = bData as Branch[];
+                    } else {
+                        const bRes = await fetch(`${localServerUrl}/api/branches`);
+                        if (bRes.ok) {
+                            const bData = await bRes.json();
+                            branches = bData.data || [];
+                        }
                     }
                 } else {
                     const querySnapshot = await getDocs(collection(db, 'branches'));
@@ -106,22 +113,77 @@ export function useAutoBusinessDate() {
                 }
 
                 // 2. Recalculate shift analytics reports for the active date (Closing the day)
-                const { recalculateAnalyticsForRange } = await import('../../utils/analytics_vault');
-                const start = new Date(activeDate);
-                start.setHours(0, 0, 0, 0);
-                const end = new Date(activeDate);
-                end.setHours(23, 59, 59, 999);
+                try {
+                    const { recalculateAnalyticsForRange } = await import('../../utils/analytics_vault');
+                    const start = new Date(activeDate);
+                    start.setHours(0, 0, 0, 0);
+                    const end = new Date(activeDate);
+                    end.setHours(23, 59, 59, 999);
 
-                const targetBranchIds = isAllBranches 
-                    ? ['all', ...branches.map(b => b.id)]
-                    : [activeBranchId || 'all'];
+                    const targetBranchIds = isAllBranches 
+                        ? ['all', ...branches.map(b => b.id)]
+                        : [activeBranchId || 'all'];
 
-                for (const id of targetBranchIds) {
-                    await recalculateAnalyticsForRange(start, end, activeDate, true, id);
+                    for (const id of targetBranchIds) {
+                        await recalculateAnalyticsForRange(start, end, activeDate, true, id);
+                    }
+                } catch (analyticsErr) {
+                    console.error('Non-fatal error during day close analytics recalculation:', analyticsErr);
                 }
 
                 // 3. Update active business date
                 const nowIso = new Date().toISOString();
+
+                // Helper for Cloud / Firebase dual-write
+                const updateFirebaseDate = async () => {
+                    try {
+                        if (isAllBranches) {
+                            const restaurantQuery = query(collection(db, 'restaurantSettings'), where('businessId', '==', businessId), limit(1));
+                            const snap = await getDocs(restaurantQuery);
+                            if (!snap.empty) {
+                                await setDoc(doc(db, 'restaurantSettings', snap.docs[0].id), {
+                                    businessDate: expectedDate,
+                                    updatedAt: serverTimestamp()
+                                }, { merge: true });
+                            }
+
+                            for (const b of branches) {
+                                await setDoc(doc(db, 'branches', b.id), { 
+                                    businessDate: expectedDate,
+                                    updatedAt: serverTimestamp()
+                                }, { merge: true });
+                            }
+                        } else if (activeBranchId) {
+                            await setDoc(doc(db, 'branches', activeBranchId), { 
+                                businessDate: expectedDate,
+                                updatedAt: serverTimestamp()
+                            }, { merge: true });
+                        } else {
+                            const restaurantQuery = query(collection(db, 'restaurantSettings'), where('businessId', '==', businessId), limit(1));
+                            const snap = await getDocs(restaurantQuery);
+                            if (!snap.empty) {
+                                await setDoc(doc(db, 'restaurantSettings', snap.docs[0].id), {
+                                    businessDate: expectedDate,
+                                    updatedAt: serverTimestamp()
+                                }, { merge: true });
+                            }
+                        }
+
+                        // Reset Counters in Firebase
+                        const resetIds = isAllBranches ? branches.map(b => b.id) : (activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : []);
+                        for (const id of resetIds) {
+                            const counterRef = doc(db, 'branch_counters', id);
+                            await setDoc(counterRef, { 
+                                lastOrderNumber: 0, 
+                                lastResetAt: serverTimestamp(),
+                                localSessionStartDate: nowIso,
+                                updatedAt: serverTimestamp()
+                            }, { merge: true });
+                        }
+                    } catch (fbErr) {
+                        console.warn('Dual-write to Firebase during auto business date transition failed:', fbErr);
+                    }
+                };
 
                 if (isSqliteLocalEnabled) {
                     const { sqliteService } = await import('../../services/sqliteService');
@@ -190,92 +252,72 @@ export function useAutoBusinessDate() {
                 } else if (isMongoLocalEnabled) {
                     const now = new Date().toISOString();
                     const docId = (settings as any)?.businessId || businessId || 'default';
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
 
-                    if (isAllBranches) {
-                        await fetch(`${localServerUrl}/api/restaurant_settings/${docId}`, {
-                            method: 'PUT',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ id: docId, businessId, businessDate: expectedDate, updatedAt: now }),
-                        });
-                        for (const b of branches) {
-                            await fetch(`${localServerUrl}/api/branches/${b.id}`, {
-                                method: 'PUT',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ id: b.id, businessDate: expectedDate, updatedAt: now }),
-                            });
+                    try {
+                        if (isTauri) {
+                            const { mongoService } = await import('../../services/mongoService');
+                            if (isAllBranches) {
+                                await mongoService.updateOne('restaurantsettings', { id: docId }, { $set: { id: docId, businessId, businessDate: expectedDate, updatedAt: now } }, true);
+                                for (const b of branches) {
+                                    await mongoService.updateOne('branches', { id: b.id }, { $set: { id: b.id, businessDate: expectedDate, updatedAt: now } }, true);
+                                }
+                            } else if (activeBranchId) {
+                                await mongoService.updateOne('branches', { id: activeBranchId }, { $set: { id: activeBranchId, businessDate: expectedDate, updatedAt: now } }, true);
+                            } else {
+                                await mongoService.updateOne('restaurantsettings', { id: docId }, { $set: { id: docId, businessId, businessDate: expectedDate, updatedAt: now } }, true);
+                            }
+                        } else {
+                            if (isAllBranches) {
+                                await fetch(`${localServerUrl}/api/restaurant_settings/${docId}`, {
+                                    method: 'PUT',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ id: docId, businessId, businessDate: expectedDate, updatedAt: now }),
+                                });
+                                for (const b of branches) {
+                                    await fetch(`${localServerUrl}/api/branches/${b.id}`, {
+                                        method: 'PUT',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ id: b.id, businessDate: expectedDate, updatedAt: now }),
+                                    });
+                                }
+                            } else if (activeBranchId) {
+                                await fetch(`${localServerUrl}/api/branches/${activeBranchId}`, {
+                                    method: 'PUT',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ id: activeBranchId, businessDate: expectedDate, updatedAt: now }),
+                                });
+                            } else {
+                                await fetch(`${localServerUrl}/api/restaurant_settings/${docId}`, {
+                                    method: 'PUT',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ id: docId, businessId, businessDate: expectedDate, updatedAt: now }),
+                                });
+                            }
+
+                            // Reset Counters
+                            const resetIds = isAllBranches ? branches.map(b => b.id) : (activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : []);
+                            for (const id of resetIds) {
+                                await fetch(`${localServerUrl}/api/orders/counter/reset`, {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ branchId: id })
+                                });
+                                localStorage.setItem(`pos_local_counter_${id}`, '0');
+                            }
+                            if (isAllBranches) {
+                                localStorage.setItem('pos_local_counter', '0');
+                            }
                         }
-                    } else if (activeBranchId) {
-                        await fetch(`${localServerUrl}/api/branches/${activeBranchId}`, {
-                            method: 'PUT',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ id: activeBranchId, businessDate: expectedDate, updatedAt: now }),
-                        });
-                    } else {
-                        await fetch(`${localServerUrl}/api/restaurant_settings/${docId}`, {
-                            method: 'PUT',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ id: docId, businessId, businessDate: expectedDate, updatedAt: now }),
-                        });
-                    }
-
-                    // Reset Counters
-                    const resetIds = isAllBranches ? branches.map(b => b.id) : (activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : []);
-                    for (const id of resetIds) {
-                        await fetch(`${localServerUrl}/api/orders/counter/reset`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ branchId: id })
-                        });
-                        localStorage.setItem(`pos_local_counter_${id}`, '0');
-                    }
-                    if (isAllBranches) {
-                        localStorage.setItem('pos_local_counter', '0');
+                    } catch (mongoUpdateErr) {
+                        console.error('Local Mongo server update failed during business date transition:', mongoUpdateErr);
                     }
 
                 } else {
                     // Firebase Path
-                    if (isAllBranches) {
-                        const restaurantQuery = query(collection(db, 'restaurantSettings'), where('businessId', '==', businessId), limit(1));
-                        const snap = await getDocs(restaurantQuery);
-                        if (!snap.empty) {
-                            await setDoc(doc(db, 'restaurantSettings', snap.docs[0].id), {
-                                businessDate: expectedDate,
-                                updatedAt: serverTimestamp()
-                            }, { merge: true });
-                        }
-
-                        for (const b of branches) {
-                            await setDoc(doc(db, 'branches', b.id), { 
-                                businessDate: expectedDate,
-                                updatedAt: serverTimestamp()
-                            }, { merge: true });
-                        }
-                    } else if (activeBranchId) {
-                        await setDoc(doc(db, 'branches', activeBranchId), { 
-                            businessDate: expectedDate,
-                            updatedAt: serverTimestamp()
-                        }, { merge: true });
-                    } else {
-                        const restaurantQuery = query(collection(db, 'restaurantSettings'), where('businessId', '==', businessId), limit(1));
-                        const snap = await getDocs(restaurantQuery);
-                        if (!snap.empty) {
-                            await setDoc(doc(db, 'restaurantSettings', snap.docs[0].id), {
-                                businessDate: expectedDate,
-                                updatedAt: serverTimestamp()
-                            }, { merge: true });
-                        }
-                    }
-
-                    // Reset Counters
+                    await updateFirebaseDate();
                     const resetIds = isAllBranches ? branches.map(b => b.id) : (activeBranchId && activeBranchId !== 'all' ? [activeBranchId] : []);
                     for (const id of resetIds) {
-                        const counterRef = doc(db, 'branch_counters', id);
-                        await setDoc(counterRef, { 
-                            lastOrderNumber: 0, 
-                            lastResetAt: serverTimestamp(),
-                            localSessionStartDate: nowIso,
-                            updatedAt: serverTimestamp()
-                        }, { merge: true });
                         localStorage.setItem(`pos_local_counter_${id}`, '0');
                     }
                     if (isAllBranches) {

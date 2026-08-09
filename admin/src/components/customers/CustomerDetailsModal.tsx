@@ -1,10 +1,10 @@
-
 import { useState, useEffect } from 'react';
 import { collection, query, where, orderBy, limit, startAfter, getDocs, getCountFromServer, doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { X, Mail, Phone, MessageSquare, Calendar, MapPin, ShoppingBag, History, Crown, BookOpen } from 'lucide-react';
 import OrderDetailsModal from '../orders/OrderDetailsModal';
+import { isTauriEnvironment } from '../../utils/tauriUtils';
 
 interface CustomerDetailsModalProps {
     customer: any;
@@ -43,6 +43,37 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
         const fetchInitialData = async () => {
             setLoading(true);
             try {
+                // --- TAURI DESKTOP MODE ---
+                if (isTauriEnvironment()) {
+                    const { mongoService } = await import('../../services/mongoService');
+                    const ordersList = await mongoService.find('orders', {
+                        $or: [
+                            { uid: customer.id },
+                            { 'contactInfo.phoneNumber': customer.phoneNumber }
+                        ]
+                    }, PAGE_SIZE);
+
+                    const normalized = ordersList.map((o: any) => {
+                        let sec = 0;
+                        if (o.createdAt) {
+                            if (typeof o.createdAt === 'string') sec = Math.floor(new Date(o.createdAt).getTime() / 1000);
+                            else if (o.createdAt.seconds) sec = o.createdAt.seconds;
+                            else if (o.createdAt.toDate) sec = Math.floor(o.createdAt.toDate().getTime() / 1000);
+                            else sec = Math.floor(new Date(o.createdAt).getTime() / 1000);
+                        }
+                        return {
+                            ...o,
+                            createdAt: sec ? { seconds: sec } : null
+                        };
+                    });
+
+                    setUserOrders(normalized);
+                    setTotalCount(customer.totalOrders || ordersList.length);
+                    setHasMore(ordersList.length === PAGE_SIZE);
+                    setLoading(false);
+                    return;
+                }
+
                 // --- SQLITE MODE ---
                 if (isSqliteLocalEnabled) {
                     const { sqliteService } = await import('../../services/sqliteService');
@@ -108,18 +139,12 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                 const snapshot = await getDocs(q);
                 const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
-                // Calculate live total spent if there's a discrepancy (optional but good for accuracy)
-                // Since we only have 10 docs, we might need more to sync totalSpent accurately.
-                // However, syncing totalOrders is the priority here.
-
                 if (liveCount !== customer.totalOrders) {
                     console.log(`Syncing order count for ${customer.displayName}: ${customer.totalOrders} -> ${liveCount}`);
                     const userRef = doc(db, 'users', customer.id);
 
-                    // Basic sync for count
                     await updateDoc(userRef, {
                         totalOrders: liveCount,
-                        // If we wanted to sync totalSpent, we'd need to fetch all orders or use a sum aggregation
                     });
                 }
 
@@ -154,10 +179,41 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
 
     const loadMore = async () => {
         if (loading || !hasMore) return;
-        if (!isMongoLocalEnabled && !isSqliteLocalEnabled && !lastDoc) return;
+        if (!isMongoLocalEnabled && !isSqliteLocalEnabled && !isTauriEnvironment() && !lastDoc) return;
 
         setLoading(true);
         try {
+            // --- TAURI DESKTOP MODE ---
+            if (isTauriEnvironment()) {
+                const { mongoService } = await import('../../services/mongoService');
+                const currentCount = userOrders.length;
+                const ordersList = await mongoService.find('orders', {
+                    $or: [
+                        { uid: customer.id },
+                        { 'contactInfo.phoneNumber': customer.phoneNumber }
+                    ]
+                }, currentCount + PAGE_SIZE);
+
+                const normalized = ordersList.map((o: any) => {
+                    let sec = 0;
+                    if (o.createdAt) {
+                        if (typeof o.createdAt === 'string') sec = Math.floor(new Date(o.createdAt).getTime() / 1000);
+                        else if (o.createdAt.seconds) sec = o.createdAt.seconds;
+                        else if (o.createdAt.toDate) sec = Math.floor(o.createdAt.toDate().getTime() / 1000);
+                        else sec = Math.floor(new Date(o.createdAt).getTime() / 1000);
+                    }
+                    return {
+                        ...o,
+                        createdAt: sec ? { seconds: sec } : null
+                    };
+                });
+
+                setUserOrders(normalized);
+                setHasMore(ordersList.length === currentCount + PAGE_SIZE);
+                setLoading(false);
+                return;
+            }
+
             // --- SQLITE MODE ---
             if (isSqliteLocalEnabled) {
                 const { sqliteService } = await import('../../services/sqliteService');
@@ -209,7 +265,6 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
 
             let q;
             if (isFallbackMode) {
-                // In fallback mode, we don't use orderBy to avoid index requirement
                 q = query(
                     collection(db, 'orders'),
                     where('uid', '==', customer.id),
@@ -253,94 +308,94 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
         <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-dark/80 backdrop-blur-sm" onClick={onClose}></div>
 
-            <div className="relative bg-surface border border-border-subtle w-full max-w-4xl rounded-[2.5rem] overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
-                {/* Header */}
-                <div className="p-5 sm:p-8 border-b border-border-subtle flex justify-between items-center bg-surface-light shrink-0">
-                    <div className="flex items-center gap-4">
+            <div className="relative bg-surface border border-border-subtle w-full max-w-4xl rounded-3xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]">
+                {/* Header - Compact */}
+                <div className="p-3.5 sm:p-4 px-5 sm:px-6 border-b border-border-subtle flex justify-between items-center bg-surface-light shrink-0">
+                    <div className="flex items-center gap-3">
                         <div className="relative">
                             {customer.photoURL ? (
-                                <img src={customer.photoURL} alt="" className="size-12 sm:size-14 rounded-2xl border border-border-subtle object-cover" />
+                                <img src={customer.photoURL} alt="" className="size-9 sm:size-10 rounded-xl border border-border-subtle object-cover" />
                             ) : (
-                                <div className="size-12 sm:size-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-black text-xl">
+                                <div className="size-9 sm:size-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary font-black text-sm sm:text-base">
                                     {customer.displayName?.[0] || '?'}
                                 </div>
                             )}
                             {customer.statusType === 'vip' && (
-                                <div className="absolute -top-1 -right-1 size-5 bg-primary rounded-full border-2 border-surface flex items-center justify-center">
-                                    <Crown size={10} className="text-black fill-black" />
+                                <div className="absolute -top-1 -right-1 size-4 bg-primary rounded-full border-2 border-surface flex items-center justify-center">
+                                    <Crown size={8} className="text-black fill-black" />
                                 </div>
                             )}
                         </div>
                         <div className="min-w-0">
-                            <h2 className="text-lg sm:text-2xl font-black text-text-main flex items-center gap-2 uppercase tracking-tighter truncate">
+                            <h2 className="text-sm sm:text-base font-black text-text-main flex items-center gap-2 uppercase tracking-tight truncate">
                                 {customer.displayName || 'Anonymous Customer'}
                             </h2>
-                            <div className="flex items-center gap-2 mt-1">
-                                <span className={`text-[8px] px-2 py-0.5 rounded-lg border uppercase font-black tracking-widest ${customer.statusType === 'vip' ? 'bg-primary/10 border-primary/20 text-primary' :
+                            <div className="flex items-center gap-2 mt-0.5">
+                                <span className={`text-[7px] px-1.5 py-0.5 rounded-md border uppercase font-black tracking-widest ${customer.statusType === 'vip' ? 'bg-primary/10 border-primary/20 text-primary' :
                                     customer.statusType === 'blocked' ? 'bg-red-500/10 border-red-500/20 text-red-500' :
                                         'bg-surface-light border-border-subtle text-text-muted'
                                     }`}>
-                                    {customer.status}
+                                    {customer.status || 'Active'}
                                 </span>
-                                <p className="text-text-muted text-[8px] font-black uppercase tracking-widest hidden sm:block">ID: {customer.id.slice(-8)}</p>
+                                <p className="text-text-muted text-[8px] font-black uppercase tracking-widest hidden sm:block">ID: {customer.id?.slice(-8)}</p>
                             </div>
                         </div>
                     </div>
-                    <button onClick={onClose} className="size-10 rounded-full flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-lighter transition-all cursor-pointer">
-                        <X size={20} />
+                    <button onClick={onClose} className="size-8 rounded-xl flex items-center justify-center text-text-muted hover:text-text-main hover:bg-surface-lighter transition-all cursor-pointer" title="Close">
+                        <X size={16} />
                     </button>
                 </div>
 
-                <div className="overflow-y-auto no-scrollbar p-5 sm:p-8 flex-1">
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <div className="overflow-y-auto no-scrollbar p-4 sm:p-6 flex-1">
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                         {/* Summary Column */}
-                        <div className="space-y-6 sm:space-y-8">
+                        <div className="space-y-5 sm:space-y-6">
                             <section>
-                                <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
+                                <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] mb-3 flex items-center gap-2">
                                     <span className="size-1.5 rounded-full bg-primary"></span>
                                     Contact Profile
                                 </h3>
-                                <div className="bg-surface-light rounded-[2rem] p-5 border border-border-subtle space-y-5">
-                                    <div className="flex flex-col gap-1.5">
+                                <div className="bg-surface-light rounded-2xl p-4 border border-border-subtle space-y-4">
+                                    <div className="flex flex-col gap-1">
                                         <p className="text-[8px] text-text-muted uppercase font-black tracking-widest">Email Address</p>
-                                        <div className="flex items-center gap-3 text-xs sm:text-sm text-text-main font-bold truncate">
-                                            <Mail size={14} className="text-text-muted" />
-                                            {customer.email || 'Not Provided / No Email'}
+                                        <div className="flex items-center gap-2.5 text-xs text-text-main font-bold truncate">
+                                            <Mail size={13} className="text-text-muted shrink-0" />
+                                            <span className="truncate">{customer.email || 'Not Provided / No Email'}</span>
                                         </div>
                                     </div>
-                                    <div className="flex flex-col gap-1.5">
+                                    <div className="flex flex-col gap-1">
                                         <p className="text-[8px] text-text-muted uppercase font-black tracking-widest">Phone Number</p>
-                                        <div className="flex items-center gap-3 text-xs sm:text-sm text-text-main font-black tracking-widest">
-                                            <Phone size={14} className="text-text-muted" />
+                                        <div className="flex items-center gap-2.5 text-xs text-text-main font-black tracking-widest">
+                                            <Phone size={13} className="text-text-muted shrink-0" />
                                             {customer.phoneNumber || 'N/A'}
                                         </div>
                                     </div>
                                     {customer.whatsappNumber && (
-                                        <div className="flex flex-col gap-1.5">
+                                        <div className="flex flex-col gap-1">
                                             <p className="text-[8px] text-text-muted uppercase font-black tracking-widest">WhatsApp Number</p>
-                                            <div className="flex items-center gap-3 text-xs sm:text-sm text-text-main font-black tracking-widest">
-                                                <MessageSquare size={14} className="text-text-muted" />
+                                            <div className="flex items-center gap-2.5 text-xs text-text-main font-black tracking-widest">
+                                                <MessageSquare size={13} className="text-text-muted shrink-0" />
                                                 {customer.whatsappNumber}
                                             </div>
                                         </div>
                                     )}
-                                    <div className="flex flex-col gap-1.5">
+                                    <div className="flex flex-col gap-1">
                                         <p className="text-[8px] text-text-muted uppercase font-black tracking-widest">Joined Date</p>
-                                        <div className="flex items-center gap-3 text-xs sm:text-sm text-text-main font-bold">
-                                            <Calendar size={14} className="text-text-muted" />
+                                        <div className="flex items-center gap-2.5 text-xs text-text-main font-bold">
+                                            <Calendar size={13} className="text-text-muted shrink-0" />
                                             {customer.createdAt?.seconds ? new Date(customer.createdAt.seconds * 1000).toLocaleDateString() : 'Date Not Available'}
                                         </div>
                                     </div>
 
                                     {/* Ledger Info */}
                                     {customer.isLedgerEnabled && (
-                                        <div className="pt-4 mt-4 border-t border-border-subtle flex flex-col gap-2">
-                                            <p className="text-[8px] text-blue-500 uppercase font-black tracking-widest flex items-center gap-2">
+                                        <div className="pt-3 mt-3 border-t border-border-subtle flex flex-col gap-1.5">
+                                            <p className="text-[8px] text-blue-500 uppercase font-black tracking-widest flex items-center gap-1.5">
                                                 <BookOpen size={10} />
                                                 Khata / Ledger Balance
                                             </p>
-                                            <p className="text-[10px] text-text-muted font-black uppercase tracking-widest mb-1 leading-none">Total Outstanding</p>
-                                            <h4 className="text-2xl font-black text-blue-500 tracking-tighter">{customer.ledgerBalance?.toFixed(0) || 0}</h4>
+                                            <p className="text-[9px] text-text-muted font-black uppercase tracking-widest leading-none">Total Outstanding</p>
+                                            <h4 className="text-xl font-black text-blue-500 tracking-tighter">{customer.ledgerBalance?.toFixed(0) || 0}</h4>
                                             {customer.ledgerBalance > 0 && (
                                                 <span className="text-[8px] font-black text-text-muted uppercase tracking-widest opacity-60">Collect Payment</span>
                                             )}
@@ -350,24 +405,24 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                             </section>
 
                             <section>
-                                <h3 className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-4 flex items-center gap-2">
+                                <h3 className="text-[10px] font-black text-text-muted uppercase tracking-[0.2em] mb-3 flex items-center gap-2">
                                     <span className="size-1.5 rounded-full bg-text-muted"></span>
                                     Saved Addresses
                                 </h3>
-                                <div className="space-y-3">
+                                <div className="space-y-2.5">
                                     {customer.addresses?.length > 0 ? (
                                         customer.addresses.map((addr: any) => (
-                                            <div key={addr.id} className="bg-surface-light rounded-2xl p-4 border border-border-subtle group hover:border-primary/20 transition-all">
-                                                <p className="text-[8px] text-primary uppercase font-black mb-1.5 tracking-widest flex items-center gap-2">
+                                            <div key={addr.id || addr.address} className="bg-surface-light rounded-xl p-3 border border-border-subtle group hover:border-primary/20 transition-all">
+                                                <p className="text-[8px] text-primary uppercase font-black mb-1 tracking-widest flex items-center gap-1.5">
                                                     <MapPin size={10} />
-                                                    {addr.label}
+                                                    {addr.label || 'Home'}
                                                 </p>
-                                                <p className="text-[11px] text-text-muted leading-relaxed font-bold uppercase tracking-tight">{addr.address}</p>
+                                                <p className="text-[10px] text-text-muted leading-relaxed font-bold uppercase tracking-tight">{addr.address}</p>
                                             </div>
                                         ))
                                     ) : (
-                                        <div className="p-4 bg-surface-light rounded-2xl border border-border-subtle border-dashed text-center">
-                                            <p className="text-[10px] text-text-muted font-bold uppercase tracking-widest">No addresses saved</p>
+                                        <div className="p-3.5 bg-surface-light rounded-xl border border-border-subtle border-dashed text-center">
+                                            <p className="text-[9px] text-text-muted font-bold uppercase tracking-widest">No addresses saved</p>
                                         </div>
                                     )}
                                 </div>
@@ -375,9 +430,9 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                         </div>
 
                         {/* Order History Column */}
-                        <div className="lg:col-span-2 space-y-6 sm:space-y-8">
+                        <div className="lg:col-span-2 space-y-5 sm:space-y-6">
                             <section>
-                                <div className="flex justify-between items-center mb-4">
+                                <div className="flex justify-between items-center mb-3">
                                     <h3 className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-2">
                                         <span className="size-1.5 rounded-full bg-primary"></span>
                                         Order History
@@ -385,7 +440,7 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                     <div className="flex items-center gap-2">
                                         {loading && <div className="size-3 border-2 border-primary/20 border-t-primary rounded-full animate-spin"></div>}
                                         <div className="flex flex-col items-end">
-                                            <span className="text-[9px] text-text-main font-black uppercase tracking-widest bg-primary/20 px-2 py-0.5 rounded-md border border-primary/20">
+                                            <span className="text-[8px] text-text-main font-black uppercase tracking-widest bg-primary/20 px-2 py-0.5 rounded-md border border-primary/20">
                                                 {totalCount !== null ? `${totalCount} Total Orders` : 'Counting Orders...'}
                                             </span>
                                             <span className="text-[7px] text-text-muted font-bold uppercase tracking-widest mt-0.5">Showing: {userOrders.length}</span>
@@ -393,48 +448,50 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                                     </div>
                                 </div>
 
-                                <div className="space-y-3">
+                                <div className="space-y-2.5">
                                     {userOrders.length > 0 ? (
                                         userOrders.map((order: any) => (
-                                            <div key={order.id} onClick={() => setSelectedOrder(order)} className="flex items-center justify-between bg-surface-light p-4 sm:p-5 rounded-2xl border border-border-subtle hover:border-primary/20 transition-all group animate-in slide-in-from-top-2 duration-300 cursor-pointer">
-                                                <div className="flex items-center gap-4">
-                                                    <div className={`size-10 sm:size-12 rounded-xl flex items-center justify-center font-black text-[10px] border ${order.status === 'completed' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
+                                            <div key={order.id} onClick={() => setSelectedOrder(order)} className="flex items-center justify-between bg-surface-light p-3 sm:p-4 rounded-xl border border-border-subtle hover:border-primary/20 transition-all group animate-in slide-in-from-top-2 duration-300 cursor-pointer">
+                                                <div className="flex items-center gap-3">
+                                                    <div className={`size-9 sm:size-10 rounded-lg flex items-center justify-center font-black text-[9px] border ${order.status === 'completed' ? 'bg-green-500/10 text-green-500 border-green-500/20' :
                                                         order.status === 'pending' ? 'bg-amber-500/10 text-amber-500 border-amber-500/20' :
                                                             'bg-red-500/10 text-red-500 border-red-500/20'
                                                         }`}>
-                                                        #{order.orderNumber || order.id.slice(-3).toUpperCase()}
+                                                        #{order.orderNumber || (order.id && typeof order.id === 'string' ? order.id.slice(-3).toUpperCase() : '---')}
                                                     </div>
                                                     <div>
-                                                        <p className="text-xs sm:text-sm text-text-main font-black uppercase tracking-tight">{new Date(order.createdAt?.seconds * 1000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
-                                                        <p className="text-[8px] sm:text-[9px] text-text-muted uppercase font-black tracking-widest mt-0.5">{order.items?.length || 0} Items • {order.deliveryMethod}</p>
+                                                        <p className="text-xs text-text-main font-black uppercase tracking-tight">
+                                                            {order.createdAt?.seconds ? new Date(order.createdAt.seconds * 1000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Recent'}
+                                                        </p>
+                                                        <p className="text-[8px] text-text-muted uppercase font-black tracking-widest mt-0.5">{order.items?.length || 0} Items • {order.deliveryMethod || order.orderType || 'Order'}</p>
                                                     </div>
                                                 </div>
                                                 <div className="text-right">
-                                                    <p className="text-xs sm:text-sm text-text-main font-black italic tracking-tighter">{order.total?.toFixed(0)}</p>
-                                                    <p className="text-[9px] text-text-muted font-bold uppercase tracking-widest leading-none mt-1">{order.status}</p>
+                                                    <p className="text-xs text-text-main font-black italic tracking-tighter">{order.total?.toFixed(0) || 0}</p>
+                                                    <p className="text-[8px] text-text-muted font-bold uppercase tracking-widest leading-none mt-0.5">{order.status}</p>
                                                 </div>
                                             </div>
                                         ))
                                     ) : (
                                         !loading && (
-                                            <div className="py-16 text-center bg-surface-light rounded-[2.5rem] border border-border-subtle border-dashed">
-                                                <ShoppingBag size={48} className="text-text-muted mb-3 mx-auto" />
-                                                <p className="text-[10px] text-text-muted font-black uppercase tracking-[0.2em]">No order history found</p>
+                                            <div className="py-12 text-center bg-surface-light rounded-2xl border border-border-subtle border-dashed">
+                                                <ShoppingBag size={36} className="text-text-muted mb-2 mx-auto opacity-50" />
+                                                <p className="text-[9px] text-text-muted font-black uppercase tracking-[0.2em]">No order history found</p>
                                             </div>
                                         )
                                     )}
 
                                     {hasMore && (
-                                        <div className="pt-6 pb-2 flex justify-center">
+                                        <div className="pt-4 pb-2 flex justify-center">
                                             <button
                                                 onClick={loadMore}
                                                 disabled={loading}
-                                                className="w-full sm:w-auto px-8 py-3 bg-surface-light border border-border-subtle rounded-2xl text-[10px] font-black text-text-muted uppercase tracking-widest hover:bg-surface-lighter hover:border-primary/30 transition-all cursor-pointer flex items-center justify-center gap-3 disabled:opacity-50"
+                                                className="w-full sm:w-auto px-6 py-2 bg-surface-light border border-border-subtle rounded-xl text-[9px] font-black text-text-muted uppercase tracking-widest hover:bg-surface-lighter hover:border-primary/30 transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
                                             >
                                                 {loading ? (
                                                     <div className="size-3 border-2 border-primary/20 border-t-primary rounded-full animate-spin"></div>
                                                 ) : (
-                                                    <History size={16} />
+                                                    <History size={14} />
                                                 )}
                                                 Load More Orders
                                             </button>
@@ -446,9 +503,9 @@ export default function CustomerDetailsModal({ customer, onClose }: CustomerDeta
                     </div>
                 </div>
 
-                {/* Footer */}
-                <div className="p-5 sm:p-8 bg-surface-light border-t border-border-subtle flex justify-end shrink-0">
-                    <button onClick={onClose} className="w-full sm:w-auto px-10 py-4 bg-primary text-black font-black uppercase tracking-widest rounded-full hover:scale-105 active:scale-95 transition-all text-sm cursor-pointer shadow-xl shadow-primary/20">
+                {/* Footer - Compact */}
+                <div className="p-3 sm:p-4 px-5 sm:px-6 bg-surface-light border-t border-border-subtle flex justify-end shrink-0">
+                    <button onClick={onClose} className="w-full sm:w-auto px-6 py-2.5 bg-primary text-black font-black uppercase tracking-wider rounded-xl hover:scale-105 active:scale-95 transition-all text-xs cursor-pointer shadow-lg shadow-primary/20">
                         Close Profile
                     </button>
                 </div>

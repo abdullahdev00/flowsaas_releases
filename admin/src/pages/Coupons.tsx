@@ -126,10 +126,23 @@ export default function Coupons() {
 
     // Reusable fetch function for mongo mode — called in polling AND after mutations
     const refreshCoupons = async () => {
-        const { isMongoLocalEnabled, mongoIp } = useLocalServerStore.getState();
-        if (!isMongoLocalEnabled || !mongoIp) return;
+        const { isMongoLocalEnabled, mongoIp, localServerIp } = useLocalServerStore.getState();
+        if (!isMongoLocalEnabled) return;
         try {
-            const res = await axios.get(`http://${mongoIp}:3001/api/coupons`, { timeout: 5000 });
+            const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+            if (isTauri) {
+                const { mongoService } = await import('../services/mongoService');
+                let filter: any = {};
+                if (activeBranchId && activeBranchId !== 'all') filter.branchId = activeBranchId;
+                if (!isFirebaseLegacy && businessId) filter.businessId = businessId;
+                const results = await mongoService.find('coupons', filter, 100);
+                setCoupons((results || []).map((c: any) => ({ ...c, id: c.id || c._id })));
+                setLoading(false);
+                return;
+            }
+
+            const ip = mongoIp || localServerIp || '127.0.0.1';
+            const res = await axios.get(`http://${ip}:3001/api/coupons`, { timeout: 5000 });
             if (res.data.success && Array.isArray(res.data.data)) {
                 let data = res.data.data.map((c: any) => ({ ...c, id: c.id || c._id })) as Coupon[];
 
@@ -173,7 +186,7 @@ export default function Coupons() {
         if (isSqliteLocalEnabled) {
             refreshSqliteCoupons();
             localInterval = setInterval(refreshSqliteCoupons, 5000);
-        } else if (isMongoLocalEnabled && mongoIp) {
+        } else if (isMongoLocalEnabled) {
             refreshCoupons();
             localInterval = setInterval(refreshCoupons, 5000);
         } else {
@@ -211,7 +224,7 @@ export default function Coupons() {
             if (firestoreUnsub) firestoreUnsub();
             unsyncMenu('coupons-page');
         };
-    }, [activeBranchId, businessId, isFirebaseLegacy, syncMenu, unsyncMenu, isSqliteLocalEnabled]);
+    }, [activeBranchId, businessId, isFirebaseLegacy, syncMenu, unsyncMenu, isSqliteLocalEnabled, isMongoLocalEnabled]);
 
     const filteredCoupons = useMemo(() => {
         return coupons.filter(c =>
@@ -345,32 +358,49 @@ export default function Coupons() {
                 return;
             }
 
-            if (isMongoLocalEnabled && mongoIp) {
+            if (isMongoLocalEnabled) {
                 // --- MONGO MODE: Direct MongoDB, NO Firebase fallback ---
-                if (confirmModal.type === 'delete') {
-                    const resp = await axios.delete(`http://${mongoIp}:3001/api/coupons/${confirmModal.couponId}`, { timeout: 5000 });
-                    if (resp.data.success) {
+                const { mongoIp, localServerIp } = useLocalServerStore.getState();
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                if (isTauri) {
+                    const { mongoService } = await import('../services/mongoService');
+                    if (confirmModal.type === 'delete') {
+                        await mongoService.deleteOne('coupons', { id: confirmModal.couponId });
                         setCoupons(prev => prev.filter(c => c.id !== confirmModal.couponId));
-                    }
-                } else if (confirmModal.type === 'toggle') {
-                    const resp = await axios.put(`http://${mongoIp}:3001/api/coupons/${confirmModal.couponId}`, {
-                        isActive: !confirmModal.currentStatus,
-                        businessId: isFirebaseLegacy ? null : businessId,
-                        firebaseLegacy: isFirebaseLegacy,
-                        updatedAt: new Date().toISOString()
-                    }, { timeout: 5000 });
-                    if (resp.data.success) {
+                    } else if (confirmModal.type === 'toggle') {
+                        await mongoService.updateOne('coupons', { id: confirmModal.couponId }, { isActive: !confirmModal.currentStatus, updatedAt: new Date().toISOString() });
                         setCoupons(prev => prev.map(c => c.id === confirmModal.couponId ? { ...c, isActive: !confirmModal.currentStatus } : c));
-                    }
-                } else if (confirmModal.type === 'restart') {
-                    const resp = await axios.put(`http://${mongoIp}:3001/api/coupons/${confirmModal.couponId}`, {
-                        usedCount: 0,
-                        businessId: isFirebaseLegacy ? null : businessId,
-                        firebaseLegacy: isFirebaseLegacy,
-                        updatedAt: new Date().toISOString()
-                    }, { timeout: 5000 });
-                    if (resp.data.success) {
+                    } else if (confirmModal.type === 'restart') {
+                        await mongoService.updateOne('coupons', { id: confirmModal.couponId }, { usedCount: 0, updatedAt: new Date().toISOString() });
                         setCoupons(prev => prev.map(c => c.id === confirmModal.couponId ? { ...c, usedCount: 0 } : c));
+                    }
+                } else {
+                    const targetIp = mongoIp || localServerIp || '127.0.0.1';
+                    if (confirmModal.type === 'delete') {
+                        const resp = await axios.delete(`http://${targetIp}:3001/api/coupons/${confirmModal.couponId}`, { timeout: 5000 });
+                        if (resp.data.success) {
+                            setCoupons(prev => prev.filter(c => c.id !== confirmModal.couponId));
+                        }
+                    } else if (confirmModal.type === 'toggle') {
+                        const resp = await axios.put(`http://${targetIp}:3001/api/coupons/${confirmModal.couponId}`, {
+                            isActive: !confirmModal.currentStatus,
+                            businessId: isFirebaseLegacy ? null : businessId,
+                            firebaseLegacy: isFirebaseLegacy,
+                            updatedAt: new Date().toISOString()
+                        }, { timeout: 5000 });
+                        if (resp.data.success) {
+                            setCoupons(prev => prev.map(c => c.id === confirmModal.couponId ? { ...c, isActive: !confirmModal.currentStatus } : c));
+                        }
+                    } else if (confirmModal.type === 'restart') {
+                        const resp = await axios.put(`http://${targetIp}:3001/api/coupons/${confirmModal.couponId}`, {
+                            usedCount: 0,
+                            businessId: isFirebaseLegacy ? null : businessId,
+                            firebaseLegacy: isFirebaseLegacy,
+                            updatedAt: new Date().toISOString()
+                        }, { timeout: 5000 });
+                        if (resp.data.success) {
+                            setCoupons(prev => prev.map(c => c.id === confirmModal.couponId ? { ...c, usedCount: 0 } : c));
+                        }
                     }
                 }
             } else {
@@ -757,19 +787,31 @@ function CouponModal({ editingCoupon, onClose, onSaved }: { editingCoupon: any, 
                 }
             }
 
-            if (isMongoLocalEnabled && mongoIp) {
+            if (isMongoLocalEnabled) {
                 // --- MONGO MODE: Direct MongoDB, NO Firebase fallback ---
+                const { mongoIp, localServerIp } = useLocalServerStore.getState();
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
                 const localData = {
                     ...baseData,
-                    id: editingCoupon?.id,
+                    id: editingCoupon?.id || `coupon_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
                     usedCount: editingCoupon?.usedCount ?? 0,
                     updatedAt: new Date().toISOString(),
                     createdAt: editingCoupon?.createdAt || new Date().toISOString()
                 };
 
-                const response = await axios.post(`http://${mongoIp}:3001/api/coupons`, localData, { timeout: 5000 });
-                if (response.data.success) {
-                    console.log('✅ Coupon saved to local MongoDB');
+                if (isTauri) {
+                    const { mongoService } = await import('../services/mongoService');
+                    if (editingCoupon) {
+                        await mongoService.updateOne('coupons', { id: editingCoupon.id }, localData);
+                    } else {
+                        await mongoService.insertOne('coupons', localData);
+                    }
+                } else {
+                    const targetIp = mongoIp || localServerIp || '127.0.0.1';
+                    const response = await axios.post(`http://${targetIp}:3001/api/coupons`, localData, { timeout: 5000 });
+                    if (response.data.success) {
+                        console.log('✅ Coupon saved to local MongoDB');
+                    }
                 }
             } else {
                 // --- CLOUD MODE: Firebase Direct ---

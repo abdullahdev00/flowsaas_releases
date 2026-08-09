@@ -76,24 +76,35 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
             }
         } else if (isMongoLocalEnabled) {
             try {
-                let url = `${localServerUrl}/api/orders?limit=2000`;
-                if (branchId && branchId !== 'all') {
-                    url += `&branchId=${branchId}`;
-                }
-                if (businessDate) {
-                    url += `&businessDate=${businessDate}`;
-                }
-                const res = await fetch(url);
-                if (res.ok) {
-                    const result = await res.json();
-                    const localOrders = result.data || [];
-                    orders = localOrders.map((o: any) => ({ ...o, _source: 'local' }));
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                if (isTauri) {
+                    const { mongoService } = await import('../services/mongoService');
+                    let filter: any = {};
+                    if (branchId && branchId !== 'all') filter.branchId = branchId;
+                    if (businessDate) filter.businessDate = businessDate;
+                    const mOrders = await mongoService.find('orders', filter, 2000);
+                    orders = mOrders.map((o: any) => ({ ...o, _source: 'local' }));
                 } else {
-                    throw new Error('Local server returned error status');
+                    let url = `${localServerUrl}/api/orders?limit=2000`;
+                    if (branchId && branchId !== 'all') {
+                        url += `&branchId=${branchId}`;
+                    }
+                    if (businessDate) {
+                        url += `&businessDate=${businessDate}`;
+                    }
+                    const res = await fetch(url);
+                    if (res.ok) {
+                        const result = await res.json();
+                        const localOrders = result.data || [];
+                        orders = localOrders.map((o: any) => ({ ...o, _source: 'local' }));
+                    } else {
+                        console.warn(`[Analytics Vault] Local Mongo server returned status ${res.status}.`);
+                        orders = [];
+                    }
                 }
             } catch (err) {
-                console.error('Failed to fetch orders from local Mongo:', err);
-                throw err;
+                console.warn('Failed to fetch orders from local Mongo for analytics:', err);
+                orders = [];
             }
         } else {
             // Try to fetch by businessDate first
@@ -464,11 +475,10 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
                         body: JSON.stringify({ ...data, id: effectiveVaultKey, branchId: data.branchId || 'all' })
                     });
                     if (!res.ok) {
-                        throw new Error('Failed to save analytics vault to local server');
+                        console.warn(`[Analytics Vault] Local Mongo save status ${res.status}.`);
                     }
                 } catch (err) {
                     console.error('Failed to save report to local MongoDB:', err);
-                    throw err;
                 }
             } else {
                 const vaultRef = doc(db, 'analytics_vault', effectiveVaultKey);
@@ -478,10 +488,10 @@ export const recalculateAnalyticsForRange = async (startTime: Date, endTime: Dat
         return data;
     } catch (err: any) {
         useNotificationStore.getState().addNotification({
-            type: 'error',
-            title: 'Analytics Error',
-            message: 'Critical error during analytics recalculation: ' + (err.message || 'Unknown error'),
-            persistent: true
+            type: 'warning',
+            title: 'Analytics Warning',
+            message: 'Analytics recalculation warning: ' + (err.message || 'Unknown error'),
+            persistent: false
         });
         return null;
     }

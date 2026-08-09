@@ -621,30 +621,46 @@ export default function Settings() {
                         }
                     }
                 } else if (isMongoLocalEnabled) {
-                    // Fetch settings from local MongoDB API
-                    const res = await fetch(`${localServerUrl}/api/restaurant_settings`);
-                    if (res.ok) {
-                        const json = await res.json();
-                        const allSettings = json.data || [];
-                        fetchedData = businessId
-                            ? allSettings.find((s: any) => s.id === businessId) || allSettings.find((s: any) => s.businessId === businessId) || allSettings[0]
-                            : allSettings[0];
+                    // Fetch settings from local MongoDB API or Tauri native mongoService
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    let allSettings: any[] = [];
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        allSettings = await mongoService.find('restaurantsettings').catch(() => []);
+                    } else {
+                        const res = await fetch(`${localServerUrl}/api/restaurant_settings`);
+                        if (res.ok) {
+                            const json = await res.json();
+                            allSettings = json.data || [];
+                        }
                     }
+                    fetchedData = businessId
+                        ? allSettings.find((s: any) => s.id === businessId) || allSettings.find((s: any) => s.businessId === businessId) || allSettings[0]
+                        : allSettings[0];
 
                     if (fetchedData && activeBranchId && activeBranchId !== 'all') {
-                        // Merge branch overrides from local MongoDB API
+                        // Merge branch overrides from local MongoDB API or Tauri native mongoService
                         try {
-                            const resBranch = await fetch(`${localServerUrl}/api/branches/${activeBranchId}`);
-                            if (resBranch.ok) {
-                                const jsonBranch = await resBranch.json();
-                                const branchData = jsonBranch.data || jsonBranch;
+                            let branchData: any = null;
+                            if (isTauri) {
+                                const { mongoService } = await import('../services/mongoService');
+                                const bList = await mongoService.find('branches').catch(() => []);
+                                branchData = bList.find((b: any) => b.id === activeBranchId);
+                            } else {
+                                const resBranch = await fetch(`${localServerUrl}/api/branches/${activeBranchId}`);
+                                if (resBranch.ok) {
+                                    const jsonBranch = await resBranch.json();
+                                    branchData = jsonBranch.data || jsonBranch;
+                                }
+                            }
+                            if (branchData) {
                                 fetchedData = {
                                     ...fetchedData,
                                     businessDate: branchData.businessDate || fetchedData.businessDate
                                 };
                             }
                         } catch (e) {
-                            console.error("Failed to fetch branch data from local mongo API:", e);
+                            console.error("Failed to fetch branch data from local mongo:", e);
                         }
                     }
                 } else if (businessId) {
@@ -723,18 +739,25 @@ export default function Settings() {
                     }
                     return;
                 } else if (isMongoLocalEnabled) {
-                    const res = await fetch(`${localServerUrl}/api/security_configs`);
-                    if (res.ok) {
-                        const json = await res.json();
-                        const allSec = json.data || [];
-                        const sec = businessId
-                            ? allSec.find((s: any) => s.businessId === businessId) || allSec[0]
-                            : allSec[0];
-                        if (sec) {
-                            setMaintenancePin('');
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    let allSec: any[] = [];
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        allSec = await mongoService.find('securityconfigs').catch(() => []);
+                    } else {
+                        const res = await fetch(`${localServerUrl}/api/security_configs`);
+                        if (res.ok) {
+                            const json = await res.json();
+                            allSec = json.data || [];
                         }
-                        return;
                     }
+                    const sec = businessId
+                        ? allSec.find((s: any) => s.businessId === businessId) || allSec[0]
+                        : allSec[0];
+                    if (sec) {
+                        setMaintenancePin('');
+                    }
+                    return;
                 }
 
                 if (!businessId) return;
@@ -776,16 +799,23 @@ export default function Settings() {
                         brandingData = clientConfig.branding;
                     }
                 } else if (isMongoLocalEnabled) {
-                    const res = await fetch(`${localServerUrl}/api/client_configs`);
-                    if (res.ok) {
-                        const json = await res.json();
-                        const configs = json.data || [];
-                        const clientConfig = businessId
-                            ? configs.find((c: any) => c.businessId === businessId) || configs[0]
-                            : configs[0];
-                        if (clientConfig && clientConfig.branding) {
-                            brandingData = clientConfig.branding;
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    let configs: any[] = [];
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        configs = await mongoService.find('clientconfigs').catch(() => []);
+                    } else {
+                        const res = await fetch(`${localServerUrl}/api/client_configs`);
+                        if (res.ok) {
+                            const json = await res.json();
+                            configs = json.data || [];
                         }
+                    }
+                    const clientConfig = businessId
+                        ? configs.find((c: any) => c.businessId === businessId) || configs[0]
+                        : configs[0];
+                    if (clientConfig && clientConfig.branding) {
+                        brandingData = clientConfig.branding;
                     }
                 } else if (businessId) {
                     const q = query(
@@ -829,10 +859,16 @@ export default function Settings() {
                         ...JSON.parse(r.data)
                     })) as Branch[];
                 } else if (isMongoLocalEnabled) {
-                    const res = await fetch(`${localServerUrl}/api/branches`);
-                    if (res.ok) {
-                        const json = await res.json();
-                        branchesData = json.data || [];
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        branchesData = await mongoService.find('branches').catch(() => []);
+                    } else {
+                        const res = await fetch(`${localServerUrl}/api/branches`);
+                        if (res.ok) {
+                            const json = await res.json();
+                            branchesData = json.data || [];
+                        }
                     }
                 } else {
                     const querySnapshot = await getDocs(collection(db, 'branches'));
@@ -1195,19 +1231,26 @@ export default function Settings() {
                 try {
                     const docId = businessId || 'default';
                     const now = new Date().toISOString();
+                    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
 
                     // 1. Restaurant Settings → local
                     const settingsPayload = {
                         ...settings,
                         maintenancePin: maintenancePin,
                         businessId,
-                        updatedAt: now
+                        updatedAt: now,
+                        id: docId
                     };
-                    await fetch(`${localServerUrl}/api/restaurant_settings/${docId}`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ ...settingsPayload, id: docId }),
-                    });
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        await mongoService.updateOne('restaurantsettings', { id: docId }, settingsPayload, true);
+                    } else {
+                        await fetch(`${localServerUrl}/api/restaurant_settings/${docId}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(settingsPayload),
+                        });
+                    }
 
                     // 2. Branch overrides → local
                     if (activeBranchId && activeBranchId !== 'all' && selectedBranch) {
@@ -1240,47 +1283,66 @@ export default function Settings() {
                             businessDateMode: selectedBranch.businessDateMode,
                             businessDateResetTime: selectedBranch.businessDateResetTime,
                             features: selectedBranch.features,
-                            updatedAt: now
+                            updatedAt: now,
+                            id: activeBranchId
                         };
                         const branchUpdate = Object.fromEntries(
                             Object.entries(branchUpdateRaw).filter(([_, v]) => v !== undefined)
                         );
-                        await fetch(`${localServerUrl}/api/branches/${activeBranchId}`, {
-                            method: 'PUT',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ ...branchUpdate, id: activeBranchId }),
-                        });
+                        if (isTauri) {
+                            const { mongoService } = await import('../services/mongoService');
+                            await mongoService.updateOne('branches', { id: activeBranchId }, branchUpdate, true);
+                        } else {
+                            await fetch(`${localServerUrl}/api/branches/${activeBranchId}`, {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(branchUpdate),
+                            });
+                        }
                         setBranches(prev => prev.map(b => b.id === activeBranchId ? { ...b, ...branchUpdate } as Branch : b));
                     }
 
                     // 3. Security PIN → local
                     if (maintenancePin && role === 'superadmin' && businessId) {
                         const hashedPin = await hashSecurityPin(maintenancePin);
-                        await fetch(`${localServerUrl}/api/security_configs/${docId}`, {
-                            method: 'PUT',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ id: docId, businessId, pin: hashedPin, isHashed: true, updatedAt: now }),
-                        });
+                        const secData = { id: docId, businessId, pin: hashedPin, isHashed: true, updatedAt: now };
+                        if (isTauri) {
+                            const { mongoService } = await import('../services/mongoService');
+                            await mongoService.updateOne('securityconfigs', { id: docId }, secData, true);
+                        } else {
+                            await fetch(`${localServerUrl}/api/security_configs/${docId}`, {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(secData),
+                            });
+                        }
                     }
 
                     // 4. Client Config (branding + features) → local
-                    await fetch(`${localServerUrl}/api/client_configs/${docId}`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            id: docId,
-                            businessId,
-                            branding: { ...globalBranding, ...branding, restaurantName: settings.restaurantName },
-                            features: { ...globalFeatures, ...features },
-                            updatedAt: now,
-                        }),
-                    });
+                    const clientConfigData = {
+                        id: docId,
+                        businessId,
+                        branding: { ...globalBranding, ...branding, restaurantName: settings.restaurantName },
+                        features: { ...globalFeatures, ...features },
+                        updatedAt: now,
+                    };
+                    if (isTauri) {
+                        const { mongoService } = await import('../services/mongoService');
+                        await mongoService.updateOne('clientconfigs', { id: docId }, clientConfigData, true);
+                    } else {
+                        await fetch(`${localServerUrl}/api/client_configs/${docId}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(clientConfigData),
+                        });
+                    }
 
                     useNotificationStore.getState().addNotification({
                         type: 'success',
                         title: 'Settings Saved',
-                        message: 'All settings saved to local server. Will sync to cloud automatically.'
+                        message: 'All settings saved to local server.'
                     });
+                    setSaving(false);
                     return; // ⚡ Done — skip Firebase
                 } catch (localErr) {
                     console.warn('⚠️ Local save failed, falling back to Firebase', localErr);

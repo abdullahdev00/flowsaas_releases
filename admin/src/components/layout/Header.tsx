@@ -70,7 +70,7 @@ interface HeaderProps {
 }
 
 export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
-    const { searchQuery, setSearchQuery } = useSearch();
+    const { searchQuery, setSearchQuery, setSearchDate } = useSearch();
     const { name: authName, role: authRole, user, permissions: authPermissions, walletBalance, shiftStart: authShiftStart, shiftEnd: authShiftEnd, activeBranchId, setActiveBranchId, branchAccess, businessId, isFirebaseLegacy } = useAuth();
     const { branches, sync: syncMenu } = useMenuStore();
     const {
@@ -591,7 +591,8 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
     // Clear search query on page change
     useEffect(() => {
         setSearchQuery('');
-    }, [location.pathname, setSearchQuery]);
+        setSearchDate('');
+    }, [location.pathname, setSearchQuery, setSearchDate]);
 
     // Plan Expiry Reminders (2 days, 1 day, then hourly for last 12h)
     useEffect(() => {
@@ -740,14 +741,15 @@ export default function Header({ onMenuClick, onOpenShortcuts }: HeaderProps) {
                     <input
                         ref={searchInputRef}
                         id="product-search-input"
-                        className={`w-full bg-surface-light border border-border-subtle rounded-xl md:rounded-2xl py-2 md:py-2.5 pl-10 md:pl-12 text-[10px] md:text-sm text-text-main placeholder-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all group-hover:bg-surface-lighter ${searchQuery ? 'pr-32 md:pr-36' : 'pr-24 md:pr-28'}`}
+                        className="w-full bg-surface-light border border-border-subtle rounded-xl md:rounded-2xl py-2 md:py-2.5 pl-10 md:pl-12 pr-20 md:pr-24 text-[10px] md:text-sm text-text-main placeholder-text-muted/50 focus:ring-1 focus:ring-primary focus:border-primary/50 outline-none transition-all group-hover:bg-surface-lighter"
                         placeholder={`${getPlaceholder()} (Alt + K)`}
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         onKeyDown={handleSearchKeyDown}
                     />
-                    <div className="absolute right-2 md:right-3 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                    <div className="absolute right-2 md:right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+
                         {searchQuery && (
                             <button
                                 onClick={() => setSearchQuery('')}

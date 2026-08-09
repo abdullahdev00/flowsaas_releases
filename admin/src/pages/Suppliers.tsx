@@ -106,6 +106,33 @@ export default function Suppliers() {
     };
 
     const fetchLocalSuppliers = async () => {
+        const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+        if (isTauri && isMongoLocalEnabled) {
+            try {
+                const { mongoService } = await import('../services/mongoService');
+                const allData = await mongoService.find('suppliers', {}).catch(() => []);
+                const businessFiltered = allData.filter((s: any) => {
+                    if (isFirebaseLegacy) return true;
+                    if (!businessId) return true;
+                    return !s.businessId || s.businessId === businessId;
+                });
+
+                const filtered = activeBranchId && activeBranchId !== 'all'
+                    ? businessFiltered.filter((s: any) =>
+                        s.branchId === activeBranchId || 
+                        s.branchId === 'all' ||
+                        (s.branchIds && Array.isArray(s.branchIds) && (s.branchIds.includes(activeBranchId) || s.branchIds.includes('all')))
+                    )
+                    : businessFiltered;
+
+                setSuppliers(filtered);
+                setLoading(false);
+                return;
+            } catch (err) {
+                console.error("Native Tauri Mongo suppliers fetch error:", err);
+            }
+        }
+
         if (!isMongoLocalEnabled) return;
         try {
             const res = await axios.get(`${localServerUrl}/api/suppliers?branchId=${activeBranchId}${!isFirebaseLegacy && businessId ? `&businessId=${businessId}` : ''}`);
@@ -278,9 +305,18 @@ export default function Suppliers() {
             setConfirmDelete({ isOpen: false, id: '' });
 
             try {
-                // Delete supplier and its transactions (Backend handles related deletions)
-                const res = await axios.delete(`${localServerUrl}/api/suppliers/${confirmDelete.id}`);
-                if (res.status !== 200) throw new Error("Local delete failed");
+                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                if (isTauri) {
+                    const { mongoService } = await import('../services/mongoService');
+                    await mongoService.deleteOne('suppliers', { id: confirmDelete.id });
+                    const txs = await mongoService.find('suppliertransactions', { supplierId: confirmDelete.id }).catch(() => []);
+                    for (const tx of txs) {
+                        await mongoService.deleteOne('suppliertransactions', { id: tx.id || tx._id }).catch(() => {});
+                    }
+                } else {
+                    const res = await axios.delete(`${localServerUrl}/api/suppliers/${confirmDelete.id}`);
+                    if (res.status !== 200) throw new Error("Local delete failed");
+                }
             } catch (err) {
                 console.error("Local delete error:", err);
                 setSuppliers(previousSuppliers); // Rollback

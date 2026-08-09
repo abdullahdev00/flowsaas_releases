@@ -201,6 +201,8 @@ export default function Menu() {
         let isExpired = false;
         let isNearExpiry = false;
 
+        if (!item) return { isLowStock, isExpired, isNearExpiry };
+
         const checkConfig = (config: any) => {
             if (!config || (config.mode !== 'stock' && config.mode !== 'ready')) return;
             
@@ -260,8 +262,9 @@ export default function Menu() {
     }, [menuItems]);
 
     const filteredItems = useMemo(() => {
-        return menuItems.filter(item => {
-            const selectedCatObj = categories.find(c => c.id === selectedCategory);
+        return (menuItems || []).filter(item => {
+            if (!item) return false;
+            const selectedCatObj = (categories || []).find(c => c && c.id === selectedCategory);
             const matchesCategory = selectedCategory === 'all' || 
                 item.category === selectedCategory || 
                 (selectedCatObj && (

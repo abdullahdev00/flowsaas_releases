@@ -369,6 +369,7 @@ export default function Checkout() {
             const orderPayload = {
                 uid: profile.uid,
                 orderNumber,
+                invoiceNumber: `${new Date().toISOString().split('T')[0].replace(/-/g, '')}${String(orderNumber || '000').split('-').pop()?.padStart(3, '0') || '000'}`,
                 items: orderItems,
                 categories: uniqueCategories,
                 subtotal: subtotal || 0,

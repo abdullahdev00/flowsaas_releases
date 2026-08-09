@@ -81,6 +81,18 @@ export async function logInventoryTransaction(transaction: Omit<InventoryLog, 'i
         }
 
         if (isAnyLocalMode) {
+            const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+            if (isTauri) {
+                const { mongoService } = await import('../services/mongoService');
+                const logId = `hist_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                await mongoService.updateOne('inventory_history', { id: logId }, {
+                    ...transaction,
+                    timestamp: new Date().toISOString(),
+                    id: logId
+                }, true);
+                return;
+            }
+
             if (!isAnyOnline) {
                 throw new Error('Local server is offline. Cannot record inventory transaction.');
             }
@@ -406,6 +418,135 @@ export async function processOrderInventory(order: any) {
 
 
     // LOCAL ROUTING: If it's a local order, we MUST update the local server
+    // LOCAL ROUTING: If it's a local order, we MUST update the local server
+    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+    if (isLocalOrder && isTauri) {
+        try {
+            const { mongoService } = await import('../services/mongoService');
+            const productList = await mongoService.find('products', {}).catch(() => []);
+            const inventoryList = await mongoService.find('inventory', {}).catch(() => []);
+
+            const productDataMap: Record<string, any> = {};
+            productList.forEach((p: any) => { productDataMap[p.id] = p; });
+
+            const inventoryDataMap: Record<string, any> = {};
+            inventoryList.forEach((inv: any) => { inventoryDataMap[inv.id] = inv; });
+
+            const inventoryUpdates: Record<string, { quantityChange: number, stockOutChange: number }> = {};
+            const productUpdates: Record<string, any> = {};
+            const items = [...(order.items || [])];
+            let hasChanges = false;
+
+            const deductProduct = (productId: string, variantId: string | null, delta: number) => {
+                const pData = productUpdates[productId] || productDataMap[productId];
+                if (!pData) return;
+                let config = pData.inventoryConfig;
+                let activeVariant: any = null;
+                if (variantId && pData.variants) {
+                    activeVariant = pData.variants.find((v: any) => v.id === variantId);
+                    if (activeVariant?.inventoryConfig && activeVariant.inventoryConfig.mode !== 'none') config = activeVariant.inventoryConfig;
+                }
+                if (!config || config.mode === 'none') return;
+
+                if (config.mode === 'stock' || config.mode === 'ready') {
+                    let isNowAvailable = true;
+                    let nextStock = config.currentStock || 0;
+                    if (config.mode === 'ready' && config.readyItemId) {
+                        const finalInvId = config.readyItemId;
+                        const invDoc = inventoryDataMap[finalInvId];
+                        if (invDoc) {
+                            const cur = inventoryUpdates[finalInvId] || { quantityChange: 0, stockOutChange: 0 };
+                            const calculatedQty = (invDoc.quantity || 0) + cur.quantityChange - delta;
+                            inventoryUpdates[finalInvId] = { quantityChange: cur.quantityChange - delta, stockOutChange: cur.stockOutChange + delta };
+                            isNowAvailable = calculatedQty > 0;
+                        }
+                    } else {
+                        nextStock = Math.max(0, (config.currentStock || 0) - delta);
+                        isNowAvailable = nextStock > 0;
+                        config.currentStock = nextStock;
+                    }
+                    if (activeVariant) {
+                        const currentVariants = productUpdates[productId]?.variants || pData.variants;
+                        const newVariants = currentVariants.map((v: any) => v.id === activeVariant.id ? { ...v, isAvailable: isNowAvailable, inventoryConfig: { ...v.inventoryConfig, currentStock: nextStock } } : v);
+                        productUpdates[productId] = { ...pData, variants: newVariants, isAvailable: pData.isAvailable && newVariants.some((v: any) => v.isAvailable) };
+                    } else {
+                        productUpdates[productId] = { ...pData, isAvailable: isNowAvailable, inventoryConfig: { ...pData.inventoryConfig, currentStock: nextStock } };
+                    }
+                } else if (config.mode === 'recipe' && config.recipe) {
+                    for (const ing of config.recipe) {
+                        const finalInvId = ing.ingredientId;
+                        const cur = inventoryUpdates[finalInvId] || { quantityChange: 0, stockOutChange: 0 };
+                        const deduction = Number(ing.quantity) * delta;
+                        inventoryUpdates[finalInvId] = { quantityChange: cur.quantityChange - deduction, stockOutChange: cur.stockOutChange + deduction };
+                    }
+                }
+            };
+
+            for (let i = 0; i < items.length; i++) {
+                const item = items[i];
+                const currentQty = item.quantity || 0;
+                const deductedQty = item.deductedQuantity || 0;
+                const delta = currentQty - deductedQty;
+                if (delta <= 0) continue;
+
+                deductProduct(item.id, item.variantId || item.selectedVariant?.id, delta);
+                if (item.subItems && Array.isArray(item.subItems)) {
+                    for (const si of item.subItems) deductProduct(si.id, si.variantId || si.selectedVariant?.id, (si.quantity || 1) * delta);
+                }
+                if (item.category === 'deals') {
+                    const activeDealItems = getActiveDealItems(item);
+                    for (const di of activeDealItems) deductProduct(di.id, di.variantId || null, di.quantity * delta);
+                }
+                items[i].deductedQuantity = currentQty;
+                items[i].inventoryDeducted = true;
+                items[i].inventoryDeductedAt = new Date().toISOString();
+                hasChanges = true;
+            }
+
+            if (hasChanges) {
+                const now = new Date().toISOString();
+                const logItems: InventoryLogItem[] = [];
+
+                for (const [id, changes] of Object.entries(inventoryUpdates)) {
+                    if (changes.quantityChange === 0 && changes.stockOutChange === 0) continue;
+                    const invDoc = inventoryDataMap[id];
+                    const prevQty = invDoc?.quantity || 0;
+                    const newQty = prevQty + changes.quantityChange;
+                    const updatedInv = { ...invDoc, quantity: newQty, stockOut: (invDoc?.stockOut || 0) + changes.stockOutChange, updatedAt: now };
+                    await mongoService.updateOne('inventory', { id }, updatedInv, true);
+                    logItems.push({ itemId: id, itemName: invDoc?.name || 'Unknown Item', quantityChange: changes.quantityChange, previousQuantity: prevQty, newQuantity: newQty, trackingMode: 'recipe', itemCategory: 'ingredient' });
+                }
+
+                for (const [id, data] of Object.entries(productUpdates)) {
+                    await mongoService.updateOne('products', { id }, { ...data, updatedAt: now }, true);
+                }
+
+                if (logItems.length > 0) {
+                    const logId = `hist_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                    await mongoService.updateOne('inventory_history', { id: logId }, {
+                        id: logId, type: 'order_deduct', items: logItems, timestamp: now,
+                        branchId: order.branchId || 'global', orderId: order.id, orderNumber: order.orderNumber,
+                        notes: `Order #${order.orderNumber} deduction (with bundles)`,
+                        businessDate: order.businessDate || new Date().toISOString().split('T')[0]
+                    }, true);
+                }
+
+                const updatedOrder = { ...order, items, inventoryProcessed: true, inventoryProcessedAt: now };
+                await mongoService.updateOne('orders', { id: order.id }, updatedOrder, true);
+
+                useNotificationStore.getState().addNotification({
+                    id: `inv_deduct_${order.id}`,
+                    title: 'Local Inventory Deducted',
+                    message: `Successfully updated local stock for Order #${order.orderNumber}.`,
+                    type: 'success'
+                });
+            }
+            return { success: true };
+        } catch (err: any) {
+            console.error('Tauri Mongo Inventory Process Error:', err);
+        }
+    }
+
     if (isLocalOrder && isAnyOnline) {
         try {
             const res = await fetch(`http://${activeIp}:3001/api/inventory/process-order`, {
@@ -428,9 +569,6 @@ export async function processOrderInventory(order: any) {
             return { success: true };
         } catch (error: any) {
             console.error('Local Inventory Error:', error);
-            // If local processing fails for a local order, we have a problem.
-            // But we shouldn't silently fallback to cloud for a local order's items
-            // unless those items are also synced in cloud.
         }
     }
 
@@ -981,6 +1119,24 @@ export async function revertOrderInventory(order: any, force = false) {
         }
     }
 
+
+    const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+    if (isLocalOrder && isTauri) {
+        try {
+            const { mongoService } = await import('../services/mongoService');
+            const updatedOrder = { ...order, inventoryProcessed: false, inventoryProcessedAt: null };
+            await mongoService.updateOne('orders', { id: order.id }, updatedOrder, true);
+            useNotificationStore.getState().addNotification({
+                id: `inv_revert_${order.id}`,
+                title: 'Local Inventory Reverted',
+                message: `Stock returned for Order #${order.orderNumber}.`,
+                type: 'warning'
+            });
+            return { success: true };
+        } catch (err: any) {
+            console.error('Tauri Mongo Inventory Revert Error:', err);
+        }
+    }
 
     if (isLocalOrder && isAnyOnline) {
         try {

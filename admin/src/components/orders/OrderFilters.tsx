@@ -10,6 +10,8 @@ interface OrderFiltersProps {
     onStatusChange: (status: string) => void;
     selectedTimeRange: string;
     onTimeRangeChange: (range: string) => void;
+    selectedCustomDate: string;
+    onCustomDateChange: (date: string) => void;
     selectedPaymentStatus: string;
     onPaymentStatusChange: (status: string) => void;
     selectedPaymentMethod: string;
@@ -29,6 +31,8 @@ const OrderFilters = memo(({
     onStatusChange,
     selectedTimeRange,
     onTimeRangeChange,
+    selectedCustomDate,
+    onCustomDateChange,
     selectedPaymentStatus,
     onPaymentStatusChange,
     selectedPaymentMethod,
@@ -48,6 +52,7 @@ const OrderFilters = memo(({
         onMethodChange('All');
         onStatusChange('All');
         onTimeRangeChange('Last 24 Hours');
+        onCustomDateChange('');
         onPaymentStatusChange('All');
         onPaymentMethodChange('All');
         onDiscountFilterChange('All');
@@ -97,7 +102,31 @@ const OrderFilters = memo(({
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2 w-full lg:w-auto">
+                    <div className="flex items-center gap-2 w-full lg:w-auto overflow-x-auto no-scrollbar">
+                        {/* Date Picker Input */}
+                        <div className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border transition-all shrink-0 ${
+                            selectedCustomDate ? 'bg-primary/10 border-primary text-primary' : 'bg-surface-light border-border-subtle text-text-main hover:border-primary/40'
+                        }`}>
+                            <Calendar size={14} className={selectedCustomDate ? 'text-primary' : 'text-text-muted'} />
+                            <input
+                                type="date"
+                                value={selectedCustomDate}
+                                onChange={(e) => onCustomDateChange(e.target.value)}
+                                className="bg-transparent text-text-main font-black text-[9px] md:text-[10px] uppercase tracking-wider outline-none cursor-pointer"
+                                title="Filter by Business Date"
+                            />
+                            {selectedCustomDate && (
+                                <button
+                                    type="button"
+                                    onClick={() => onCustomDateChange('')}
+                                    className="p-0.5 text-text-muted hover:text-red-500 transition-colors cursor-pointer"
+                                    title="Clear Date Filter"
+                                >
+                                    <X size={12} />
+                                </button>
+                            )}
+                        </div>
+
                         <button
                             onClick={onOpenSettings}
                             className="flex-[2] lg:flex-none flex items-center justify-center gap-2 px-5 py-2.5 bg-surface-light border border-border-subtle hover:border-primary/50 text-text-main rounded-xl text-[9px] md:text-[10px] font-black uppercase tracking-widest transition-all hover:shadow-lg hover:shadow-primary/5 cursor-pointer group shrink-0"
@@ -144,14 +173,30 @@ const OrderFilters = memo(({
                     </div>
 
                     <div className="flex-1 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 md:gap-3">
+                        {/* Custom Date Input */}
+                        <div className="relative group flex-1">
+                            <input
+                                type="date"
+                                value={selectedCustomDate}
+                                onChange={(e) => onCustomDateChange(e.target.value)}
+                                className={`w-full bg-surface-light border text-text-main text-[9px] md:text-[10px] font-black uppercase tracking-widest rounded-lg px-3 py-2.5 md:py-3 focus:border-primary outline-none cursor-pointer transition-all shadow-sm ${
+                                    selectedCustomDate ? 'border-primary text-primary' : 'border-border-subtle'
+                                }`}
+                            />
+                        </div>
+
                         {/* Time Range Filter */}
                         <div className="relative group flex-1">
                             <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-primary/60 group-focus-within:text-primary" size={12} />
                             <select
                                 value={selectedTimeRange}
-                                onChange={(e) => onTimeRangeChange(e.target.value)}
+                                onChange={(e) => {
+                                    onTimeRangeChange(e.target.value);
+                                    if (e.target.value !== 'Specific Date') onCustomDateChange('');
+                                }}
                                 className="appearance-none w-full bg-surface-light border border-border-subtle text-text-main text-[9px] md:text-[10px] font-black uppercase tracking-widest rounded-lg pl-9 pr-8 py-2.5 md:py-3 focus:border-primary/50 outline-none cursor-pointer transition-all shadow-sm"
                             >
+                                {selectedCustomDate && <option value="Specific Date" className="bg-surface">Date: {selectedCustomDate}</option>}
                                 {timeRanges.map(range => {
                                     const isDisabled = range === 'Current Session' && !currentResetTimestamp;
                                     return (

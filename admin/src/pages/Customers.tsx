@@ -9,10 +9,12 @@ import { useLocalServerStore } from '../store/useLocalServerStore';
 import CustomerDetailsModal from '../components/customers/CustomerDetailsModal';
 import CustomerEditModal from '../components/customers/CustomerEditModal';
 import CustomerAddModal from '../components/customers/CustomerAddModal';
-import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText, Server, Upload } from 'lucide-react';
+import { Users, Crown, UserPlus, Wallet, UserX, Star, Eye, AtSign, Phone, Edit2, Trash2, Loader2, BookOpen, DollarSign, ChevronUp, ChevronDown, FileDown, FileText, Server, Upload} from 'lucide-react';
 import LedgerSettlementModal from '../components/customers/LedgerSettlementModal';
 import DataImportModal from '../components/common/DataImportModal';
 import { generateCustomerListPDF } from '../services/pdf/customerListReport';
+import { isTauriEnvironment } from '../utils/tauriUtils';
+import { useNotificationStore } from '../store/useNotificationStore';
 
 const CUSTOMERS_CACHE_KEY = 'admin_customers_cache';
 const ORDERS_CACHE_KEY = 'admin_orders_cache';
@@ -42,6 +44,7 @@ export default function Customers() {
     const [searchCache, setSearchCache] = useState<Record<string, any[]>>({});
     const [isAddingCustomer, setIsAddingCustomer] = useState(false);
     const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+    const [isMoreDropdownOpen, setIsMoreDropdownOpen] = useState(false);
 
     const [pageSize, setPageSize] = useState(() => {
         return Number(localStorage.getItem('admin_customers_page_size')) || 20;
@@ -124,6 +127,22 @@ export default function Customers() {
     const fetchInitialUsers = async (size = pageSize) => {
         setLoading(true);
         try {
+            // --- TAURI DESKTOP MODE ---
+            if (isTauriEnvironment()) {
+                const { mongoService } = await import('../services/mongoService');
+                const data = await mongoService.find('customers', {}, size);
+                const normalized = data.map((c: any) => ({
+                    ...c,
+                    createdAt: c.createdAt ? { seconds: Math.floor(new Date(c.createdAt).getTime() / 1000) } : null
+                }));
+                setUsers(normalized);
+                setHasMore(data.length === size);
+                setLastDoc(null);
+                localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(normalized));
+                setLoading(false);
+                return;
+            }
+
             // --- SQLITE MODE ---
             if (isSqliteLocalEnabled) {
                 await fetchSqliteUsers(size);
@@ -176,7 +195,81 @@ export default function Customers() {
 
     useEffect(() => {
         let unsubscribeOrders = () => {};
-        if (!isSqliteLocalEnabled) {
+        const { isMongoLocalEnabled, isSqliteLocalEnabled, isLocalFirst, mongoIp, localServerIp } = useLocalServerStore.getState();
+        const isLocal = isLocalFirst || isMongoLocalEnabled || isSqliteLocalEnabled;
+
+        if (isLocal) {
+            const fetchLocalOrders = async () => {
+                try {
+                    if (isTauriEnvironment()) {
+                        const { mongoService } = await import('../services/mongoService');
+                        const orderData = await mongoService.find('orders', {}, 500);
+                        setOrders(orderData);
+                        localStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(orderData));
+                        return;
+                    }
+                    if (isSqliteLocalEnabled) {
+                        fetchSqliteOrders();
+                    } else {
+                        const targetIp = isMongoLocalEnabled ? (mongoIp || localServerIp || '127.0.0.1') : (localServerIp || '127.0.0.1');
+                        const res = await fetch(`http://${targetIp}:3001/api/orders?limit=500`);
+                        if (res.ok) {
+                            const result = await res.json();
+                            const orderData = result.data || [];
+                            setOrders(orderData);
+                            localStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(orderData));
+                        }
+                    }
+                } catch (err) {
+                    console.error("Local orders fetch error:", err);
+                }
+            };
+
+            const fetchLocalUsers = async () => {
+                try {
+                    if (isTauriEnvironment()) {
+                        const { mongoService } = await import('../services/mongoService');
+                        const data = await mongoService.find('customers', {}, pageSize);
+                        const normalized = (data || []).map((c: any) => ({
+                            ...c,
+                            createdAt: c.createdAt ? { seconds: Math.floor(new Date(c.createdAt).getTime() / 1000) } : null
+                        }));
+                        setUsers(normalized);
+                        localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(normalized));
+                        setLoading(false);
+                        return;
+                    }
+                    if (isSqliteLocalEnabled) {
+                        fetchSqliteUsers();
+                    } else {
+                        const targetIp = isMongoLocalEnabled ? (mongoIp || localServerIp || '127.0.0.1') : (localServerIp || '127.0.0.1');
+                        const res = await fetch(`http://${targetIp}:3001/api/customers?limit=${pageSize}`);
+                        if (res.ok) {
+                            const { data } = await res.json();
+                            const normalized = (data || []).map((c: any) => ({
+                                ...c,
+                                createdAt: c.createdAt ? { seconds: Math.floor(new Date(c.createdAt).getTime() / 1000) } : null
+                            }));
+                            setUsers(normalized);
+                            localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(normalized));
+                            setLoading(false);
+                        }
+                    }
+                } catch (err) {
+                    console.error("Local users fetch error:", err);
+                    setLoading(false);
+                }
+            };
+
+            fetchLocalOrders();
+            fetchLocalUsers();
+            const interval = setInterval(() => {
+                fetchLocalOrders();
+                fetchLocalUsers();
+            }, 5000);
+
+            return () => clearInterval(interval);
+        } else {
             const qConstraints: any[] = [
                 orderBy('createdAt', 'desc'),
                 limit(500)
@@ -194,27 +287,14 @@ export default function Customers() {
                 setOrders(orderData);
                 localStorage.setItem(ORDERS_CACHE_KEY, JSON.stringify(orderData));
             });
-        }
 
-        // --- SQLITE MODE ---
-        if (isSqliteLocalEnabled) {
-            fetchSqliteUsers();
-            fetchSqliteOrders();
-            const interval = setInterval(() => {
-                fetchSqliteUsers();
-                fetchSqliteOrders();
-            }, 5000);
+            fetchInitialUsers();
+
             return () => {
-                clearInterval(interval);
+                unsubscribeOrders();
             };
         }
-
-        fetchInitialUsers();
-
-        return () => {
-            unsubscribeOrders();
-        };
-    }, [activeBranchId, isSqliteLocalEnabled, pageSize]);
+    }, [activeBranchId, isSqliteLocalEnabled, isMongoLocalEnabled, pageSize]);
 
     useEffect(() => {
         const queryStr = searchQuery.trim();
@@ -232,6 +312,27 @@ export default function Customers() {
 
             setIsSearching(true);
             try {
+                // --- TAURI DESKTOP MODE SEARCH ---
+                if (isTauriEnvironment()) {
+                    const { mongoService } = await import('../services/mongoService');
+                    const results = await mongoService.find('customers', {
+                        $or: [
+                            { displayName: { $regex: queryStr, $options: 'i' } },
+                            { phoneNumber: { $regex: queryStr, $options: 'i' } },
+                            { whatsappNumber: { $regex: queryStr, $options: 'i' } },
+                            { email: { $regex: queryStr, $options: 'i' } },
+                            { searchKeywords: queryStr.toLowerCase() }
+                        ]
+                    }, 50);
+                    const normalized = results.map((c: any) => ({
+                        ...c,
+                        createdAt: c.createdAt ? { seconds: Math.floor(new Date(c.createdAt).getTime() / 1000) } : null
+                    }));
+                    setUsers(normalized);
+                    setSearchCache(prev => ({ ...prev, [queryStr]: normalized }));
+                    return;
+                }
+
                 // --- SQLITE MODE SEARCH ---
                 if (isSqliteLocalEnabled) {
                     const { sqliteService } = await import('../services/sqliteService');
@@ -334,6 +435,20 @@ export default function Customers() {
     }, [searchQuery, isMongoLocalEnabled, mongoIp, isSqliteLocalEnabled]);
 
     const loadMore = async () => {
+        // --- TAURI DESKTOP MODE ---
+        if (isTauriEnvironment()) {
+            const { mongoService } = await import('../services/mongoService');
+            const currentCount = users.length;
+            const data = await mongoService.find('customers', {}, currentCount + pageSize);
+            const normalized = data.map((c: any) => ({
+                ...c,
+                createdAt: c.createdAt ? { seconds: Math.floor(new Date(c.createdAt).getTime() / 1000) } : null
+            }));
+            setUsers(normalized);
+            setHasMore(data.length === currentCount + pageSize);
+            return;
+        }
+
         // --- SQLITE MODE ---
         if (isSqliteLocalEnabled) {
             const currentCount = users.length;
@@ -383,6 +498,21 @@ export default function Customers() {
         setConfirmLoadAll(false);
         setIsFetchingAll(true);
         try {
+            // --- TAURI DESKTOP MODE ---
+            if (isTauriEnvironment()) {
+                const { mongoService } = await import('../services/mongoService');
+                const data = await mongoService.find('customers', {}, 10000);
+                const normalized = data.map((c: any) => ({
+                    ...c,
+                    createdAt: c.createdAt ? { seconds: Math.floor(new Date(c.createdAt).getTime() / 1000) } : null
+                }));
+                setUsers(normalized);
+                setHasMore(false);
+                setLastDoc(null);
+                localStorage.setItem(CUSTOMERS_CACHE_KEY, JSON.stringify(normalized.slice(0, 100)));
+                return;
+            }
+
             // --- SQLITE MODE ---
             if (isSqliteLocalEnabled) {
                 const { sqliteService } = await import('../services/sqliteService');
@@ -538,44 +668,76 @@ export default function Customers() {
         return { total, vips, recentSignups, avgLTV, totalLedgerBalance };
     }, [customerData]);
 
-    const handleExportCSV = () => {
-        const headers = ['Name', 'Email', 'Phone', 'Total Orders', 'Total Spent', 'Status', 'Joined Date'];
-        const csvData = filteredCustomers.map(c => [
-            c.displayName || 'Anonymous',
-            c.email || '',
-            c.phoneNumber || c.whatsappNumber || '',
-            c.totalOrders,
-            c.totalSpent.toFixed(2),
-            c.status,
-            c.createdAt?.seconds ? new Date(c.createdAt.seconds * 1000).toLocaleDateString() : ''
-        ]);
+    const handleExportCSV = async () => {
+        try {
+            const headers = ['Name', 'Email', 'Phone', 'Total Orders', 'Total Spent', 'Status', 'Joined Date'];
+            const csvData = filteredCustomers.map(c => [
+                c.displayName || 'Anonymous',
+                c.email || '',
+                c.phoneNumber || c.whatsappNumber || '',
+                c.totalOrders,
+                c.totalSpent.toFixed(2),
+                c.status,
+                c.createdAt?.seconds ? new Date(c.createdAt.seconds * 1000).toLocaleDateString() : ''
+            ]);
 
-        const csvContent = [headers, ...csvData].map(row => row.join(',')).join('\n');
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
-        const url = URL.createObjectURL(blob);
-        link.setAttribute('href', url);
-        link.setAttribute('download', `customers_${new Date().toLocaleDateString().replace(/\//g, '-')}.csv`);
-        link.style.visibility = 'hidden';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+            const csvContent = [headers, ...csvData].map(row => row.join(',')).join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+            const fileName = `customers_${new Date().toLocaleDateString().replace(/\//g, '-')}.csv`;
+            link.setAttribute('href', url);
+            link.setAttribute('download', fileName);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            useNotificationStore.getState().addNotification({
+                title: '📊 CSV Exported Successfully!',
+                message: `Downloaded ${filteredCustomers.length} customer records to ${fileName}`,
+                type: 'success'
+            });
+        } catch (err) {
+            console.error("CSV Export error:", err);
+            useNotificationStore.getState().addNotification({
+                title: 'Export Failed',
+                message: 'Failed to generate CSV file.',
+                type: 'error'
+            });
+        }
     };
 
-    const handleExportPDF = () => {
-        const reportData = filteredCustomers.map(c => ({
-            displayName: c.displayName || 'Anonymous',
-            email: c.email || 'N/A',
-            phoneNumber: c.phoneNumber || c.whatsappNumber || 'N/A',
-            totalOrders: c.totalOrders,
-            totalSpent: c.totalSpent,
-            ledgerBalance: c.ledgerBalance || 0,
-            status: c.status,
-            joinedDate: c.createdAt?.seconds ? new Date(c.createdAt.seconds * 1000).toLocaleDateString() : 'N/A'
-        }));
+    const handleExportPDF = async () => {
+        try {
+            const reportData = filteredCustomers.map(c => ({
+                displayName: c.displayName || 'Anonymous',
+                email: c.email || 'N/A',
+                phoneNumber: c.phoneNumber || c.whatsappNumber || 'N/A',
+                totalOrders: c.totalOrders,
+                totalSpent: c.totalSpent,
+                ledgerBalance: c.ledgerBalance || 0,
+                status: c.status,
+                joinedDate: c.createdAt?.seconds ? new Date(c.createdAt.seconds * 1000).toLocaleDateString() : 'N/A'
+            }));
 
-        const doc = generateCustomerListPDF(reportData, restaurantName);
-        doc.save(`Customer_Directory_${new Date().toLocaleDateString().replace(/\//g, '-')}.pdf`);
+            const doc = generateCustomerListPDF(reportData, restaurantName);
+            const fileName = `Customer_Directory_${new Date().toLocaleDateString().replace(/\//g, '-')}.pdf`;
+            doc.save(fileName);
+
+            useNotificationStore.getState().addNotification({
+                title: '📄 PDF Exported Successfully!',
+                message: `Generated customer directory report with ${filteredCustomers.length} records.`,
+                type: 'success'
+            });
+        } catch (err) {
+            console.error("PDF Export error:", err);
+            useNotificationStore.getState().addNotification({
+                title: 'Export Failed',
+                message: 'Failed to generate PDF document.',
+                type: 'error'
+            });
+        }
     };
 
 
@@ -608,29 +770,63 @@ export default function Customers() {
                         {showStats ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                         {showStats ? "Hide" : "Stats"}
                     </button>
-                    <button
-                        onClick={handleExportPDF}
-                        className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-widest hover:bg-surface-lighter hover:border-primary/40 hover:text-primary transition-all cursor-pointer group shadow-lg"
-                    >
-                        <FileText className="w-4 h-4 text-primary" />
-                        PDF
-                    </button>
-                    <button
-                        onClick={handleExportCSV}
-                        className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-widest hover:bg-surface-lighter hover:border-green-500/40 hover:text-green-500 transition-all cursor-pointer group shadow-lg"
-                    >
-                        <FileDown className="w-4 h-4 text-green-500" />
-                        CSV
-                    </button>
-                    {features?.dataImport !== false && (
+                    {/* More Actions Dropdown */}
+                    <div className="relative flex-1 lg:flex-none">
                         <button
-                            onClick={() => setIsImportModalOpen(true)}
-                            className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-surface-light border border-primary/30 text-primary text-[10px] font-black uppercase tracking-widest hover:bg-primary/10 hover:border-primary transition-all cursor-pointer shadow-lg"
+                            onClick={() => setIsMoreDropdownOpen(!isMoreDropdownOpen)}
+                            className="w-full flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-surface-light border border-border-subtle text-text-main text-[10px] font-black uppercase tracking-widest hover:bg-surface-lighter hover:border-primary/40 transition-all cursor-pointer shadow-lg"
                         >
-                            <Upload className="w-4 h-4" />
-                            Import Data
+                            <span>More</span>
+                            <ChevronDown className={`w-3.5 h-3.5 text-text-muted transition-transform duration-200 ${isMoreDropdownOpen ? 'rotate-180' : ''}`} />
                         </button>
-                    )}
+
+                        {isMoreDropdownOpen && (
+                            <>
+                                <div
+                                    className="fixed inset-0 z-[90]"
+                                    onClick={() => setIsMoreDropdownOpen(false)}
+                                />
+                                <div className="absolute top-full right-0 mt-2 w-48 bg-surface border border-border-subtle rounded-2xl shadow-2xl p-1.5 z-[100] animate-in fade-in slide-in-from-top-2 duration-200">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setIsMoreDropdownOpen(false);
+                                            handleExportPDF();
+                                        }}
+                                        className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all cursor-pointer text-text-main hover:bg-surface-lighter hover:text-primary group/item"
+                                    >
+                                        <FileText className="w-4 h-4 text-primary group-hover/item:scale-110 transition-transform" />
+                                        <span className="text-[10px] font-black uppercase tracking-wider">Export PDF</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setIsMoreDropdownOpen(false);
+                                            handleExportCSV();
+                                        }}
+                                        className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all cursor-pointer text-text-main hover:bg-surface-lighter hover:text-green-500 group/item border-t border-border-subtle mt-1 pt-2.5"
+                                    >
+                                        <FileDown className="w-4 h-4 text-green-500 group-hover/item:scale-110 transition-transform" />
+                                        <span className="text-[10px] font-black uppercase tracking-wider">Export CSV</span>
+                                    </button>
+                                    {features?.dataImport !== false && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setIsMoreDropdownOpen(false);
+                                                setIsImportModalOpen(true);
+                                            }}
+                                            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all cursor-pointer text-text-main hover:bg-surface-lighter hover:text-primary group/item border-t border-border-subtle mt-1 pt-2.5"
+                                        >
+                                            <Upload className="w-4 h-4 text-primary group-hover/item:scale-110 transition-transform" />
+                                            <span className="text-[10px] font-black uppercase tracking-wider">Import Data</span>
+                                        </button>
+                                    )}
+                                </div>
+                            </>
+                        )}
+                    </div>
+
                     <button
                         onClick={() => setIsAddingCustomer(true)}
                         className="flex-1 lg:flex-none flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-primary text-black text-[10px] font-black uppercase tracking-widest hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer shadow-xl shadow-primary/20"
@@ -996,6 +1192,15 @@ export default function Customers() {
                 onConfirm={async () => {
                     setIsDeleting(true);
                     try {
+                        // --- TAURI DESKTOP MODE ---
+                        if (isTauriEnvironment()) {
+                            const { mongoService } = await import('../services/mongoService');
+                            await mongoService.deleteOne('customers', { id: confirmDelete.id });
+                            setUsers(prev => prev.filter(u => u.id !== confirmDelete.id));
+                            setConfirmDelete({ isOpen: false, id: '', name: '' });
+                            return;
+                        }
+
                         // --- SQLITE MODE ---
                         if (isSqliteLocalEnabled) {
                             const { sqliteService } = await import('../services/sqliteService');
