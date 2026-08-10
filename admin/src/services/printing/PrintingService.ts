@@ -44,6 +44,26 @@ export class PrintingService {
    * Scan for Bluetooth Printers
    */
   public async scanBluetoothPrinters(): Promise<PrinterDevice[]> {
+    const isTauri = (await import('../../utils/tauriUtils')).isTauriEnvironment();
+    if (isTauri) {
+      try {
+        const { TauriPrinterService } = await import('./tauriPrinterService');
+        const serialPorts = await TauriPrinterService.getSerialPorts();
+        return serialPorts.map(p => ({
+          id: `serial-${p.port_name}`,
+          name: `${p.port_name} (${p.port_type})`,
+          address: p.port_name,
+          type: 'bluetooth',
+          isConnected: true,
+          width: 80,
+          roles: []
+        }));
+      } catch (err) {
+        console.error('Failed to scan serial ports in Tauri:', err);
+        return [];
+      }
+    }
+
     if (!this.isNative()) {
       console.warn('Bluetooth scanning is only available on native platforms.');
       return [];
@@ -105,13 +125,21 @@ export class PrintingService {
             const { TauriPrinterService } = await import('./tauriPrinterService');
             if (job.printer.type === 'network') {
                 const port = 9100; // Default ESC/POS thermal printer raw port
-                success = await TauriPrinterService.printNetwork(job.printer.address, port, job.data);
+                const res = await TauriPrinterService.printNetwork(job.printer.address, port, job.data);
+                success = res.success;
+            } else if (job.printer.address && /^COM\d+/i.test(job.printer.address.trim())) {
+                // Direct Serial / Bluetooth SPP COM port (e.g. COM3)
+                const res = await TauriPrinterService.printSerial(job.printer.address.trim().toUpperCase(), job.data);
+                success = res.success;
             } else {
                 // USB / Local / Serial Windows spooler printer
                 const targetPrinter = job.printer.address || job.printer.name;
-                success = await TauriPrinterService.printRaw(targetPrinter, job.data);
+                const res = await TauriPrinterService.printRaw(targetPrinter, job.data);
+                success = res.success;
             }
-        } else if (job.printer.type === 'local') {
+
+        }
+ else if (job.printer.type === 'local') {
             // Route to Local Server Node app if type is 'local'
             const { useLocalServerStore } = await import('../../store/useLocalServerStore');
             const localServerUrl = useLocalServerStore.getState().localServerUrl;

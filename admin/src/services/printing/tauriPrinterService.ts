@@ -6,9 +6,14 @@ export interface TauriPrinterInfo {
     is_default: boolean;
 }
 
+export interface TauriSerialPortInfo {
+    port_name: string;
+    port_type: string;
+}
+
 /**
  * Tauri Native Printer Helper Service
- * Invokes Rust backend commands for direct Windows & TCP network thermal printing.
+ * Invokes Rust backend commands for direct Windows, TCP network, and Serial/Bluetooth SPP thermal printing.
  */
 export class TauriPrinterService {
     /**
@@ -25,10 +30,23 @@ export class TauriPrinterService {
     }
 
     /**
+     * Get list of available Serial / Bluetooth COM ports via Rust IPC
+     */
+    static async getSerialPorts(): Promise<TauriSerialPortInfo[]> {
+        if (!isTauriEnvironment()) return [];
+        try {
+            return await invoke<TauriSerialPortInfo[]>('get_serial_ports');
+        } catch (error) {
+            console.error('[TauriPrinterService] getSerialPorts failed:', error);
+            return [];
+        }
+    }
+
+    /**
      * Print raw ESC/POS string to Windows printer via Rust IPC
      */
-    static async printRaw(printerName: string, rawDataStr: string): Promise<boolean> {
-        if (!isTauriEnvironment()) return false;
+    static async printRaw(printerName: string, rawDataStr: string): Promise<{ success: boolean; error?: string }> {
+        if (!isTauriEnvironment()) return { success: false, error: 'Not in Tauri environment' };
         try {
             // Convert binary ESC/POS string to Base64 safely
             const bytes = new Uint8Array(rawDataStr.length);
@@ -41,21 +59,23 @@ export class TauriPrinterService {
             }
             const dataBase64 = btoa(binary);
 
-            return await invoke<boolean>('print_raw', {
+            const res = await invoke<boolean>('print_raw', {
                 printerName,
                 dataBase64
             });
-        } catch (error) {
-            console.error(`[TauriPrinterService] printRaw failed for '${printerName}':`, error);
-            return false;
+            return { success: res };
+        } catch (error: any) {
+            const errMsg = String(error?.message || error || 'Windows Spooler print failed');
+            console.error(`[TauriPrinterService] printRaw failed for '${printerName}':`, errMsg);
+            return { success: false, error: errMsg };
         }
     }
 
     /**
-     * Print raw ESC/POS string over TCP socket to network thermal printer (IP:Port) via Rust IPC
+     * Print raw ESC/POS string over Serial / Bluetooth SPP COM port via Rust IPC
      */
-    static async printNetwork(ip: string, port: number = 9100, rawDataStr: string): Promise<boolean> {
-        if (!isTauriEnvironment()) return false;
+    static async printSerial(portName: string, rawDataStr: string, baudRate: number = 9600): Promise<{ success: boolean; error?: string }> {
+        if (!isTauriEnvironment()) return { success: false, error: 'Not in Tauri environment' };
         try {
             const bytes = new Uint8Array(rawDataStr.length);
             for (let i = 0; i < rawDataStr.length; i++) {
@@ -67,14 +87,47 @@ export class TauriPrinterService {
             }
             const dataBase64 = btoa(binary);
 
-            return await invoke<boolean>('print_network', {
+            const res = await invoke<boolean>('print_serial', {
+                portName,
+                baudRate,
+                dataBase64
+            });
+            return { success: res };
+        } catch (error: any) {
+            const errMsg = String(error?.message || error || 'Serial port print failed');
+            console.error(`[TauriPrinterService] printSerial failed for '${portName}':`, errMsg);
+            return { success: false, error: errMsg };
+        }
+    }
+
+    /**
+     * Print raw ESC/POS string over TCP socket to network thermal printer (IP:Port) via Rust IPC
+     */
+    static async printNetwork(ip: string, port: number = 9100, rawDataStr: string): Promise<{ success: boolean; error?: string }> {
+        if (!isTauriEnvironment()) return { success: false, error: 'Not in Tauri environment' };
+        try {
+            const bytes = new Uint8Array(rawDataStr.length);
+            for (let i = 0; i < rawDataStr.length; i++) {
+                bytes[i] = rawDataStr.charCodeAt(i) & 0xff;
+            }
+            let binary = '';
+            for (let i = 0; i < bytes.byteLength; i++) {
+                binary += String.fromCharCode(bytes[i]);
+            }
+            const dataBase64 = btoa(binary);
+
+            const res = await invoke<boolean>('print_network', {
                 ip,
                 port,
                 dataBase64
             });
-        } catch (error) {
-            console.error(`[TauriPrinterService] printNetwork failed for '${ip}:${port}':`, error);
-            return false;
+            return { success: res };
+        } catch (error: any) {
+            const errMsg = String(error?.message || error || 'Network socket print failed');
+            console.error(`[TauriPrinterService] printNetwork failed for '${ip}:${port}':`, errMsg);
+            return { success: false, error: errMsg };
         }
     }
 }
+
+

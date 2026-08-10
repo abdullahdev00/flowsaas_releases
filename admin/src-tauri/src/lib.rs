@@ -1,4 +1,5 @@
 mod printer;
+mod serial_printer;
 mod caller_server;
 mod mongo_service;
 
@@ -23,6 +24,8 @@ pub fn run() {
       printer::get_printers,
       printer::print_raw,
       printer::print_network,
+      serial_printer::get_serial_ports,
+      serial_printer::print_serial,
       caller_server::get_local_ips,
       mongo_service::mongo_connect,
       mongo_service::mongo_find,
@@ -30,6 +33,7 @@ pub fn run() {
       mongo_service::mongo_update_one,
       mongo_service::mongo_delete_one,
     ])
+
     .run(tauri::generate_context!())
     .expect("error while running tauri application");
 }

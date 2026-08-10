@@ -35,6 +35,7 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
 
   const [isScanningLocal, setIsScanningLocal] = useState(false);
   const [localPrinters, setLocalPrinters] = useState<string[]>([]);
+  const [discoveredBtPorts, setDiscoveredBtPorts] = useState<PrinterDevice[]>([]);
 
   useEffect(() => {
     if (isOpen) {
@@ -48,17 +49,23 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
 
   const handleScanBluetooth = async () => {
     setIsScanning(true);
+    setDiscoveredBtPorts([]);
     try {
       const devices = await printingService.scanBluetoothPrinters();
       if (devices.length > 0) {
-        devices.forEach(d => {
-            if (!savedPrinters.find(p => p.id === d.id)) {
-                addPrinter({ ...d, roles: ['counter'], width: 80 });
-            }
-        });
-        addNotification({ title: 'Success', message: 'Printers found and added', type: 'success' });
+        if (isTauri) {
+          setDiscoveredBtPorts(devices);
+          addNotification({ title: 'Success', message: `Discovered ${devices.length} Serial / Bluetooth ports`, type: 'success' });
+        } else {
+          devices.forEach(d => {
+              if (!savedPrinters.find(p => p.id === d.id)) {
+                  addPrinter({ ...d, roles: ['counter'], width: 80 });
+              }
+          });
+          addNotification({ title: 'Success', message: 'Bluetooth printer added', type: 'success' });
+        }
       } else {
-        addNotification({ title: 'No Devices', message: 'No Bluetooth printers found', type: 'info' });
+        addNotification({ title: 'No Devices', message: 'No Bluetooth devices or COM ports found', type: 'info' });
       }
     } catch (error) {
       addNotification({ title: 'Error', message: 'Bluetooth Scan failed', type: 'error' });
@@ -67,17 +74,19 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
     }
   };
 
-  const handleAddNetworkPrinter = () => {
+  const handleAddManualPrinter = () => {
     if (!ipAddress || !printerName) {
-      addNotification({ title: 'Missing Info', message: 'Please enter IP and Name', type: 'error' });
+      addNotification({ title: 'Missing Info', message: 'Please enter Address and Name', type: 'error' });
       return;
     }
 
+    const isComPort = /^COM\d+/i.test(ipAddress.trim());
+
     const newPrinter: PrinterDevice & { roles: PrinterRole[] } = {
-      id: `net-${Date.now()}`,
+      id: `${isComPort ? 'bt' : 'net'}-${Date.now()}`,
       name: printerName,
-      address: ipAddress,
-      type: 'network',
+      address: ipAddress.trim(),
+      type: isComPort ? 'bluetooth' : 'network',
       isConnected: false,
       width: 80,
       roles: ['counter']
@@ -87,8 +96,9 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
     setIpAddress('');
     setPrinterName('');
     setActiveTab('saved');
-    addNotification({ title: 'Success', message: 'Network printer added', type: 'success' });
+    addNotification({ title: 'Success', message: `${isComPort ? 'Bluetooth COM Port' : 'Network'} printer registered`, type: 'success' });
   };
+
 
   const handleScanLocalPrinters = async () => {
     if (!canScanLocalPrinters) {
@@ -155,12 +165,17 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
         if (success) {
             addNotification({ title: 'Test Success', message: 'Test print sent successfully', type: 'success' });
         } else {
-            addNotification({ title: 'Test Failed', message: 'Could not print. Check connection.', type: 'error' });
+            const isCom = /^COM\d+/i.test(printer.address || '');
+            const msg = isCom 
+              ? `Could not print to ${printer.address}. Windows creates 2 COM ports (Ingoing/Outgoing). Try testing the other COM port or install Speed-X driver in Windows.` 
+              : 'Could not print. Check printer connection.';
+            addNotification({ title: 'Test Failed', message: msg, type: 'error' });
         }
     } catch (err) {
         addNotification({ title: 'Error', message: 'Print command failed', type: 'error' });
     }
   };
+
 
   return createPortal(
     <div 
@@ -348,7 +363,37 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
                   </div>
                   {isScanning ? 'Scanning for Hardware...' : 'Scan Bluetooth Devices'}
                 </button>
+
+                {discoveredBtPorts.length > 0 && (
+                  <div className="bg-dark/30 rounded-xl border border-border-subtle overflow-hidden animate-in slide-in-from-top-2">
+                    <div className="px-3 py-2 bg-surface-light border-b border-border-subtle flex justify-between items-center">
+                        <span className="text-[8px] font-black uppercase text-text-muted">Discovered Bluetooth / COM Ports</span>
+                        <button onClick={() => setDiscoveredBtPorts([])} className="text-[8px] text-primary uppercase font-bold hover:underline">Clear</button>
+                    </div>
+                    <div className="max-h-[150px] overflow-y-auto custom-scrollbar">
+                      {discoveredBtPorts.map(dev => (
+                        <div key={dev.id} className="px-4 py-2.5 border-b border-border-subtle last:border-0 flex items-center justify-between hover:bg-primary/5 group">
+                          <div className="flex flex-col">
+                            <span className="text-xs font-bold text-text-main truncate max-w-[200px]">{dev.name}</span>
+                            <span className="text-[8px] text-text-muted uppercase">Port: {dev.address}</span>
+                          </div>
+                          <button 
+                            onClick={() => {
+                              addPrinter({ ...dev, roles: ['counter'], width: 80 });
+                              setDiscoveredBtPorts(prev => prev.filter(p => p.id !== dev.id));
+                              addNotification({ title: 'Success', message: `Added ${dev.address}`, type: 'success' });
+                            }}
+                            className="px-3 py-1 bg-primary text-black rounded-lg text-[9px] font-black uppercase transition-all hover:scale-105 active:scale-95"
+                          >
+                            Add
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
+
 
               <div className="relative py-1">
                 <div className="absolute inset-0 flex items-center">
@@ -401,11 +446,11 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
                   <div className="w-full border-t border-border-subtle"></div>
                 </div>
                 <div className="relative flex justify-center">
-                  <span className="bg-surface px-3 text-[9px] font-bold uppercase text-text-muted tracking-wider">Manual IP Hook</span>
+                  <span className="bg-surface px-3 text-[9px] font-bold uppercase text-text-muted tracking-wider">Manual IP / COM Hookup</span>
                 </div>
               </div>
 
-              {/* IP Input Section */}
+              {/* IP / Serial COM Input Section */}
               <div className="grid grid-cols-1 gap-4">
                 <div className="space-y-1.5 px-1">
                   <label className="block text-[9px] font-bold text-text-muted uppercase tracking-wider">Device Name</label>
@@ -413,27 +458,28 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
                     type="text" 
                     value={printerName}
                     onChange={(e) => setPrinterName(e.target.value)}
-                    placeholder="e.g. Main Kitchen Printer"
+                    placeholder="e.g. Main Kitchen Printer / BT POS Printer"
                     className="w-full bg-surface-light border border-border-subtle rounded-xl px-4 py-2.5 text-text-main text-xs focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
                   />
                 </div>
                 <div className="space-y-1.5 px-1">
-                  <label className="block text-[9px] font-bold text-text-muted uppercase tracking-wider">IP Address</label>
+                  <label className="block text-[9px] font-bold text-text-muted uppercase tracking-wider">Address (IP Address or COM Port)</label>
                   <input 
                     type="text" 
                     value={ipAddress}
                     onChange={(e) => setIpAddress(e.target.value)}
-                    placeholder="192.168.1.100"
+                    placeholder="192.168.1.100 or COM3"
                     className="w-full bg-surface-light border border-border-subtle rounded-xl px-4 py-2.5 text-text-main text-xs font-mono focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all placeholder:text-text-muted/30"
                   />
                 </div>
                 <button 
-                  onClick={handleAddNetworkPrinter}
+                  onClick={handleAddManualPrinter}
                   className="w-full py-3.5 bg-primary text-black rounded-xl font-bold uppercase text-[11px] tracking-wider transition-all active:scale-[0.98] hover:bg-primary-dark flex items-center justify-center gap-2 shadow-lg shadow-primary/20 mt-1"
                 >
-                  <Plus className="w-4 h-4" /> Register Network Printer
+                  <Plus className="w-4 h-4" /> Register Printer (Network / Bluetooth COM)
                 </button>
               </div>
+
             </div>
           )}
         </div>
