@@ -23,6 +23,7 @@ export class PrintingService {
   private static instance: PrintingService;
   private queue: PrintJob[] = [];
   private isProcessing = false;
+  private lastConnectedAddress: string | null = null;
 
   private constructor() {}
 
@@ -70,24 +71,69 @@ export class PrintingService {
     }
 
     try {
-      await BleClient.initialize();
-      const devices: PrinterDevice[] = [];
-      
-      const device = await BleClient.requestDevice({
-        // optionalServices: ['000018f0-0000-1000-8000-00805f9b34fb']
-      });
-
-      if (device) {
-        devices.push({
-          id: device.deviceId,
-          name: device.name || 'Unknown Printer',
-          address: device.deviceId,
-          type: 'bluetooth',
-          isConnected: false,
-          width: 80,
-          roles: []
-        });
+      // Initialize BleClient to request Android runtime Bluetooth & Location permissions
+      try {
+        await BleClient.initialize();
+      } catch (e) {
+        console.warn('BleClient initialize warning:', e);
       }
+
+      const devices: PrinterDevice[] = [];
+      const addedAddresses = new Set<string>();
+
+      // Register discovery listener on CapacitorThermalPrinter native plugin
+      let listenerHandle: any = null;
+      try {
+        listenerHandle = await CapacitorThermalPrinter.addListener('discoverDevices', ({ devices: discDevices }) => {
+          discDevices.forEach(d => {
+            if (d.address && !addedAddresses.has(d.address)) {
+              addedAddresses.add(d.address);
+              devices.push({
+                id: `bt-${d.address}`,
+                name: d.name || 'Bluetooth Thermal Printer',
+                address: d.address,
+                type: 'bluetooth',
+                isConnected: false,
+                width: 80,
+                roles: []
+              });
+            }
+          });
+        });
+
+        // Start scanning via native thermal printer plugin
+        await CapacitorThermalPrinter.startScan();
+        // Wait 4 seconds for devices to be discovered
+        await new Promise(resolve => setTimeout(resolve, 4000));
+        await CapacitorThermalPrinter.stopScan();
+      } catch (scanErr) {
+        console.error('CapacitorThermalPrinter scan error:', scanErr);
+      } finally {
+        if (listenerHandle && typeof listenerHandle.remove === 'function') {
+          await listenerHandle.remove();
+        }
+      }
+
+      // Fallback: If no devices found via startScan, try BLE requestDevice picker
+      if (devices.length === 0) {
+        try {
+          const device = await BleClient.requestDevice({});
+          if (device && device.deviceId && !addedAddresses.has(device.deviceId)) {
+            devices.push({
+              id: `bt-${device.deviceId}`,
+              name: device.name || 'Bluetooth Printer',
+              address: device.deviceId,
+              type: 'bluetooth',
+              isConnected: false,
+              width: 80,
+              roles: []
+            });
+          }
+        } catch (bleErr) {
+          console.warn('BLE requestDevice skipped or cancelled:', bleErr);
+        }
+      }
+
       return devices;
     } catch (error) {
       console.error('Error scanning Bluetooth devices:', error);
@@ -167,23 +213,53 @@ export class PrintingService {
             success = true;
         } else {
             if (job.printer.type === 'bluetooth') {
-                const isConnected = await CapacitorThermalPrinter.isConnected();
-                if (!isConnected) {
-                    await CapacitorThermalPrinter.connect({ address: job.printer.address });
-                }
+                try {
+                    const targetAddress = job.printer.address;
+                    let isConnected = false;
 
-                // Convert ESC/POS binary string to Uint8Array to prevent UTF-8 corruption during transmission
-                const dataStr = job.data;
-                const bytes = new Uint8Array(dataStr.length);
-                for (let i = 0; i < dataStr.length; i++) {
-                    bytes[i] = dataStr.charCodeAt(i) & 0xff;
-                }
+                    try {
+                        isConnected = await CapacitorThermalPrinter.isConnected();
+                    } catch (_) {
+                        isConnected = false;
+                    }
 
-                await CapacitorThermalPrinter.begin();
-                await CapacitorThermalPrinter.raw(bytes);
-                await CapacitorThermalPrinter.write();
-                await CapacitorThermalPrinter.disconnect();
-                success = true;
+                    // Re-connect only if disconnected or if switching to a different printer address
+                    if (!isConnected || this.lastConnectedAddress !== targetAddress) {
+                        if (isConnected && this.lastConnectedAddress !== targetAddress) {
+                            try {
+                                await CapacitorThermalPrinter.disconnect();
+                            } catch (_) {}
+                        }
+
+                        const conn = await CapacitorThermalPrinter.connect({ address: targetAddress });
+                        if (conn === null) {
+                            console.error('Failed to connect to Bluetooth printer:', targetAddress);
+                            this.lastConnectedAddress = null;
+                            job.resolve(false);
+                            return;
+                        }
+                        this.lastConnectedAddress = targetAddress;
+                    }
+
+                    // Convert ESC/POS binary string to Uint8Array to prevent UTF-8 corruption during transmission
+                    const dataStr = job.data;
+                    const bytes = new Uint8Array(dataStr.length);
+                    for (let i = 0; i < dataStr.length; i++) {
+                        bytes[i] = dataStr.charCodeAt(i) & 0xff;
+                    }
+
+                    CapacitorThermalPrinter.begin();
+                    CapacitorThermalPrinter.raw(Array.from(bytes));
+                    await CapacitorThermalPrinter.write();
+                    success = true;
+                } catch (err) {
+                    console.error('Capacitor Bluetooth print error:', err);
+                    this.lastConnectedAddress = null;
+                    try {
+                        await CapacitorThermalPrinter.disconnect();
+                    } catch (_) {}
+                    success = false;
+                }
             } else if (job.printer.type === 'network') {
                 console.warn('Network printing (TCP/IP) is not supported natively by the current Capacitor plugin.');
                 success = false;

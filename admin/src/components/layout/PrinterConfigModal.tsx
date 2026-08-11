@@ -53,19 +53,10 @@ export const PrinterConfigModal: React.FC<PrinterConfigModalProps> = ({ isOpen, 
     try {
       const devices = await printingService.scanBluetoothPrinters();
       if (devices.length > 0) {
-        if (isTauri) {
-          setDiscoveredBtPorts(devices);
-          addNotification({ title: 'Success', message: `Discovered ${devices.length} Serial / Bluetooth ports`, type: 'success' });
-        } else {
-          devices.forEach(d => {
-              if (!savedPrinters.find(p => p.id === d.id)) {
-                  addPrinter({ ...d, roles: ['counter'], width: 80 });
-              }
-          });
-          addNotification({ title: 'Success', message: 'Bluetooth printer added', type: 'success' });
-        }
+        setDiscoveredBtPorts(devices);
+        addNotification({ title: 'Success', message: `Discovered ${devices.length} Bluetooth / Serial devices`, type: 'success' });
       } else {
-        addNotification({ title: 'No Devices', message: 'No Bluetooth devices or COM ports found', type: 'info' });
+        addNotification({ title: 'No Devices', message: 'No Bluetooth devices or COM ports found. Ensure Bluetooth is ON and printer is paired.', type: 'info' });
       }
     } catch (error) {
       addNotification({ title: 'Error', message: 'Bluetooth Scan failed', type: 'error' });

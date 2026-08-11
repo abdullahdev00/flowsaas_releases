@@ -148,6 +148,7 @@ const DEFAULT_FEATURES: Features = {
 import { useAuth } from './AuthContext';
 import { usePlan } from './PlanContext';
 import { useLocalServerStore } from '../store/useLocalServerStore';
+import { isTauriEnvironment } from '../utils/tauriUtils';
 
 export function ConfigProvider({ children }: { children: React.ReactNode }) {
     const { activeBranchId, businessId } = useAuth();
@@ -395,7 +396,7 @@ export function ConfigProvider({ children }: { children: React.ReactNode }) {
                 let scData: any = { data: [] };
                 let bData: any = { data: [] };
 
-                const isTauri = typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI_METADATA__' in window);
+                const isTauri = isTauriEnvironment();
                 if (isTauri) {
                     const { mongoService } = await import('../services/mongoService');
                     const [cList, rList, rcList, sList, bList] = await Promise.all([

@@ -2714,23 +2714,32 @@ app.get('/api/receipt_settings', async (req, res) => {
 
 app.post('/api/receipt_settings', async (req, res) => {
     try {
-        const newSetting = new ReceiptSetting({ ...req.body, id: req.body.id || 'default', isSynced: false });
-        await newSetting.save();
-        res.json({ success: true, data: newSetting });
+        const { _id, __v, _docId, ...bodyData } = req.body;
+        const targetId = bodyData.id || 'default';
+        const updated = await ReceiptSetting.findOneAndUpdate(
+            { id: targetId },
+            { $set: { ...bodyData, id: targetId, isSynced: false, updatedAt: new Date() } },
+            { new: true, upsert: true }
+        );
+        res.json({ success: true, data: updated });
     } catch (error) {
+        console.error('❌ Error saving ReceiptSetting:', error.message);
         res.status(500).json({ success: false, error: error.message });
     }
 });
 
 app.put('/api/receipt_settings/:id', async (req, res) => {
     try {
+        const { _id, __v, _docId, ...bodyData } = req.body;
+        const targetId = (req.params.id && req.params.id !== 'undefined' && req.params.id !== 'null') ? req.params.id : (bodyData.id || 'default');
         const updated = await ReceiptSetting.findOneAndUpdate(
-            { id: req.params.id },
-            { $set: { ...req.body, isSynced: false } },
-            { returnDocument: 'after', upsert: true }
+            { id: targetId },
+            { $set: { ...bodyData, id: targetId, isSynced: false, updatedAt: new Date() } },
+            { new: true, upsert: true }
         );
         res.json({ success: true, data: updated });
     } catch (error) {
+        console.error('❌ Error updating ReceiptSetting:', error.message);
         res.status(500).json({ success: false, error: error.message });
     }
 });

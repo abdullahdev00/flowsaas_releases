@@ -8,6 +8,7 @@ import { useLocalServerStore } from '../store/useLocalServerStore';
 import { Printer, Save, RefreshCcw, Layout, Type, Italic, CaseUpper } from 'lucide-react';
 import OrderReceipts from '../components/orders/OrderReceipts';
 import ConfirmationModal from '../components/ui/ConfirmationModal';
+import { isTauriEnvironment } from '../utils/tauriUtils';
 
 type OrderType = 'delivery' | 'dine_in' | 'pickup' | 'kiosk' | 'default';
 
@@ -261,8 +262,9 @@ export default function ReceiptSettings() {
     const handleSave = async () => {
         setIsSaving(true);
         try {
+            const { _id, _docId, __v, ...cleanSettings } = localSettings as any;
             const payload = {
-                ...localSettings,
+                ...cleanSettings,
                 businessId: businessId || null,
                 updatedAt: new Date().toISOString(),
             };
@@ -272,7 +274,7 @@ export default function ReceiptSettings() {
                 const { sqliteService } = await import('../services/sqliteService');
                 await sqliteService.initialize();
 
-                const existingLocalId = (receiptSettings as any)?.id || (receiptSettings as any)?._id || 'default';
+                const existingLocalId = (receiptSettings as any)?.id || 'default';
                 const now = new Date().toISOString();
                 const syncStatus = 'pending';
 
@@ -293,20 +295,41 @@ export default function ReceiptSettings() {
             if (isMongoLocalEnabled) {
                 const { localServerIp } = useLocalServerStore.getState();
                 const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1' || !mongoIp) ? (localServerIp || '127.0.0.1') : mongoIp;
-                const existingLocalId = (receiptSettings as any)?.id || (receiptSettings as any)?._id || 'default';
+                const existingLocalId = (receiptSettings as any)?.id || 'default';
+                const { _id: _pId, _docId: _pDocId, __v: _pV, ...cleanPayload } = payload as any;
 
-                console.log(`[ReceiptSettings] Saving to local MongoDB: http://${targetIp}:3001/api/receipt_settings/${existingLocalId}`);
-                const res = await Promise.race([
-                    fetch(`http://${targetIp}:3001/api/receipt_settings/${existingLocalId}`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ ...payload, id: existingLocalId }),
-                    }),
-                    new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
-                ]);
+                const isTauri = isTauriEnvironment();
+                let saved = false;
 
-                if (!res.ok) {
-                    throw new Error(`Local server responded with ${res.status}`);
+                if (isTauri) {
+                    try {
+                        const { mongoService } = await import('../services/mongoService');
+                        await mongoService.updateOne(
+                            'receiptsettings',
+                            { id: existingLocalId },
+                            { ...cleanPayload, id: existingLocalId, isSynced: false },
+                            true
+                        );
+                        saved = true;
+                    } catch (tauriErr) {
+                        console.warn('[ReceiptSettings] Native Tauri mongo save failed, falling back to HTTP API:', tauriErr);
+                    }
+                }
+
+                if (!saved) {
+                    console.log(`[ReceiptSettings] Saving to local MongoDB: http://${targetIp}:3001/api/receipt_settings/${existingLocalId}`);
+                    const res = await Promise.race([
+                        fetch(`http://${targetIp}:3001/api/receipt_settings/${existingLocalId}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ ...cleanPayload, id: existingLocalId }),
+                        }),
+                        new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
+                    ]);
+
+                    if (!res.ok) {
+                        throw new Error(`Local server responded with ${res.status}`);
+                    }
                 }
 
                 console.log('[ReceiptSettings] Local MongoDB save successful');
@@ -330,6 +353,7 @@ export default function ReceiptSettings() {
             localStorage.setItem('receipt_settings', JSON.stringify(localSettings));
             setHasChanges(false);
         } catch (error: any) {
+            console.error("Save receipt settings error:", error);
             alert("Failed to save settings. Please try again.");
         } finally {
             setIsSaving(false);

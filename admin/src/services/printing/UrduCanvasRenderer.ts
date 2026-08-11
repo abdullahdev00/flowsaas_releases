@@ -122,6 +122,64 @@ export class UrduCanvasRenderer {
     return groups;
   }
 
+  private static imageCache: Map<string, HTMLImageElement> = new Map();
+
+  private static getOrLoadImage(src: string): HTMLImageElement | null {
+    if (!src) return null;
+    if (this.imageCache.has(src)) {
+      const cached = this.imageCache.get(src)!;
+      return (cached.complete && cached.naturalWidth > 0) ? cached : null;
+    }
+
+    const img = new Image();
+    if (!src.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.src = src;
+    this.imageCache.set(src, img);
+    return (img.complete && img.naturalWidth > 0) ? img : null;
+  }
+
+  private static getFontSpec(
+    typoSettings: any,
+    defaultSize: number,
+    is80: boolean = true,
+    defaultWeight: 'normal' | 'medium' | 'bold' | 'black' = 'bold',
+    defaultItalic: boolean = false,
+    defaultUpper: boolean = true,
+    defaultSpacing: number = 6
+  ) {
+    const fontFamily = "'Segoe UI', 'Noto Naskh Arabic', 'Urdu Typesetting', Arial, sans-serif";
+    
+    let fontSize: number;
+    if (typoSettings?.fontSize) {
+      // Scale Web CSS font size (stored as 11px-38px in ReceiptSettings) to Thermal Canvas resolution (576px/384px)
+      const scaleFactor = is80 ? 1.9 : 1.35;
+      fontSize = Math.max(is80 ? 16 : 13, Math.round(typoSettings.fontSize * scaleFactor));
+    } else {
+      fontSize = defaultSize;
+    }
+
+    const weight = typoSettings?.fontWeight || defaultWeight;
+    const isItalic = typoSettings?.isItalic !== undefined ? typoSettings.isItalic : defaultItalic;
+    const isUppercase = typoSettings?.isUppercase !== undefined ? typoSettings.isUppercase : defaultUpper;
+
+    let spacing = defaultSpacing;
+    if (typoSettings?.spacing !== undefined && typoSettings.spacing > 0) {
+      spacing = Math.max(3, Math.round(typoSettings.spacing * (is80 ? 1.5 : 1.0)));
+    }
+
+    const fontWeightStr = weight === 'black' ? '900' : weight === 'bold' ? 'bold' : weight === 'medium' ? '500' : 'normal';
+    const italicStr = isItalic ? 'italic ' : '';
+
+    return {
+      font: `${italicStr}${fontWeightStr} ${fontSize}px ${fontFamily}`,
+      fontSize,
+      spacing,
+      isUppercase
+    };
+  }
+
   /**
    * Renders a complete customer receipt to an offscreen Canvas and outputs ESC/POS Raster byte array
    */
@@ -135,8 +193,6 @@ export class UrduCanvasRenderer {
 
     const is80 = options.width === 80;
     const canvasWidth = is80 ? 576 : 384;
-    const padding = is80 ? 20 : 12;
-    const printableWidth = canvasWidth - (padding * 2);
 
     // Resolve receipt settings flags
     const activeOrderType = order.deliveryMethod === 'kiosk' ? 'kiosk' : (order.deliveryMethod || 'default');
@@ -151,6 +207,7 @@ export class UrduCanvasRenderer {
     };
 
     const s = {
+      showLogo: getFlag('showLogo'),
       showRestaurantInfo: getFlag('showRestaurantInfo'),
       showOrderNumber: getFlag('showOrderNumber'),
       showInvoiceNumber: getFlag('showInvoiceNumber'),
@@ -163,8 +220,32 @@ export class UrduCanvasRenderer {
       showCashierName: getFlag('showCashierName'),
       showRiderName: getFlag('showRiderName'),
       showLedgerBalance: getFlag('showLedgerBalance', false),
+      design: options.receiptSettings?.receiptDesign || typeSettings?.receiptDesign || 'classic',
+      typography: options.receiptSettings?.typography,
+      pagePadding: options.receiptSettings?.pagePadding !== undefined ? options.receiptSettings.pagePadding : (is80 ? 20 : 12),
+      showItemNotesOnReceipt: options.receiptSettings?.showItemNotesOnReceipt !== false,
+      showGeneralNotesOnReceipt: options.receiptSettings?.showGeneralNotesOnReceipt !== false,
       footerMessage: typeSettings.footerMessage || options.receiptSettings?.showFooterMessage || options.receiptSettings?.footerMessage || options.receiptSettings?.common?.footerMessage || 'Thank you! Visit again.'
     };
+
+    const logoSrc = branding?.logoBase64 || branding?.logoUrl || branding?.logo || settings?.logoBase64 || settings?.logoUrl || settings?.logo || options.receiptSettings?.logoBase64 || options.receiptSettings?.logoUrl || '';
+
+    const padding = s.pagePadding;
+    const printableWidth = canvasWidth - (padding * 2);
+
+    const designTypo = s.typography?.[s.design] || {};
+
+    const fRest = this.getFontSpec(designTypo.restaurantName, is80 ? 36 : 26, is80, 'bold', false, true, 8);
+    const fAddr = this.getFontSpec(designTypo.addressInfo, is80 ? 20 : 16, is80, 'bold', false, false, 6);
+    const fOrderNo = this.getFontSpec(designTypo.orderNumber, is80 ? 56 : 40, is80, 'black', false, true, 10);
+    const fOrderInfo = this.getFontSpec(designTypo.orderInfo, is80 ? 20 : 16, is80, 'bold', false, false, 6);
+    const fCustInfo = this.getFontSpec(designTypo.customerInfo, is80 ? 22 : 17, is80, 'bold', false, true, 6);
+    const fItemTitle = this.getFontSpec(designTypo.itemTitle, is80 ? 24 : 18, is80, 'black', false, false, 6);
+    const fItemContent = this.getFontSpec(designTypo.itemContent, is80 ? 20 : 16, is80, 'black', false, false, 6);
+    const fItemSub = this.getFontSpec(designTypo.itemSubContent, is80 ? 18 : 14, is80, 'bold', false, false, 4);
+    const fFinancial = this.getFontSpec(designTypo.financialRows, is80 ? 20 : 16, is80, 'black', false, false, 6);
+    const fTotal = this.getFontSpec(designTypo.totalRow, is80 ? 32 : 25, is80, 'black', false, true, 8);
+    const fFooter = this.getFontSpec(designTypo.footerText, is80 ? 20 : 16, is80, 'bold', false, false, 8);
 
     const branches = useMenuStore.getState().branches || [];
     const branch = (order.branchId && order.branchId !== 'all') 
@@ -216,60 +297,54 @@ export class UrduCanvasRenderer {
     const ctx = canvas.getContext('2d');
     if (!ctx) return new Uint8Array(0);
 
-    // Large, clear fonts for thermal printers
-    const fontFamily = "'Segoe UI', 'Noto Naskh Arabic', 'Urdu Typesetting', Arial, sans-serif";
-    const fontHeader = `bold ${is80 ? 38 : 28}px ${fontFamily}`;
-    const fontSubHeader = `${is80 ? 22 : 17}px ${fontFamily}`;
-    const fontOrderNo = `bold ${is80 ? 60 : 44}px ${fontFamily}`;
-    const fontBody = `${is80 ? 22 : 17}px ${fontFamily}`;
-    const fontBodyBold = `bold ${is80 ? 22 : 17}px ${fontFamily}`;
-    const fontItemTitle = `bold ${is80 ? 25 : 19}px ${fontFamily}`;
-    const fontItemSub = `${is80 ? 19 : 15}px ${fontFamily}`;
-    const fontTotalBig = `bold ${is80 ? 36 : 28}px ${fontFamily}`;
-
     // Pass 1 & Pass 2 Layout Processor
     const drawContent = (isDrawing: boolean): number => {
       let y = padding;
 
-      const drawTextLine = (text: string, font: string, align: 'left' | 'center' | 'right', fontSize: number, extraMargin: number = 6): void => {
+      const drawTextLine = (text: string, fontSpec: any, align: 'left' | 'center' | 'right', overrideSpacing?: number): void => {
         if (!text) return;
-        ctx.font = font;
+        const textToDraw = fontSpec.isUppercase ? text.toUpperCase() : text;
+        ctx.font = fontSpec.font;
         ctx.fillStyle = '#000000';
         ctx.textAlign = align;
 
-        const isUrdu = hasUrduText(text);
+        const isUrdu = hasUrduText(textToDraw);
         ctx.direction = isUrdu ? 'rtl' : 'ltr';
 
-        const lines = UrduCanvasRenderer.wrapText(ctx, text, printableWidth);
+        const lines = UrduCanvasRenderer.wrapText(ctx, textToDraw, printableWidth);
+        const margin = overrideSpacing !== undefined ? overrideSpacing : fontSpec.spacing;
         lines.forEach((line) => {
           if (isDrawing) {
             let xPos = padding;
             if (align === 'center') xPos = canvasWidth / 2;
             else if (align === 'right') xPos = canvasWidth - padding;
 
-            ctx.fillText(line, xPos, y + fontSize);
+            ctx.fillText(line, xPos, y + fontSpec.fontSize);
           }
-          y += fontSize + extraMargin;
+          y += fontSpec.fontSize + margin;
         });
       };
 
-      const drawTwoCols = (leftLabel: string, rightVal: string, font: string, fontSize: number, isBold: boolean = false): void => {
-        ctx.font = isBold ? `bold ${fontSize}px ${fontFamily}` : font;
+      const drawTwoCols = (leftLabel: string, rightVal: string, fontSpec: any): void => {
+        ctx.font = fontSpec.font;
         ctx.fillStyle = '#000000';
 
-        const leftUrdu = hasUrduText(leftLabel);
-        const rightUrdu = hasUrduText(rightVal);
+        const leftText = fontSpec.isUppercase ? leftLabel.toUpperCase() : leftLabel;
+        const rightText = fontSpec.isUppercase ? rightVal.toUpperCase() : rightVal;
+
+        const leftUrdu = hasUrduText(leftText);
+        const rightUrdu = hasUrduText(rightText);
 
         if (isDrawing) {
           ctx.textAlign = 'left';
           ctx.direction = leftUrdu ? 'rtl' : 'ltr';
-          ctx.fillText(leftLabel, padding, y + fontSize);
+          ctx.fillText(leftText, padding, y + fontSpec.fontSize);
 
           ctx.textAlign = 'right';
           ctx.direction = rightUrdu ? 'rtl' : 'ltr';
-          ctx.fillText(rightVal, canvasWidth - padding, y + fontSize);
+          ctx.fillText(rightText, canvasWidth - padding, y + fontSpec.fontSize);
         }
-        y += fontSize + 8;
+        y += fontSpec.fontSize + fontSpec.spacing;
       };
 
       const drawDivider = (dashed: boolean = true): void => {
@@ -302,48 +377,88 @@ export class UrduCanvasRenderer {
         y += 18;
       };
 
+      // 0. Restaurant Logo
+      if (s.showLogo && logoSrc) {
+        const img = UrduCanvasRenderer.getOrLoadImage(logoSrc);
+        const maxLogoHeight = is80 ? 100 : 70;
+        const maxLogoWidth = is80 ? 260 : 170;
+
+        if (img) {
+          let aspect = img.naturalWidth / (img.naturalHeight || 1);
+          let w = maxLogoWidth;
+          let h = w / aspect;
+          if (h > maxLogoHeight) {
+            h = maxLogoHeight;
+            w = h * aspect;
+          }
+
+          if (isDrawing) {
+            const xPos = (canvasWidth - w) / 2;
+            ctx.drawImage(img, xPos, y, w, h);
+          }
+          y += Math.ceil(h) + 12;
+        }
+      }
+
       // 1. Restaurant Info Header
       if (s.showRestaurantInfo) {
-        drawTextLine(restaurantInfo.restaurantName.toUpperCase(), fontHeader, 'center', is80 ? 38 : 28, 8);
-        if (addressLine) drawTextLine(addressLine, fontSubHeader, 'center', is80 ? 22 : 17, 6);
-        if (displayPhone) drawTextLine(`Tel: ${displayPhone}`, fontSubHeader, 'center', is80 ? 22 : 17, 8);
-        drawDivider(true);
+        drawTextLine(restaurantInfo.restaurantName, fRest, 'center');
+        if (addressLine) drawTextLine(addressLine, fAddr, 'center');
+        if (displayPhone) drawTextLine(s.design === 'classic' ? `Tel: ${displayPhone}` : displayPhone, fAddr, 'center');
+        if (s.design === 'classic') drawDivider(true);
       }
 
       // 2. Order Number
       if (s.showOrderNumber) {
-        drawTextLine(`#${displayOrderNo}`, fontOrderNo, 'center', is80 ? 60 : 44, 10);
-        drawDivider(true);
+        if (s.design === 'modern') {
+          drawTextLine(`#${displayOrderNo}`, fOrderNo, 'center');
+        } else {
+          drawTextLine(`#${displayOrderNo}`, fOrderNo, 'center');
+          drawDivider(true);
+        }
       }
 
       // 3. Order Info / Metadata
       if (s.showOrderInfo) {
-        const bodySize = is80 ? 22 : 17;
-        drawTwoCols('Date:', formattedDate, fontBody, bodySize);
-        if (s.showInvoiceNumber && order.invoiceNumber) {
-          drawTwoCols('Invoice No.:', order.invoiceNumber, fontBody, bodySize, true);
+        if (s.design === 'modern' && (s.showOrderNumber || !s.showRestaurantInfo)) {
+          drawDivider(true);
         }
-        drawTwoCols('Payment:', paymentMethod, fontBody, bodySize, true);
+
+        drawTwoCols('Date & Time:', formattedDate, fOrderInfo);
+        drawTwoCols('Payment:', paymentMethod, fOrderInfo);
+
         if (order.paymentMethod === 'split' && order.paymentSplits) {
           let splitStr = '';
           if (order.paymentSplits.cash > 0) splitStr += `Cash:${order.paymentSplits.cash} `;
           if (order.paymentSplits.card > 0) splitStr += `Card:${order.paymentSplits.card} `;
           if (order.paymentSplits.ledger > 0) splitStr += `Khata:${order.paymentSplits.ledger}`;
-          drawTwoCols('  Splits:', splitStr.trim(), fontItemSub, is80 ? 19 : 15);
+          drawTwoCols('  Splits:', splitStr.trim(), fItemSub);
         }
-        drawTwoCols('Type:', deliveryMethodStr, fontBody, bodySize);
+
+        drawTwoCols('Type:', deliveryMethodStr, fOrderInfo);
+
         if (order.deliveryPartnerName) {
-          drawTwoCols('Order Source:', order.deliveryPartnerName.toUpperCase(), fontBody, bodySize, true);
+          drawTwoCols('Order Source:', order.deliveryPartnerName.toUpperCase(), fOrderInfo);
         }
+
+        drawTwoCols('Receipt No.:', displayOrderNo, fOrderInfo);
+
+        if (s.showInvoiceNumber && order.invoiceNumber) {
+          drawTwoCols('Invoice No.:', order.invoiceNumber, fOrderInfo);
+        }
+
         if (String(order.orderNumber).includes('-')) {
-          drawTwoCols('Local Counter:', String(order.orderNumber).split('-')[0].toUpperCase(), fontBody, bodySize, true);
+          drawTwoCols('Local Counter:', String(order.orderNumber).split('-')[0].toUpperCase(), fOrderInfo);
         }
+
         if (s.showCashierName) {
-          drawTwoCols('Cashier:', order.processedBy?.name || order.assignedByName || 'Counter', fontBody, bodySize);
+          drawTwoCols('Cashier:', order.processedBy?.name || order.assignedByName || 'Counter', fOrderInfo);
         }
+
         if (s.showRiderName && order.riderName) {
-          drawTwoCols('Rider:', order.riderName, fontBody, bodySize);
+          drawTwoCols('Rider:', order.riderName, fOrderInfo);
         }
+
         drawDivider(true);
       }
 
@@ -352,10 +467,10 @@ export class UrduCanvasRenderer {
         const custName = order.customerName || order.contactInfo?.fullName;
         const custPhone = order.contactInfo?.phone || order.contactInfo?.phoneNumber;
         if (custName || custPhone || (order.deliveryMethod === 'delivery' && order.shippingAddress)) {
-          if (custName) drawTextLine(custName, fontBodyBold, 'left', is80 ? 24 : 18, 6);
-          if (custPhone) drawTextLine(custPhone, fontBody, 'left', is80 ? 22 : 17, 6);
+          if (custName) drawTextLine(custName, fCustInfo, 'left');
+          if (custPhone) drawTextLine(custPhone, fOrderInfo, 'left');
           if (order.deliveryMethod === 'delivery' && order.shippingAddress) {
-            drawTextLine(order.shippingAddress, fontBody, 'left', is80 ? 22 : 17, 6);
+            drawTextLine(order.shippingAddress, fOrderInfo, 'left');
           }
           drawDivider(true);
         }
@@ -363,158 +478,202 @@ export class UrduCanvasRenderer {
 
       // 5. Itemized Manifest
       if (s.showItems) {
-        // Table Header
-        const colItemW = is80 ? 280 : 180;
-        const itemTitleSize = is80 ? 25 : 19;
-        const bodySize = is80 ? 22 : 17;
+        if (s.design === 'modern') {
+          order.items?.forEach((item: any) => {
+            const title = (item.titleUrdu || item.nameUrdu) 
+              ? `${item.title || item.name || 'Item'} (${item.titleUrdu || item.nameUrdu})` 
+              : (item.title || item.name || 'Item');
 
-        if (isDrawing) {
-          ctx.font = fontBodyBold;
-          ctx.fillStyle = '#000000';
-          ctx.textAlign = 'left';
-          ctx.fillText('ITEM', padding, y + bodySize);
+            const effectiveUnitPrice = item.price + (item.subItems?.reduce((acc: number, si: any) => acc + (si.price || 0), 0) || 0);
+            const qtyStr = (item.quantity || 1).toString();
+            const priceStr = effectiveUnitPrice.toFixed(0);
+            const totalStr = (effectiveUnitPrice * (item.quantity || 1)).toFixed(0);
 
-          ctx.textAlign = 'center';
-          ctx.fillText('QTY', padding + colItemW + (is80 ? 45 : 35), y + bodySize);
+            drawTextLine(title, fItemTitle, 'left', 4);
+            drawTwoCols(`  ${qtyStr}x ${priceStr}`, totalStr, fItemContent);
 
-          if (is80) {
-            ctx.textAlign = 'right';
-            ctx.fillText('PRICE', padding + colItemW + 155, y + bodySize);
-          }
-
-          ctx.textAlign = 'right';
-          ctx.fillText('TOTAL', canvasWidth - padding, y + bodySize);
-        }
-        y += bodySize + 8;
-        drawDivider(false);
-
-        order.items?.forEach((item: any) => {
-          const title = (item.titleUrdu || item.nameUrdu) 
-            ? `${item.title || item.name || 'Item'} (${item.titleUrdu || item.nameUrdu})` 
-            : (item.title || item.name || 'Item');
-
-          const effectiveUnitPrice = item.price + (item.subItems?.reduce((acc: number, si: any) => acc + (si.price || 0), 0) || 0);
-          const qtyStr = (item.quantity || 1).toString();
-          const priceStr = effectiveUnitPrice.toFixed(0);
-          const totalStr = (effectiveUnitPrice * (item.quantity || 1)).toFixed(0);
-
-          ctx.font = fontItemTitle;
-          const isTitleUrdu = hasUrduText(title);
-          ctx.direction = isTitleUrdu ? 'rtl' : 'ltr';
-          const titleLines = UrduCanvasRenderer.wrapText(ctx, title, colItemW);
+            if (item.selectedVariant) {
+              const vLabel = (item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu) ? `${item.selectedVariant.label} (${item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu})` : item.selectedVariant.label;
+              drawTextLine(`    - SIZE: ${vLabel}`, fItemSub, 'left', 3);
+            }
+            if (item.selectedFlavor) {
+              drawTextLine(`    - FLAVOR: ${item.selectedFlavor.label}`, fItemSub, 'left', 3);
+            }
+            if (item.category === 'deals' && item.items) {
+              item.items
+                .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
+                .forEach((sub: any) => {
+                  drawTextLine(`    + ${sub.productTitle || sub.title} (x${sub.quantity})`, fItemSub, 'left', 3);
+                });
+            }
+            if (item.selectedSelections && item.selectedSelections.length > 0) {
+              UrduCanvasRenderer.groupSubItems(item.selectedSelections).forEach((group) => {
+                const selItem = group.item;
+                const variantText = selItem.selectedVariant?.label || selItem.variantLabel;
+                const flavorText = selItem.selectedFlavor?.label || selItem.flavorLabel;
+                let selLabel = `    + ${selItem.productTitle || selItem.title} (x${group.quantity})`;
+                if (variantText) selLabel += ` - ${variantText}`;
+                if (flavorText) selLabel += ` / ${flavorText}`;
+                drawTextLine(selLabel, fItemSub, 'left', 3);
+              });
+            }
+            if (item.subItems && item.subItems.length > 0) {
+              UrduCanvasRenderer.groupSubItems(item.subItems).forEach((group) => {
+                const priceAdd = group.item.price > 0 ? ` (+${(group.item.price * group.quantity).toFixed(0)})` : '';
+                drawTextLine(`    + ${group.quantity > 1 ? `${group.quantity}x ` : ''}${group.item.title}${priceAdd}`, fItemSub, 'left', 3);
+              });
+            }
+            if ((item.notes || item.instructions) && s.showItemNotesOnReceipt) {
+              drawTextLine(`    * NOTE: ${(item.notes || item.instructions)}`, fItemSub, 'left', 3);
+            }
+            y += 4;
+          });
+        } else {
+          // Classic table design
+          const colItemW = is80 ? 280 : 180;
 
           if (isDrawing) {
+            ctx.font = fItemTitle.font;
             ctx.fillStyle = '#000000';
             ctx.textAlign = 'left';
-            ctx.font = fontItemTitle;
-            ctx.fillText(titleLines[0] || title, padding, y + itemTitleSize);
+            ctx.fillText('ITEM', padding, y + fItemTitle.fontSize);
 
-            ctx.font = fontBodyBold;
             ctx.textAlign = 'center';
-            ctx.direction = 'ltr';
-            ctx.fillText(qtyStr, padding + colItemW + (is80 ? 45 : 35), y + itemTitleSize);
+            ctx.fillText('QTY', padding + colItemW + (is80 ? 45 : 35), y + fItemTitle.fontSize);
 
             if (is80) {
               ctx.textAlign = 'right';
-              ctx.fillText(priceStr, padding + colItemW + 155, y + itemTitleSize);
+              ctx.fillText('PRICE', padding + colItemW + 155, y + fItemTitle.fontSize);
             }
 
             ctx.textAlign = 'right';
-            ctx.fillText(totalStr, canvasWidth - padding, y + itemTitleSize);
+            ctx.fillText('TOTAL', canvasWidth - padding, y + fItemTitle.fontSize);
           }
-          y += itemTitleSize + 8;
+          y += fItemTitle.fontSize + 8;
+          drawDivider(false);
 
-          // Remaining title lines if wrapped
-          for (let l = 1; l < titleLines.length; l++) {
+          order.items?.forEach((item: any) => {
+            const title = (item.titleUrdu || item.nameUrdu) 
+              ? `${item.title || item.name || 'Item'} (${item.titleUrdu || item.nameUrdu})` 
+              : (item.title || item.name || 'Item');
+
+            const effectiveUnitPrice = item.price + (item.subItems?.reduce((acc: number, si: any) => acc + (si.price || 0), 0) || 0);
+            const qtyStr = (item.quantity || 1).toString();
+            const priceStr = effectiveUnitPrice.toFixed(0);
+            const totalStr = (effectiveUnitPrice * (item.quantity || 1)).toFixed(0);
+
+            ctx.font = fItemTitle.font;
+            const isTitleUrdu = hasUrduText(title);
+            ctx.direction = isTitleUrdu ? 'rtl' : 'ltr';
+            const titleLines = UrduCanvasRenderer.wrapText(ctx, title, colItemW);
+
             if (isDrawing) {
-              ctx.font = fontItemTitle;
+              ctx.fillStyle = '#000000';
               ctx.textAlign = 'left';
-              ctx.direction = isTitleUrdu ? 'rtl' : 'ltr';
-              ctx.fillText(titleLines[l], padding, y + itemTitleSize);
-            }
-            y += itemTitleSize + 6;
-          }
+              ctx.font = fItemTitle.font;
+              ctx.fillText(titleLines[0] || title, padding, y + fItemTitle.fontSize);
 
-          // Sub-details (Variants, Flavors, Deals, Sub-items, Notes)
-          const subSize = is80 ? 19 : 15;
-          if (item.selectedVariant) {
-            const vLabel = (item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu) ? `${item.selectedVariant.label} (${item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu})` : item.selectedVariant.label;
-            drawTextLine(`  - SIZE: ${vLabel}`, fontItemSub, 'left', subSize, 4);
-          }
-          if (item.selectedFlavor) {
-            drawTextLine(`  - FLAVOR: ${item.selectedFlavor.label}`, fontItemSub, 'left', subSize, 4);
-          }
-          if (item.category === 'deals' && item.items) {
-            item.items
-              .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
-              .forEach((sub: any) => {
-                drawTextLine(`  + ${sub.productTitle || sub.title} (x${sub.quantity})`, fontItemSub, 'left', subSize, 4);
+              ctx.font = fItemContent.font;
+              ctx.textAlign = 'center';
+              ctx.direction = 'ltr';
+              ctx.fillText(qtyStr, padding + colItemW + (is80 ? 45 : 35), y + fItemTitle.fontSize);
+
+              if (is80) {
+                ctx.textAlign = 'right';
+                ctx.fillText(priceStr, padding + colItemW + 155, y + fItemTitle.fontSize);
+              }
+
+              ctx.textAlign = 'right';
+              ctx.fillText(totalStr, canvasWidth - padding, y + fItemTitle.fontSize);
+            }
+            y += fItemTitle.fontSize + 8;
+
+            for (let l = 1; l < titleLines.length; l++) {
+              if (isDrawing) {
+                ctx.font = fItemTitle.font;
+                ctx.textAlign = 'left';
+                ctx.direction = isTitleUrdu ? 'rtl' : 'ltr';
+                ctx.fillText(titleLines[l], padding, y + fItemTitle.fontSize);
+              }
+              y += fItemTitle.fontSize + 6;
+            }
+
+            if (item.selectedVariant) {
+              const vLabel = (item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu) ? `${item.selectedVariant.label} (${item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu})` : item.selectedVariant.label;
+              drawTextLine(`  - SIZE: ${vLabel}`, fItemSub, 'left', 3);
+            }
+            if (item.selectedFlavor) {
+              drawTextLine(`  - FLAVOR: ${item.selectedFlavor.label}`, fItemSub, 'left', 3);
+            }
+            if (item.category === 'deals' && item.items) {
+              item.items
+                .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
+                .forEach((sub: any) => {
+                  drawTextLine(`  + ${sub.productTitle || sub.title} (x${sub.quantity})`, fItemSub, 'left', 3);
+                });
+            }
+            if (item.selectedSelections && item.selectedSelections.length > 0) {
+              UrduCanvasRenderer.groupSubItems(item.selectedSelections).forEach((group) => {
+                const selItem = group.item;
+                const variantText = selItem.selectedVariant?.label || selItem.variantLabel;
+                const flavorText = selItem.selectedFlavor?.label || selItem.flavorLabel;
+                let selLabel = `  + ${selItem.productTitle || selItem.title} (x${group.quantity})`;
+                if (variantText) selLabel += ` - ${variantText}`;
+                if (flavorText) selLabel += ` / ${flavorText}`;
+                drawTextLine(selLabel, fItemSub, 'left', 3);
               });
-          }
-          if (item.selectedSelections && item.selectedSelections.length > 0) {
-            UrduCanvasRenderer.groupSubItems(item.selectedSelections).forEach((group) => {
-              const selItem = group.item;
-              const variantText = selItem.selectedVariant?.label || selItem.variantLabel;
-              const flavorText = selItem.selectedFlavor?.label || selItem.flavorLabel;
-              let selLabel = `  + ${selItem.productTitle || selItem.title} (x${group.quantity})`;
-              if (variantText) selLabel += ` - ${variantText}`;
-              if (flavorText) selLabel += ` / ${flavorText}`;
-              drawTextLine(selLabel, fontItemSub, 'left', subSize, 4);
-            });
-          }
-          if (item.subItems && item.subItems.length > 0) {
-            UrduCanvasRenderer.groupSubItems(item.subItems).forEach((group) => {
-              const priceAdd = group.item.price > 0 ? ` (+${(group.item.price * group.quantity).toFixed(0)})` : '';
-              drawTextLine(`  + ${group.quantity > 1 ? `${group.quantity}x ` : ''}${group.item.title}${priceAdd}`, fontItemSub, 'left', subSize, 4);
-            });
-          }
-          if ((item.notes || item.instructions) && options.receiptSettings?.showItemNotesOnReceipt !== false) {
-            drawTextLine(`  * NOTE: ${(item.notes || item.instructions).toUpperCase()}`, `italic ${subSize}px ${fontFamily}`, 'left', subSize, 4);
-          }
-          y += 6;
-        });
+            }
+            if (item.subItems && item.subItems.length > 0) {
+              UrduCanvasRenderer.groupSubItems(item.subItems).forEach((group) => {
+                const priceAdd = group.item.price > 0 ? ` (+${(group.item.price * group.quantity).toFixed(0)})` : '';
+                drawTextLine(`  + ${group.quantity > 1 ? `${group.quantity}x ` : ''}${group.item.title}${priceAdd}`, fItemSub, 'left', 3);
+              });
+            }
+            if ((item.notes || item.instructions) && s.showItemNotesOnReceipt) {
+              drawTextLine(`  * NOTE: ${(item.notes || item.instructions)}`, fItemSub, 'left', 3);
+            }
+            y += 4;
+          });
+        }
 
         drawDivider(true);
       }
 
       // 6. Financial Totals
       if (s.showTotals) {
-        const bodySize = is80 ? 22 : 17;
-        drawTwoCols('SUBTOTAL:', (order.subtotal || 0).toFixed(0), fontBody, bodySize);
+        drawTwoCols('SUBTOTAL:', (order.subtotal || 0).toFixed(0), fFinancial);
         if (order.discount > 0) {
-          drawTwoCols('Discount:', `-${(order.discount || 0).toFixed(0)}`, fontBody, bodySize);
+          drawTwoCols('Discount:', `-${(order.discount || 0).toFixed(0)}`, fFinancial);
         }
         if (order.deliveryFee > 0) {
-          drawTwoCols('DELIVERY FEE:', (order.deliveryFee || 0).toFixed(0), fontBody, bodySize);
+          drawTwoCols('DELIVERY FEE:', (order.deliveryFee || 0).toFixed(0), fFinancial);
         }
         if (order.packagingCharges > 0) {
-          drawTwoCols('PACKAGING:', (order.packagingCharges || 0).toFixed(0), fontBody, bodySize);
+          drawTwoCols('PACKAGING:', (order.packagingCharges || 0).toFixed(0), fFinancial);
         }
         if (order.tax > 0) {
-          drawTwoCols('TAX:', (order.tax || 0).toFixed(0), fontBody, bodySize);
+          drawTwoCols('TAX:', (order.tax || 0).toFixed(0), fFinancial);
         }
         drawDivider(true);
-        drawTwoCols('TOTAL:', (order.total || 0).toFixed(0), fontTotalBig, is80 ? 36 : 28, true);
+        drawTwoCols('TOTAL:', (order.total || 0).toFixed(0), fTotal);
         drawDoubleDivider();
 
         if (s.showLedgerBalance && isLedgerOrder && order.customerLedgerBalance !== undefined) {
-          drawTwoCols('Remaining:', order.customerLedgerBalance.toLocaleString(), fontBodyBold, bodySize);
+          drawTwoCols('Remaining:', order.customerLedgerBalance.toLocaleString(), fFinancial);
         }
       }
 
       // Customer Note (Delivery Instructions)
-      if (order.deliveryInstructions && options.receiptSettings?.showGeneralNotesOnReceipt !== false) {
+      if (order.deliveryInstructions && s.showGeneralNotesOnReceipt) {
         drawDivider(true);
-        drawTextLine('CUSTOMER NOTE:', fontBodyBold, 'left', is80 ? 22 : 17, 4);
-        drawTextLine(order.deliveryInstructions.toUpperCase(), fontBody, 'left', is80 ? 22 : 17, 6);
+        drawTextLine('CUSTOMER NOTE:', fOrderInfo, 'left', 4);
+        drawTextLine(order.deliveryInstructions, fOrderInfo, 'left', 6);
         drawDivider(true);
       }
 
-
-
       // 8. Footer Message
       if (s.showFooter && s.footerMessage) {
-        drawTextLine(s.footerMessage, fontSubHeader, 'center', is80 ? 22 : 17, 8);
+        drawTextLine(s.footerMessage, fFooter, 'center', 8);
       }
 
       y += padding + 10;
@@ -545,7 +704,7 @@ export class UrduCanvasRenderer {
 
     const is80 = options.width === 80;
     const canvasWidth = is80 ? 576 : 384;
-    const padding = is80 ? 20 : 12;
+    const padding = options.receiptSettings?.pagePadding !== undefined ? options.receiptSettings.pagePadding : (is80 ? 20 : 12);
     const printableWidth = canvasWidth - (padding * 2);
 
     const canvas = document.createElement('canvas');
@@ -553,35 +712,42 @@ export class UrduCanvasRenderer {
     const ctx = canvas.getContext('2d');
     if (!ctx) return new Uint8Array(0);
 
-    const fontFamily = "'Segoe UI', 'Noto Naskh Arabic', 'Urdu Typesetting', Arial, sans-serif";
-    const fontHeader = `bold ${is80 ? 32 : 24}px ${fontFamily}`;
-    const fontOrderNo = `bold ${is80 ? 50 : 38}px ${fontFamily}`;
-    const fontBody = `${is80 ? 22 : 17}px ${fontFamily}`;
-    const fontItemBig = `bold ${is80 ? 28 : 22}px ${fontFamily}`;
-    const fontItemSub = `bold ${is80 ? 22 : 17}px ${fontFamily}`;
+    const kotTypo = options.receiptSettings?.typography?.kot || {};
+
+    const fHeader = this.getFontSpec(kotTypo.header, is80 ? 32 : 24, is80, 'black', false, true, 8);
+    const fMeta = this.getFontSpec(kotTypo.meta, is80 ? 20 : 16, is80, 'black', false, false, 6);
+    const fOrderNo = this.getFontSpec(kotTypo.orderNumber, is80 ? 46 : 34, is80, 'black', false, true, 8);
+    const fItemDesc = this.getFontSpec(kotTypo.itemDescription, is80 ? 26 : 20, is80, 'bold', false, false, 6);
+    const fItemSub = this.getFontSpec(kotTypo.itemSubContent, is80 ? 20 : 16, is80, 'bold', false, false, 4);
+    const fInstructions = this.getFontSpec(kotTypo.instructions, is80 ? 24 : 18, is80, 'black', true, false, 6);
+
+    const showItemNotes = options.receiptSettings?.showItemNotesOnKOT !== false;
+    const showGeneralNotes = options.receiptSettings?.showGeneralNotesOnKOT !== false;
 
     const drawContent = (isDrawing: boolean): number => {
       let y = padding;
 
-      const drawText = (text: string, font: string, align: 'left' | 'center' | 'right', fontSize: number, extraMargin: number = 6): void => {
+      const drawText = (text: string, fontSpec: any, align: 'left' | 'center' | 'right', overrideMargin?: number): void => {
         if (!text) return;
-        ctx.font = font;
+        const textToDraw = fontSpec.isUppercase ? text.toUpperCase() : text;
+        ctx.font = fontSpec.font;
         ctx.fillStyle = '#000000';
         ctx.textAlign = align;
 
-        const isUrdu = hasUrduText(text);
+        const isUrdu = hasUrduText(textToDraw);
         ctx.direction = isUrdu ? 'rtl' : 'ltr';
 
-        const lines = UrduCanvasRenderer.wrapText(ctx, text, printableWidth);
+        const lines = UrduCanvasRenderer.wrapText(ctx, textToDraw, printableWidth);
+        const margin = overrideMargin !== undefined ? overrideMargin : fontSpec.spacing;
         lines.forEach((line) => {
           if (isDrawing) {
             let xPos = padding;
             if (align === 'center') xPos = canvasWidth / 2;
             else if (align === 'right') xPos = canvasWidth - padding;
 
-            ctx.fillText(line, xPos, y + fontSize);
+            ctx.fillText(line, xPos, y + fontSpec.fontSize);
           }
-          y += fontSize + extraMargin;
+          y += fontSpec.fontSize + margin;
         });
       };
 
@@ -598,16 +764,16 @@ export class UrduCanvasRenderer {
       };
 
       // Header
-      drawText(`${targetRole.toUpperCase()} ORDER`, fontHeader, 'center', is80 ? 32 : 24, 8);
+      drawText(`${targetRole.toUpperCase()} ORDER`, fHeader, 'center');
       drawDivider();
 
       // Order Metadata
       const displayOrderNo = (order.orderNumber || order.id?.substring(0, 6) || '000').toString().split('-').pop();
-      drawText(`ORDER: #${displayOrderNo}`, fontOrderNo, 'left', is80 ? 50 : 38, 8);
-      drawText(`TIME : ${new Date().toLocaleTimeString()}`, fontBody, 'left', is80 ? 22 : 17, 6);
-      drawText(`TYPE : ${(order.deliveryMethod || 'Walk-in').toUpperCase()}`, fontBody, 'left', is80 ? 22 : 17, 6);
+      drawText(`ORDER: #${displayOrderNo}`, fOrderNo, 'left');
+      drawText(`TIME : ${new Date().toLocaleTimeString()}`, fMeta, 'left');
+      drawText(`TYPE : ${(order.deliveryMethod || 'Walk-in').toUpperCase()}`, fMeta, 'left');
       if (order.tableNumber) {
-        drawText(`TABLE: ${order.tableNumber}`, fontBody, 'left', is80 ? 22 : 17, 6);
+        drawText(`TABLE: ${order.tableNumber}`, fMeta, 'left');
       }
       drawDivider();
 
@@ -617,24 +783,23 @@ export class UrduCanvasRenderer {
           ? `${item.title || item.name || 'Item'} (${item.titleUrdu || item.nameUrdu})`
           : (item.title || item.name || 'Item');
 
-        drawText(`${item.quantity || 1}x ${title}`, fontItemBig, 'left', is80 ? 28 : 22, 8);
+        drawText(`${item.quantity || 1}x ${title}`, fItemDesc, 'left');
 
-        const subSize = is80 ? 22 : 17;
         if (item.selectedVariant) {
           const vLabel = (item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu) ? `${item.selectedVariant.label} (${item.selectedVariant.labelUrdu || item.selectedVariant.nameUrdu})` : item.selectedVariant.label;
-          drawText(`   > ${vLabel}`, fontItemSub, 'left', subSize, 4);
+          drawText(`   > ${vLabel}`, fItemSub, 'left');
         }
         if (item.selectedFlavor) {
-          drawText(`   > ${item.selectedFlavor.label}`, fontItemSub, 'left', subSize, 4);
+          drawText(`   > ${item.selectedFlavor.label}`, fItemSub, 'left');
         }
-        if (item.instructions && options.receiptSettings?.showItemNotesOnKOT !== false) {
-          drawText(`   * NOTE: ${item.instructions}`, `italic ${subSize}px ${fontFamily}`, 'left', subSize, 4);
+        if (item.instructions && showItemNotes) {
+          drawText(`   * NOTE: ${item.instructions}`, fInstructions, 'left');
         }
         if (item.category === 'deals' && item.items) {
           item.items
             .filter((sub: any) => sub.selectionType !== 'category' && !sub.isFlavorDynamic)
             .forEach((sub: any) => {
-              drawText(`   + ${sub.quantity}x ${sub.productTitle || sub.title}`, fontItemSub, 'left', subSize, 4);
+              drawText(`   + ${sub.quantity}x ${sub.productTitle || sub.title}`, fItemSub, 'left');
             });
         }
         if (item.selectedSelections && item.selectedSelections.length > 0) {
@@ -645,21 +810,21 @@ export class UrduCanvasRenderer {
             let label = `   + ${group.quantity}x ${selItem.productTitle || selItem.title}`;
             if (variantText) label += ` - ${variantText}`;
             if (flavorText) label += ` / ${flavorText}`;
-            drawText(label, fontItemSub, 'left', subSize, 4);
+            drawText(label, fItemSub, 'left');
           });
         }
         if (item.subItems && item.subItems.length > 0) {
           UrduCanvasRenderer.groupSubItems(item.subItems).forEach((group) => {
-            drawText(`   + ${group.quantity}x ${group.item.title}`, fontItemSub, 'left', subSize, 4);
+            drawText(`   + ${group.quantity}x ${group.item.title}`, fItemSub, 'left');
           });
         }
         y += 6;
       });
 
       drawDivider();
-      if (order.kitchenInstructions && options.receiptSettings?.showGeneralNotesOnKOT !== false) {
-        drawText('GENERAL NOTE:', fontBody, 'left', is80 ? 22 : 17, 4);
-        drawText(order.kitchenInstructions, fontBody, 'left', is80 ? 22 : 17, 6);
+      if (order.kitchenInstructions && showGeneralNotes) {
+        drawText('GENERAL NOTE:', fMeta, 'left', 4);
+        drawText(order.kitchenInstructions, fInstructions, 'left');
       }
 
       y += padding + 10;

@@ -13,6 +13,7 @@ import { db } from '../firebase';
 import { useNotificationStore } from '../store/useNotificationStore';
 import { doc, setDoc, addDoc, collection } from 'firebase/firestore';
 import { useLocalServerStore } from '../store/useLocalServerStore';
+import { isTauriEnvironment } from '../utils/tauriUtils';
 
 // Barcode rendering sub-component
 interface BarcodeProps {
@@ -349,21 +350,42 @@ export default function BarcodePrinter() {
             }
 
             // --- Local MongoDB Mode ---
-            if (isMongoLocalEnabled && mongoIp) {
-                const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1') ? '127.0.0.1' : mongoIp;
-                const existingLocalId = (receiptSettings as any)?.id || (receiptSettings as any)?._id || 'default';
+            if (isMongoLocalEnabled) {
+                const targetIp = (mongoIp === 'localhost' || mongoIp === '127.0.0.1' || !mongoIp) ? '127.0.0.1' : mongoIp;
+                const existingLocalId = (receiptSettings as any)?.id || 'default';
+                const { _id: _pId, _docId: _pDocId, __v: _pV, ...cleanPayload } = payload as any;
 
-                const res = await Promise.race([
-                    fetch(`http://${targetIp}:3001/api/receipt_settings/${existingLocalId}`, {
-                        method: 'PUT',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ ...payload, id: existingLocalId }),
-                    }),
-                    new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
-                ]);
+                const isTauri = isTauriEnvironment();
+                let saved = false;
 
-                if (!res.ok) {
-                    throw new Error(`Local server responded with ${res.status}`);
+                if (isTauri) {
+                    try {
+                        const { mongoService } = await import('../services/mongoService');
+                        await mongoService.updateOne(
+                            'receiptsettings',
+                            { id: existingLocalId },
+                            { ...cleanPayload, id: existingLocalId, isSynced: false },
+                            true
+                        );
+                        saved = true;
+                    } catch (tauriErr) {
+                        console.warn('[BarcodePrinter] Native Tauri mongo save failed, falling back to HTTP API:', tauriErr);
+                    }
+                }
+
+                if (!saved) {
+                    const res = await Promise.race([
+                        fetch(`http://${targetIp}:3001/api/receipt_settings/${existingLocalId}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ ...cleanPayload, id: existingLocalId }),
+                        }),
+                        new Promise<Response>((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), 5000))
+                    ]);
+
+                    if (!res.ok) {
+                        throw new Error(`Local server responded with ${res.status}`);
+                    }
                 }
 
                 localStorage.setItem('receipt_settings', JSON.stringify(payload));
