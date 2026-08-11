@@ -83,11 +83,11 @@ async function runRelease(newVersion) {
         console.log(`  ➔ git push origin main`);
         execSync('git push origin main', { stdio: 'inherit', cwd: __dirname });
 
-        console.log(`  ➔ git tag ${tagVersion}`);
-        execSync(`git tag ${tagVersion}`, { stdio: 'inherit', cwd: __dirname });
+        console.log(`  ➔ git tag -f ${tagVersion} -m "${commitMessage}"`);
+        execSync(`git tag -f ${tagVersion} -m "${commitMessage}"`, { stdio: 'inherit', cwd: __dirname });
 
-        console.log(`  ➔ git push origin ${tagVersion}`);
-        execSync(`git push origin ${tagVersion}`, { stdio: 'inherit', cwd: __dirname });
+        console.log(`  ➔ git push origin ${tagVersion} --force`);
+        execSync(`git push origin ${tagVersion} --force`, { stdio: 'inherit', cwd: __dirname });
 
         console.log(`\n🎉 SUCCESS! Release ${tagVersion} completed and pushed to GitHub!`);
     } catch (err) {
