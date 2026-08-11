@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import { auth, db, dynamicEnv } from '../firebase';
 import { doc, getDoc, getDocFromServer } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import { localVault } from '../utils/encryption';
-import { ShieldCheck, AlertCircle, CheckCircle, Mail, Lock, Eye, EyeOff } from 'lucide-react';
+import { ShieldCheck, AlertCircle, CheckCircle, Mail, Lock, Eye, EyeOff, FolderKey, Database, X, Upload, Code, Trash2 } from 'lucide-react';
+import { saveCustomConfigPayload, getStoredCustomConfig, clearStoredCustomConfig, type FirebaseCustomConfig } from '../utils/customDbVault';
 
 export default function Login() {
     const [email, setEmail] = useState('');
@@ -17,6 +18,10 @@ export default function Login() {
     const [rememberMe, setRememberMe] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [restaurantName, setRestaurantName] = useState(dynamicEnv.appTitle || 'Management');
+    const [activeCustomDb, setActiveCustomDb] = useState<FirebaseCustomConfig | null>(() => getStoredCustomConfig());
+    const [showConfigModal, setShowConfigModal] = useState(false);
+    const [pastedText, setPastedText] = useState('');
+    const fileInputRef = React.useRef<HTMLInputElement | null>(null);
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -178,6 +183,77 @@ export default function Login() {
         }
     };
 
+    const handleConfigFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        setFormError('');
+        setSuccess('');
+
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+            const content = evt.target?.result as string;
+            if (!content) return;
+
+            const res = saveCustomConfigPayload(content);
+            if (res.success && res.config) {
+                setActiveCustomDb(res.config);
+                setShowConfigModal(false);
+                setSuccess(`Custom Database loaded (${res.config.projectId})! Reloading application...`);
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1200);
+            } else {
+                setFormError(`Config Upload Failed: ${res.message}`);
+            }
+        };
+        reader.onerror = () => {
+            setFormError('Failed to read selected config file.');
+        };
+        reader.readAsText(file);
+    };
+
+    const handleApplyPastedConfig = () => {
+        if (!pastedText.trim()) {
+            setFormError('Please enter or paste your encrypted DB config text.');
+            return;
+        }
+
+        setFormError('');
+        setSuccess('');
+
+        const res = saveCustomConfigPayload(pastedText);
+        if (res.success && res.config) {
+            setActiveCustomDb(res.config);
+            setShowConfigModal(false);
+            setSuccess(`Custom Database loaded (${res.config.projectId})! Reloading application...`);
+            setTimeout(() => {
+                window.location.reload();
+            }, 1200);
+        } else {
+            setFormError(`Config Application Failed: ${res.message}`);
+        }
+    };
+
+    const secretClickCount = useRef(0);
+    const secretClickTimer = useRef<any>(null);
+
+    const handleCopyrightClick = () => {
+        secretClickCount.current += 1;
+        if (secretClickTimer.current) {
+            clearTimeout(secretClickTimer.current);
+        }
+
+        if (secretClickCount.current >= 3) {
+            secretClickCount.current = 0;
+            setShowConfigModal(true);
+        } else {
+            secretClickTimer.current = setTimeout(() => {
+                secretClickCount.current = 0;
+            }, 1500);
+        }
+    };
+
     return (
         <div className="min-h-screen w-full flex items-center justify-center bg-dark relative overflow-hidden">
             <div className="absolute top-[-10%] left-[-10%] size-[500px] bg-primary/10 rounded-full blur-[120px]"></div>
@@ -296,13 +372,136 @@ export default function Login() {
                         </button>
                     </form>
 
-                    <div className="mt-8 pt-8 border-t border-border-subtle text-center">
-                        <p className="text-[10px] text-text-muted uppercase tracking-widest">
+                    {/* Hidden file input for Option A */}
+                    <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".json,.techdine,.txt"
+                        onChange={handleConfigFileSelect}
+                        className="hidden"
+                    />
+
+                    {/* Secret Trigger Footer (3-Click on Copyright or Discrete ? Icon) */}
+                    <div className="mt-8 pt-6 border-t border-border-subtle flex items-center justify-between text-center select-none">
+                        <p
+                            onClick={handleCopyrightClick}
+                            className="flex-1 text-[10px] text-text-muted/60 hover:text-text-muted uppercase tracking-widest cursor-pointer transition-colors"
+                            title="Triple-click for Database Setup"
+                        >
                             © {new Date().getFullYear()} {restaurantName} Management
+                            {activeCustomDb && (
+                                <span className="inline-block size-1.5 rounded-full bg-amber-400 ml-2 animate-pulse" title={`Custom DB Active (${activeCustomDb.projectId})`}></span>
+                            )}
                         </p>
+                        <button
+                            type="button"
+                            onClick={() => setShowConfigModal(true)}
+                            className="p-1 text-text-muted/30 hover:text-primary transition-colors cursor-pointer text-[10px] font-bold"
+                            title="DB Config"
+                        >
+                            ?
+                        </button>
                     </div>
                 </div>
             </div>
+
+            {/* Custom Database Config Modal (Dual Option: File Upload + Paste Text) */}
+            {showConfigModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-dark/80 backdrop-blur-md animate-in fade-in duration-200">
+                    <div className="relative w-full max-w-md bg-surface-dark border border-border-subtle/80 rounded-3xl overflow-hidden shadow-2xl p-6 space-y-6">
+                        {/* Header */}
+                        <div className="flex items-center justify-between border-b border-border-subtle/40 pb-4">
+                            <div className="flex items-center gap-3">
+                                <div className="size-10 bg-primary/10 border border-primary/20 rounded-xl flex items-center justify-center text-primary">
+                                    <FolderKey className="w-5 h-5" />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-black uppercase text-white tracking-wider">Custom Database Setup</h3>
+                                    <p className="text-[10px] text-text-muted font-mono">Legacy Dedicated Firebase Config</p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => setShowConfigModal(false)}
+                                className="size-8 rounded-full bg-surface-lighter hover:bg-surface flex items-center justify-center text-text-muted hover:text-white transition-colors cursor-pointer border border-border-subtle"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        {/* Active DB Status */}
+                        {activeCustomDb && (
+                            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center justify-between">
+                                <div className="flex items-center gap-2 text-amber-400 text-xs font-bold uppercase tracking-wider">
+                                    <Database size={14} />
+                                    <span>Active: {activeCustomDb.projectId}</span>
+                                </div>
+                                <button
+                                    onClick={() => {
+                                        clearStoredCustomConfig();
+                                        setActiveCustomDb(null);
+                                        setShowConfigModal(false);
+                                        setSuccess('Custom DB removed. Reset to Default Multi-Tenant DB. Reloading...');
+                                        setTimeout(() => window.location.reload(), 1200);
+                                    }}
+                                    className="px-2.5 py-1 bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded-lg text-[9px] font-black uppercase tracking-wider border border-red-500/30 flex items-center gap-1 transition-all cursor-pointer"
+                                >
+                                    <Trash2 size={10} />
+                                    <span>Remove</span>
+                                </button>
+                            </div>
+                        )}
+
+                        {/* Option A: Upload File */}
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black uppercase text-text-muted tracking-widest flex items-center gap-1.5">
+                                <Upload size={12} className="text-primary" />
+                                <span>Option A: Upload Config File (.techdine / .json)</span>
+                            </label>
+                            <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                className="w-full py-3.5 px-4 bg-surface-lighter hover:bg-surface border border-border-subtle hover:border-primary/50 rounded-2xl transition-all flex items-center justify-center gap-3 cursor-pointer group"
+                            >
+                                <FolderKey size={18} className="text-primary group-hover:scale-110 transition-transform" />
+                                <span className="text-xs font-bold uppercase tracking-wider text-text-main">
+                                    Choose Config File
+                                </span>
+                            </button>
+                        </div>
+
+                        {/* Divider */}
+                        <div className="flex items-center gap-3">
+                            <div className="flex-1 h-px bg-border-subtle/50"></div>
+                            <span className="text-[9px] font-black uppercase text-text-muted tracking-widest">OR</span>
+                            <div className="flex-1 h-px bg-border-subtle/50"></div>
+                        </div>
+
+                        {/* Option B: Paste Encrypted Key / Text */}
+                        <div className="space-y-2">
+                            <label className="text-[10px] font-black uppercase text-text-muted tracking-widest flex items-center gap-1.5">
+                                <Code size={12} className="text-primary" />
+                                <span>Option B: Paste Encrypted Key / Text</span>
+                            </label>
+                            <textarea
+                                value={pastedText}
+                                onChange={(e) => setPastedText(e.target.value)}
+                                rows={3}
+                                placeholder="Paste encrypted AES text string (e.g. U2FsdGVkX1...)"
+                                className="w-full bg-dark/60 border border-border-subtle rounded-2xl p-3 text-xs font-mono text-text-main placeholder-text-muted/40 focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all resize-none"
+                            />
+                            <button
+                                type="button"
+                                onClick={handleApplyPastedConfig}
+                                disabled={!pastedText.trim()}
+                                className="w-full py-3 bg-primary text-black font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-primary/90 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-primary/10"
+                            >
+                                <Database size={14} />
+                                <span>Apply Key & Connect DB</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

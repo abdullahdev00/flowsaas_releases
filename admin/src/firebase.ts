@@ -3,6 +3,8 @@ import { getAuth } from "firebase/auth";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache, setLogLevel, disableNetwork, enableNetwork } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
+import { getStoredCustomConfig } from './utils/customDbVault';
+
 // 🤫 Silence Firestore console noise (prevents red errors when offline)
 setLogLevel('silent');
 
@@ -26,17 +28,37 @@ const getWebEnv = () => ({
     adminSiteId: import.meta.env.VITE_FIREBASE_ADMIN_SITE_ID,
 });
 
-// Standard Web Build
-dynamicEnv = getWebEnv();
-finalConfig = {
-    apiKey: dynamicEnv.apiKey,
-    authDomain: dynamicEnv.authDomain,
-    projectId: dynamicEnv.projectId,
-    storageBucket: dynamicEnv.storageBucket,
-    messagingSenderId: dynamicEnv.messagingSenderId,
-    appId: dynamicEnv.appId,
-    measurementId: dynamicEnv.measurementId
-};
+const defaultEnv = getWebEnv();
+const customConfig = getStoredCustomConfig();
+
+if (customConfig) {
+    dynamicEnv = {
+        ...defaultEnv,
+        ...customConfig,
+        appTitle: customConfig.appTitle || defaultEnv.appTitle || 'TechDine POS'
+    };
+    finalConfig = {
+        apiKey: customConfig.apiKey,
+        authDomain: customConfig.authDomain || `${customConfig.projectId}.firebaseapp.com`,
+        projectId: customConfig.projectId,
+        storageBucket: customConfig.storageBucket || `${customConfig.projectId}.appspot.com`,
+        messagingSenderId: customConfig.messagingSenderId || defaultEnv.messagingSenderId,
+        appId: customConfig.appId || defaultEnv.appId,
+        measurementId: customConfig.measurementId || defaultEnv.measurementId
+    };
+    console.log(`[firebase.ts] Initialized with CUSTOM Database (${customConfig.projectId})`);
+} else {
+    dynamicEnv = defaultEnv;
+    finalConfig = {
+        apiKey: dynamicEnv.apiKey,
+        authDomain: dynamicEnv.authDomain,
+        projectId: dynamicEnv.projectId,
+        storageBucket: dynamicEnv.storageBucket,
+        messagingSenderId: dynamicEnv.messagingSenderId,
+        appId: dynamicEnv.appId,
+        measurementId: dynamicEnv.measurementId
+    };
+}
 
 export const firebaseConfig = finalConfig;
 export { dynamicEnv };

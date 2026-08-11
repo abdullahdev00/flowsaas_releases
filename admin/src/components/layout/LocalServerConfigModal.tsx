@@ -15,6 +15,7 @@ import DatabaseBackupModal from './DatabaseBackupModal';
 import ConfirmationModal from '../ui/ConfirmationModal';
 import { VideoIconButton } from '../common/VideoIconButton';
 import { UpdateCheckModal } from './UpdateCheckModal';
+import { getStoredCustomConfig, clearStoredCustomConfig, type FirebaseCustomConfig } from '../../utils/customDbVault';
 
 
 // Global utility: Kill ALL active camera tracks in the browser
@@ -167,6 +168,7 @@ export default function LocalServerConfigModal({
     const [showClearDbConfirm, setShowClearDbConfirm] = useState(false);
     const [isClearingDb, setIsClearingDb] = useState(false);
     const [showSoftwareUpdateModal, setShowSoftwareUpdateModal] = useState(false);
+    const [customDbConfig, setCustomDbConfig] = useState<FirebaseCustomConfig | null>(() => getStoredCustomConfig());
 
     const isLocalhost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
@@ -2366,6 +2368,55 @@ export default function LocalServerConfigModal({
                             </div>
                             <Zap size={10} className="text-primary opacity-50 group-hover:opacity-100 transition-all" />
                         </button>
+                    </div>
+
+                    {/* Custom Database Config Status & Reset */}
+                    <div className="pt-2 border-t border-border-subtle">
+                        {customDbConfig ? (
+                            <div className="p-3 rounded-2xl bg-amber-500/5 border border-amber-500/20 space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2 text-amber-400">
+                                        <Database size={16} />
+                                        <h4 className="text-xs font-black uppercase tracking-tight">Custom DB Active</h4>
+                                    </div>
+                                    <span className="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 font-mono text-[9px] font-bold">
+                                        {customDbConfig.projectId}
+                                    </span>
+                                </div>
+                                <p className="text-[9px] text-text-muted leading-relaxed">
+                                    This device is locked to a dedicated custom Firebase database ({customDbConfig.projectId}).
+                                </p>
+                                <button
+                                    onClick={() => {
+                                        clearStoredCustomConfig();
+                                        setCustomDbConfig(null);
+                                        addNotification({
+                                            title: 'Custom DB Removed',
+                                            message: 'Device reset to Default Multi-Tenant Cloud DB. Reloading...',
+                                            type: 'info'
+                                        });
+                                        setTimeout(() => window.location.reload(), 1200);
+                                    }}
+                                    className="w-full py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer flex items-center justify-center gap-2"
+                                >
+                                    <Trash2 size={12} />
+                                    <span>Remove Custom DB Config (Reset Device)</span>
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="p-3 rounded-2xl bg-surface-lighter/50 border border-border-subtle/50 flex items-center justify-between text-text-muted">
+                                <div className="flex items-center gap-2.5">
+                                    <Cloud size={16} className="text-primary" />
+                                    <div>
+                                        <h4 className="text-[10px] font-black uppercase tracking-tight text-text-main">Multi-Tenant Cloud DB Active</h4>
+                                        <p className="text-[8px] font-medium text-text-muted">Connected to default shared Cloud database</p>
+                                    </div>
+                                </div>
+                                <span className="px-2 py-0.5 rounded-md bg-primary/10 text-primary text-[8px] font-black uppercase tracking-wider">
+                                    Default
+                                </span>
+                            </div>
+                        )}
                     </div>
 
                     {/* Navigate to Onboarding - Localhost Only */}
