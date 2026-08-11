@@ -16,6 +16,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "generate:client-configs": "node ../generate_client_configs.js",
+    "release": "node ../release_version.js",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"
