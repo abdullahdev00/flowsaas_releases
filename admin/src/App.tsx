@@ -50,6 +50,7 @@ import { isTechdineApp } from './firebase';
 import ActivationLogin from './pages/ActivationLogin';
 import { useSqliteInit } from './hooks/sqlite/useSqliteInit';
 import { useAutoBusinessDate } from './hooks/sqlite/useAutoBusinessDate';
+import { WindowZoomWatcher } from './hooks/useWindowZoom';
 
 const AutoBusinessDateWatcher = () => {
   useAutoBusinessDate();
@@ -204,6 +205,7 @@ function App() {
                 <ReloadPrompt />
                 <OrderSyncFinalizer />
                 <AutoBusinessDateWatcher />
+                <WindowZoomWatcher />
                 {isTechdineApp ? (
                   <ActivationLogin />
                 ) : (

@@ -10,6 +10,7 @@ import { usePlan } from '../../context/PlanContext';
 
 import { useAuth } from '../../context/AuthContext';
 import { isTauriEnvironment } from '../../utils/tauriUtils';
+import AutoUpdateWatcher from './AutoUpdateWatcher';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const [isCollapsed, setIsCollapsed] = useState(true);
@@ -70,6 +71,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
             <ShortcutsHelpModal isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
             <LocalServerWatcher />
+            <AutoUpdateWatcher />
             {canShowCallerId && <CallerIdOverlay />}
         </div>
     );

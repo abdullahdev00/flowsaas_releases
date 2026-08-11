@@ -11,12 +11,14 @@ export const UpdateCheckModal: React.FC<UpdateCheckModalProps> = ({ isOpen, onCl
     const {
         isChecking,
         isDownloading,
+        isDownloaded,
         downloadProgress,
         availableUpdate,
         error,
         statusMessage,
         checkForUpdates,
-        installUpdate
+        installUpdate,
+        relaunchApp
     } = useTauriUpdater();
 
     useEffect(() => {
@@ -46,7 +48,7 @@ export const UpdateCheckModal: React.FC<UpdateCheckModalProps> = ({ isOpen, onCl
                     <button
                         onClick={onClose}
                         disabled={isDownloading}
-                        className="size-8 rounded-full bg-surface-lighter hover:bg-surface flex items-center justify-center text-text-muted hover:text-white transition-colors cursor-pointer border border-border-subtle"
+                        className="size-8 rounded-full bg-surface-lighter hover:bg-surface flex items-center justify-center text-text-muted hover:text-white transition-colors cursor-pointer border border-border-subtle disabled:opacity-50"
                     >
                         <X className="w-4 h-4" />
                     </button>
@@ -74,6 +76,14 @@ export const UpdateCheckModal: React.FC<UpdateCheckModalProps> = ({ isOpen, onCl
                                 ></div>
                             </div>
                             <p className="text-[10px] font-mono text-text-muted">{statusMessage}</p>
+                        </div>
+                    ) : isDownloaded ? (
+                        <div className="p-6 bg-green-500/10 border border-green-500/20 rounded-2xl text-center space-y-3">
+                            <CheckCircle className="w-10 h-10 text-green-500 mx-auto animate-bounce" />
+                            <p className="text-xs font-black uppercase tracking-wider text-green-400">Update Installed & Ready!</p>
+                            <p className="text-[10px] text-text-muted leading-relaxed">
+                                Software update has been downloaded and installed. Click restart to launch the new version.
+                            </p>
                         </div>
                     ) : availableUpdate ? (
                         <div className="p-4 bg-primary/5 border border-primary/20 rounded-2xl space-y-3">
@@ -105,13 +115,21 @@ export const UpdateCheckModal: React.FC<UpdateCheckModalProps> = ({ isOpen, onCl
 
                 {/* Footer Actions */}
                 <div className="pt-2 flex gap-3">
-                    {availableUpdate && !isDownloading ? (
+                    {isDownloaded ? (
+                        <button
+                            onClick={relaunchApp}
+                            className="flex-1 py-3.5 bg-green-500 text-black font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-green-400 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-green-500/10"
+                        >
+                            <RefreshCw className="w-4 h-4 animate-spin" />
+                            Restart & Launch New Version
+                        </button>
+                    ) : availableUpdate && !isDownloading ? (
                         <button
                             onClick={installUpdate}
                             className="flex-1 py-3.5 bg-primary text-black font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-primary/90 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-primary/10"
                         >
                             <Download className="w-4 h-4" />
-                            Update & Relaunch Now
+                            Download & Update Now
                         </button>
                     ) : (
                         <button

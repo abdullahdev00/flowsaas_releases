@@ -6,6 +6,10 @@
     "main"
   ],
   "permissions": [
-    "core:default"
+    "core:default",
+    "core:webview:allow-set-webview-zoom",
+    "core:webview:default",
+    "updater:default",
+    "process:default"
   ]
 }

@@ -10,6 +10,7 @@ export interface UpdateInfo {
 export function useTauriUpdater() {
     const [isChecking, setIsChecking] = useState(false);
     const [isDownloading, setIsDownloading] = useState(false);
+    const [isDownloaded, setIsDownloaded] = useState(false);
     const [downloadProgress, setDownloadProgress] = useState(0);
     const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
     const [updaterRef, setUpdaterRef] = useState<any>(null);
@@ -47,12 +48,32 @@ export function useTauriUpdater() {
             }
         } catch (err: any) {
             console.error('[useTauriUpdater] Check failed:', err);
-            const msg = err?.message || 'Failed to check for updates.';
-            setError(msg);
-            setStatusMessage(null);
+            const rawMsg = err?.message || '';
+            
+            // Handle case where GitHub repo has no published releases / latest.json yet
+            if (rawMsg.includes('Could not fetch a valid release JSON') || rawMsg.includes('404')) {
+                setAvailableUpdate(null);
+                setUpdaterRef(null);
+                if (!silent) setStatusMessage('No new update releases found. You are running the latest version.');
+                setError(null);
+            } else {
+                const msg = rawMsg || 'Failed to check for updates.';
+                if (!silent) setError(msg);
+                setStatusMessage(null);
+            }
             return null;
         } finally {
             setIsChecking(false);
+        }
+    }, []);
+
+    const relaunchApp = useCallback(async () => {
+        try {
+            const { relaunch } = await import('@tauri-apps/plugin-process');
+            await relaunch();
+        } catch (err: any) {
+            console.error('[useTauriUpdater] Relaunch failed:', err);
+            setError('Failed to restart app automatically. Please restart manually.');
         }
     }, []);
 
@@ -60,9 +81,10 @@ export function useTauriUpdater() {
         if (!updaterRef) return false;
 
         setIsDownloading(true);
+        setIsDownloaded(false);
         setDownloadProgress(0);
         setError(null);
-        setStatusMessage('Downloading update...');
+        setStatusMessage('Downloading update package...');
 
         try {
             let downloadedBytes = 0;
@@ -81,14 +103,15 @@ export function useTauriUpdater() {
                         break;
                     case 'Finished':
                         setDownloadProgress(100);
-                        setStatusMessage('Installation complete. Relaunching...');
+                        setIsDownloading(false);
+                        setIsDownloaded(true);
+                        setStatusMessage('Update installed successfully! Click restart to apply.');
                         break;
                 }
             });
 
-            // Relaunch the application
-            const { relaunch } = await import('@tauri-apps/plugin-process');
-            await relaunch();
+            // Relaunch app
+            await relaunchApp();
             return true;
         } catch (err: any) {
             console.error('[useTauriUpdater] Install failed:', err);
@@ -96,16 +119,18 @@ export function useTauriUpdater() {
             setIsDownloading(false);
             return false;
         }
-    }, [updaterRef]);
+    }, [updaterRef, relaunchApp]);
 
     return {
         isChecking,
         isDownloading,
+        isDownloaded,
         downloadProgress,
         availableUpdate,
         error,
         statusMessage,
         checkForUpdates,
-        installUpdate
+        installUpdate,
+        relaunchApp
     };
 }
