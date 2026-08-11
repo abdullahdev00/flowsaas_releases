@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, DatabaseBackup, Check, Package, ShoppingCart, Tag, Layers, UtensilsCrossed, Table2, Users, CalendarCheck, Wallet, ArrowLeftRight, Clock, Receipt, FileText, BarChart3, QrCode, ScanLine, Printer, Building2, Ticket, ChefHat, Sliders, Settings, Lock, Share2, Trash2, Navigation } from 'lucide-react';
+import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, DatabaseBackup, Check, Package, ShoppingCart, Tag, Layers, UtensilsCrossed, Table2, Users, CalendarCheck, Wallet, ArrowLeftRight, Clock, Receipt, FileText, BarChart3, QrCode, ScanLine, Printer, Building2, Ticket, ChefHat, Sliders, Settings, Lock, Share2, Trash2, Navigation, ArrowUpCircle } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { collection, getDocs, query, where, orderBy, limit, doc, getDoc } from 'firebase/firestore';
@@ -2346,6 +2346,25 @@ export default function LocalServerConfigModal({
                                 </div>
                             </div>
                             <Zap size={10} className="text-red-500 opacity-50 group-hover:opacity-100 transition-all" />
+                        </button>
+                    </div>
+
+                    {/* Software Update Check */}
+                    <div className="pt-2 border-t border-border-subtle">
+                        <button
+                            onClick={() => setShowSoftwareUpdateModal(true)}
+                            className="w-full flex items-center justify-between p-3 rounded-2xl bg-primary/5 border border-primary/10 hover:bg-primary/10 transition-all group cursor-pointer"
+                        >
+                            <div className="flex items-center gap-3">
+                                <div className="size-8 rounded-xl bg-primary/20 text-primary flex items-center justify-center">
+                                    <ArrowUpCircle size={16} />
+                                </div>
+                                <div className="text-left">
+                                    <h4 className="text-xs font-black uppercase tracking-tight text-primary">Check for Software Updates</h4>
+                                    <p className="text-[9px] font-medium text-text-muted">Check GitHub Releases for desktop app updates</p>
+                                </div>
+                            </div>
+                            <Zap size={10} className="text-primary opacity-50 group-hover:opacity-100 transition-all" />
                         </button>
                     </div>
 
