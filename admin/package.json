@@ -1,7 +1,7 @@
 {
   "name": "admin",
   "private": true,
-  "version": "6.8.5",
+  "version": "6.8.6",
   "description": "Tech Dine - Powered by FlowSaas",
   "author": "FlowSaas",
   "type": "module",
