@@ -1,0 +1,11 @@
+{
+  "version": "6.7.0",
+  "notes": "TechDine Admin v6.7.0 Release",
+  "pub_date": "2026-08-12T08:14:46.127Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "",
+      "url": "https://github.com/abdullahdev00/hafizsons/releases/download/v6.7.0/TechDine Admin_6.5.0_x64-setup.exe"
+    }
+  }
+}
