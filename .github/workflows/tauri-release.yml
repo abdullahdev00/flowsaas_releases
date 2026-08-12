@@ -55,3 +55,4 @@ jobs:
           releaseBody: "Automated Tauri Desktop Release. Check commit log for details."
           releaseDraft: false
           prerelease: false
+          includeUpdaterJson: true
