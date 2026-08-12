@@ -58,10 +58,10 @@ jobs:
           echo "TAURI_SIGNING_PRIVATE_KEY_PATH=$RUNNER_TEMP/tauri_private.key" >> $GITHUB_ENV
           echo "✅ Tauri signing key prepared successfully."
 
-      - name: Push Tag to Remote Release Repo
+      - name: Push Current Tag to Remote Release Repo
         shell: bash
         run: |
-          git push "https://x-access-token:${{ secrets.GH_RELEASE_TOKEN }}@github.com/abdullahdev00/flowsaas_releases.git" --tags --force
+          git push "https://x-access-token:${{ secrets.GH_RELEASE_TOKEN }}@github.com/abdullahdev00/flowsaas_releases.git" "${GITHUB_REF}" --force
 
       - name: Build Tauri App & Publish Release
         uses: tauri-apps/tauri-action@v0
