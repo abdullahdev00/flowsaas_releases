@@ -74,7 +74,7 @@ jobs:
           projectPath: "./admin"
           owner: abdullahdev00
           repo: flowsaas_releases
-          targetCommitish: main
+          releaseCommitish: main
           tagName: v__VERSION__
           releaseName: "TechDine Admin v__VERSION__"
           releaseBody: "Automated Tauri Desktop Release. Check commit log for details."
