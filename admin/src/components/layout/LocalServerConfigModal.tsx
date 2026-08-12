@@ -3,7 +3,7 @@ import { Database, X, Zap, Cloud, Monitor, Wifi, RefreshCcw, CloudDownload, Data
 import { QRCodeCanvas } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { collection, getDocs, query, where, orderBy, limit, doc, getDoc } from 'firebase/firestore';
-import { db } from '../../firebase';
+import { auth, db } from '../../firebase';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { useLocalServerStore } from '../../store/useLocalServerStore';
 import { useConfig } from '../../context/ConfigContext';
@@ -169,6 +169,31 @@ export default function LocalServerConfigModal({
     const [isClearingDb, setIsClearingDb] = useState(false);
     const [showSoftwareUpdateModal, setShowSoftwareUpdateModal] = useState(false);
     const [customDbConfig, setCustomDbConfig] = useState<FirebaseCustomConfig | null>(() => getStoredCustomConfig());
+    const [showRevokeCustomDbConfirm, setShowRevokeCustomDbConfirm] = useState(false);
+    const [isRevokingCustomDb, setIsRevokingCustomDb] = useState(false);
+
+    const handleConfirmRevokeCustomConfig = async () => {
+        setIsRevokingCustomDb(true);
+        try {
+            clearStoredCustomConfig();
+            setCustomDbConfig(null);
+            localStorage.removeItem('techdine_offline_admin_session');
+            localStorage.removeItem('techdine_staff_session');
+            sessionStorage.clear();
+            await auth.signOut();
+            addNotification({
+                title: 'Environment Reset & Logged Out 🔒',
+                message: 'Device environment has been reset to default settings. Logging out...',
+                type: 'info'
+            });
+            setTimeout(() => {
+                window.location.href = '/login';
+            }, 1000);
+        } catch (err: any) {
+            console.error('Error revoking custom config & logging out:', err);
+            window.location.href = '/login';
+        }
+    };
 
     const isLocalhost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
@@ -2387,20 +2412,11 @@ export default function LocalServerConfigModal({
                                     This device is locked to a dedicated custom Firebase database ({customDbConfig.projectId}).
                                 </p>
                                 <button
-                                    onClick={() => {
-                                        clearStoredCustomConfig();
-                                        setCustomDbConfig(null);
-                                        addNotification({
-                                            title: 'Custom DB Removed',
-                                            message: 'Device reset to Default Multi-Tenant Cloud DB. Reloading...',
-                                            type: 'info'
-                                        });
-                                        setTimeout(() => window.location.reload(), 1200);
-                                    }}
+                                    onClick={() => setShowRevokeCustomDbConfirm(true)}
                                     className="w-full py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer flex items-center justify-center gap-2"
                                 >
                                     <Trash2 size={12} />
-                                    <span>Remove Custom DB Config (Reset Device)</span>
+                                    <span>Revoke Environment & Logout</span>
                                 </button>
                             </div>
                         ) : (
@@ -2649,6 +2665,18 @@ export default function LocalServerConfigModal({
             <UpdateCheckModal
                 isOpen={showSoftwareUpdateModal}
                 onClose={() => setShowSoftwareUpdateModal(false)}
+            />
+
+            {/* Revoke Custom Environment Confirmation Modal */}
+            <ConfirmationModal
+                isOpen={showRevokeCustomDbConfirm}
+                onClose={() => setShowRevokeCustomDbConfirm(false)}
+                onConfirm={handleConfirmRevokeCustomConfig}
+                title="Reset Device Environment?"
+                message="Are you sure you want to reset this device's custom environment? This will log out the active account and restore default system settings."
+                confirmText={isRevokingCustomDb ? "Resetting & Logging out..." : "Yes, Reset & Logout"}
+                variant="danger"
+                isLoading={isRevokingCustomDb}
             />
         </div>
     );
