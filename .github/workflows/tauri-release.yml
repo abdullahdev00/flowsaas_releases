@@ -46,13 +46,21 @@ jobs:
       - name: Prepare Tauri Signing Key
         shell: bash
         run: |
-          printf '%s' "${{ secrets.TAURI_PRIVATE_KEY }}" > "$RUNNER_TEMP/tauri_private.key"
+          KEY_VAL="${{ secrets.TAURI_PRIVATE_KEY || secrets.TAURI_SIGNING_PRIVATE_KEY }}"
+          if [ -z "$KEY_VAL" ]; then
+            echo "❌ ERROR: Neither TAURI_PRIVATE_KEY nor TAURI_SIGNING_PRIVATE_KEY secret was found in GitHub Repository Secrets!"
+            exit 1
+          fi
+          printf '%s' "$KEY_VAL" > "$RUNNER_TEMP/tauri_private.key"
           echo "TAURI_SIGNING_PRIVATE_KEY_PATH=$RUNNER_TEMP/tauri_private.key" >> $GITHUB_ENV
+          echo "✅ Tauri signing key prepared successfully."
 
       - name: Build Tauri App & Publish Release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY || secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PATH: ${{ runner.temp }}/tauri_private.key
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
         with:
           projectPath: "./admin"
