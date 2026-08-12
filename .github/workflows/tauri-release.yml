@@ -1,6 +1,7 @@
 name: "Release Tauri Desktop App"
 
 on:
+  workflow_dispatch:
   push:
     tags:
       - 'v*'
