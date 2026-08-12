@@ -58,12 +58,14 @@ jobs:
       - name: Build Tauri App & Publish Release
         uses: tauri-apps/tauri-action@v0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GH_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PATH: ${{ runner.temp }}/tauri_private.key
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
         with:
           projectPath: "./admin"
+          owner: abdullahdev00
+          repo: flowsaas_releases
           tagName: v__VERSION__
           releaseName: "TechDine Admin v__VERSION__"
           releaseBody: "Automated Tauri Desktop Release. Check commit log for details."
